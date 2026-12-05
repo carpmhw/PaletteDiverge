@@ -1,0 +1,79 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm skill:check
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check:coverage
+  cli-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test tests/contracts/cli.test.ts
+  skill-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm skill:check
+      - if: runner.os != 'Linux'
+        run: pnpm skill:install-smoke
+      - if: runner.os == 'Linux'
+        run: pnpm skill:install-smoke --offline
+        env:
+          PALETTE_CI_SUDO_NET: '1'
+          PALETTE_SMOKE_ARTIFACTS: skill-smoke-results
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: offline-skill-smoke
+          path: skill-smoke-results
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: browser-smoke
+          path: test-results

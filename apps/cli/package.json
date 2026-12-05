@@ -1,0 +1,14 @@
+{
+  "name": "@palettediverge/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "color-explore": "./src/index.ts" },
+  "dependencies": {
+    "@palettediverge/color-engine": "workspace:*",
+    "@palettediverge/palette-export": "workspace:*",
+    "@palettediverge/palette-schema": "workspace:*",
+    "@palettediverge/preview-components": "workspace:*",
+    "commander": "15.1.0"
+  }
+}

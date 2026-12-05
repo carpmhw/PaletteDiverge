@@ -1,0 +1,11 @@
+{
+  "name": "@palettediverge/palette-export",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@palettediverge/color-engine": "workspace:*",
+    "@palettediverge/palette-schema": "workspace:*"
+  }
+}

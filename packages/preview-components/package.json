@@ -1,0 +1,11 @@
+{
+  "name": "@palettediverge/preview-components",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@palettediverge/palette-export": "workspace:*",
+    "@palettediverge/palette-schema": "workspace:*"
+  }
+}

@@ -1,0 +1,72 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import { canonicalJson } from '../../packages/color-engine/src/index.ts';
+
+test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ context, page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Palette Explorer' })).toBeVisible();
+  const generate = page.getByRole('button', { name: 'Generate' });
+  await generate.focus();
+  await expect(generate).toBeFocused();
+  await expect(generate).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Inspect palette/ })).toHaveCount(12);
+  for (const index of [2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await expect(page.locator('iframe')).toHaveCount(4);
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 5', exact: true })).toBeDisabled();
+  await expect(page.frameLocator('iframe').first().getByRole('heading', { name: 'Sprint overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect palette 1', exact: true }).click();
+  const request = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  const download = await request;
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const browserPalette = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  const root = test.info().outputPath('cli');
+  const generated = spawnSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--out', root, '--json'], { encoding: 'utf8' });
+  expect(generated.status).toBe(0);
+  expect(canonicalJson(browserPalette)).toBe(canonicalJson(JSON.parse(generated.stdout).palettes[0]));
+  const bundle = fileURLToPath(new URL('../../skills/color-exploration/scripts/color-explore.mjs', import.meta.url));
+  const bundled = spawnSync(process.execPath, [bundle, 'generate', '--seed', '20261205', '--out', test.info().outputPath('bundle'), '--json'], { encoding: 'utf8' });
+  expect(bundled.status).toBe(0);
+  expect(bundled.stdout).toBe(generated.stdout);
+  await page.getByLabel('Semantic role').selectOption('onAccent');
+  await page.getByLabel('Token HEX').fill(browserPalette.tokens.accent.hex);
+  await page.getByRole('button', { name: 'Apply HEX' }).click();
+  await expect(page.getByText('Required contrast failed', { exact: true })).toBeVisible();
+  await page.getByLabel('Import palette JSON').setInputFiles({
+    name: 'source.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(browserPalette)),
+  });
+  await expect(page.getByText('Required contrast passed', { exact: true })).toBeVisible();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByLabel('Export format').selectOption('css');
+  await page.getByRole('button', { name: 'Copy CSS' }).click();
+  await expect(page.getByText('CSS copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('[data-theme="dark"]');
+  await page.getByLabel('Semantic role').selectOption('accent');
+  await expect(page.locator('.token-value code')).toHaveText(browserPalette.tokens.accent.oklch);
+  await page.getByLabel('Hue').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.token-value code')).not.toHaveText(browserPalette.tokens.accent.oklch);
+  await page.screenshot({ path: test.info().outputPath('desktop.png'), fullPage: true });
+});
+
+test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Candidates', { exact: true }).fill('4096');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.message')).toContainText('Cancelled');
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByRole('button', { name: /Inspect palette/ })).toHaveCount(12);
+  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Sprint overview' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.locator('iframe').scrollIntoViewIfNeeded();
+  await page.locator('iframe').screenshot({ path: test.info().outputPath('mobile-preview.png') });
+  await page.screenshot({ path: test.info().outputPath('mobile.png'), fullPage: true });
+});

@@ -1,0 +1,63 @@
+import { expect, test } from 'vitest';
+import {
+  fingerprintSchema,
+  paletteSchema,
+  parseExplorationRequest,
+  resultSchema,
+} from '../../packages/palette-schema/src/index.ts';
+
+const request = { schemaVersion: 1, mode: 'dark', seed: '測試' };
+
+test('補齊一般探索的預設值', () => {
+  expect(parseExplorationRequest(request)).toEqual({
+    ...request,
+    candidates: 512,
+    count: 12,
+    gamut: 'srgb',
+    strategy: 'diverse',
+    harmony: 'any',
+    minDistance: 0.06,
+  });
+});
+
+test.each([
+  { candidates: 4097 },
+  { count: 33 },
+  { count: 1.5 },
+  { minDistance: Number.NaN },
+  { candidates: Number.POSITIVE_INFINITY },
+  { locks: { extra: '#000000' } },
+  { locks: { accent: '#gh0000' } },
+  { strategy: 'image' },
+  { seed: '' },
+  { schemaVersion: 2 },
+])('拒絕非法或未支援的請求 %j', (invalid) => {
+  expect(() => parseExplorationRequest({ ...request, ...invalid })).toThrow(
+    expect.objectContaining({ code: 'INVALID_INPUT' }),
+  );
+});
+
+test('合法 light 明確回報 v1 尚未支援', () => {
+  expect(() => parseExplorationRequest({ ...request, mode: 'light' })).toThrow(
+    expect.objectContaining({ code: 'MODE_NOT_SUPPORTED' }),
+  );
+});
+
+test('fingerprint 支援跨模式傳遞，但拒絕不完整的距離角色', () => {
+  const roles = {
+    background: '#fafafa', surface: '#ececec', accent: '#336699',
+    accentSecondary: '#663399', text: '#111111',
+  };
+  expect(fingerprintSchema.safeParse({ id: 'future', mode: 'light', roles }).success).toBe(true);
+  expect(fingerprintSchema.safeParse({ id: 'future', mode: 'light', roles: { accent: '#112233' } }).success).toBe(false);
+});
+
+test('空結果須提供完整 diagnostics，無法將任意物件當 palette', () => {
+  const diagnostics = {
+    generated: 32, valid: 0, rejectedContrast: 32, rejectedSimilarity: 0,
+    requested: 12, returned: 0, warnings: ['沒有合格候選'],
+  };
+  expect(resultSchema.safeParse({ palettes: [], diagnostics }).success).toBe(true);
+  expect(resultSchema.safeParse({ palettes: [], diagnostics: { ...diagnostics, valid: -1 } }).success).toBe(false);
+  expect(paletteSchema.safeParse({ id: 'incomplete', tokens: {} }).success).toBe(false);
+});

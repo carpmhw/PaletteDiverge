@@ -1,0 +1,85 @@
+name: Verify or publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing remote version tag (e.g. v1.0.0)
+        required: true
+        type: string
+      publish:
+        description: Publish the GitHub Release after verification
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Require successful cross-platform CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$commit" \
+            --status success --limit 1 --json conclusion --jq '.[0].conclusion // ""')"
+          if [ "$conclusion" != success ]; then
+            echo "Required CI has not succeeded for $commit." >&2
+            exit 1
+          fi
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm skill:check
+      - run: pnpm test
+      - run: pnpm check:coverage
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - run: pnpm skill:install-smoke --offline
+        env:
+          PALETTE_CI_SUDO_NET: '1'
+      - run: pnpm skill:install-smoke --remote "$GITHUB_REPOSITORY" "$RELEASE_TAG"
+      - run: |
+          mkdir release
+          git archive --format=zip -o release/color-exploration.zip HEAD skills/color-exploration
+          tar -czf release/explorer-static.tar.gz -C apps/explorer/dist .
+          cd release
+          sha256sum color-exploration.zip explorer-static.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-package
+          path: release/
+
+  publish:
+    needs: verify
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-package
+          path: release
+      - run: gh release create --repo "$GITHUB_REPOSITORY" --verify-tag "$RELEASE_TAG" release/* --generate-notes

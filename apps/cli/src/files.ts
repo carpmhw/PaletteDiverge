@@ -1,0 +1,124 @@
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, link, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { ContractError } from '@palettediverge/palette-schema';
+
+export const generationFormat = 'palettediverge-generation';
+
+// 路徑不存在是正常輸出條件；其他 I/O 錯誤保留原始訊息及退出分類。
+async function status(path: string) {
+  return lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+}
+
+// 檢查最近存在的實體路徑，可攔截從 symlink 寫入已安裝 Skill 的路徑。
+async function realDestination(path: string): Promise<string> {
+  if (await status(path)) return realpath(path);
+  return join(await realDestination(dirname(path)), basename(path));
+}
+
+// 只替換本工具建立的目錄；已存在的使用者檔案或連結需要由使用者自行處理。
+async function expectGenerationDirectory(path: string) {
+  if (!(await status(path))?.isDirectory()) throw new Error(`Not a PaletteDiverge output directory: ${path}`);
+  const manifest = join(path, 'manifest.json');
+  if (!(await status(manifest))?.isFile()) throw new Error(`Missing PaletteDiverge output manifest: ${path}`);
+  const marker = await readJson(manifest);
+  if (typeof marker !== 'object' || marker === null || !('format' in marker) || marker.format !== generationFormat
+      || !('schemaVersion' in marker) || marker.schemaVersion !== 1) {
+    throw new Error(`Not a PaletteDiverge output directory: ${path}`);
+  }
+  const files = ['manifest.json', 'contrast-report.json', 'preview.html'];
+  const folders = { palettes: /^\d{3}\.json$/, tokens: /^\d{3}\.css$/ };
+  for (const item of await readdir(path, { withFileTypes: true })) {
+    if (item.isFile() && files.includes(item.name)) continue;
+    if (item.isDirectory() && (item.name === 'palettes' || item.name === 'tokens')) {
+      const pattern = folders[item.name];
+      const entries = await readdir(join(path, item.name), { withFileTypes: true });
+      if (entries.every((entry) => entry.isFile() && pattern.test(entry.name))) continue;
+    }
+    throw new Error(`Output contains an unrecognized entry: ${join(path, item.name)}`);
+  }
+}
+
+// 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。
+export async function writeArtifacts(
+  destination: string,
+  artifacts: ReadonlyMap<string, string>,
+  { force, directory, skillRoot }: { force: boolean; directory: boolean; skillRoot?: string },
+) {
+  const target = resolve(destination);
+  if (skillRoot) {
+    const installed = await realpath(skillRoot);
+    const realTarget = await realDestination(target);
+    // 同時檢查上層輸出目錄，以免整批替換時連同 Skill 一起搬走。
+    const isWithin = (from: string, to: string) => {
+      const path = relative(from, to);
+      return !isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`);
+    };
+    if (isWithin(installed, realTarget) || (directory && isWithin(realTarget, installed))) {
+      throw new Error('Output must be outside the installed Skill directory.');
+    }
+  }
+  const backup = `${target}.palette-backup`;
+  if (directory && !(await status(target)) && await status(backup)) {
+    await expectGenerationDirectory(backup);
+    await rename(backup, target);
+  }
+  const existing = await status(target);
+  if (existing && !force) throw new Error(`Output exists: ${target}. Use --force to replace it.`);
+  if (existing && (directory ? !existing.isDirectory() : !existing.isFile())) {
+    throw new Error(`Output type does not match: ${target}`);
+  }
+  if (existing && directory) {
+    await expectGenerationDirectory(target);
+    if (await status(backup)) {
+      await expectGenerationDirectory(backup);
+      await rm(backup, { recursive: true });
+    }
+  }
+  await mkdir(dirname(target), { recursive: true });
+  const temporary = await mkdtemp(join(dirname(target), '.palette-stage-'));
+  const payload = join(temporary, 'output');
+  let hasBackup = false;
+  try {
+    if (!directory) {
+      const [content] = artifacts.values();
+      await writeFile(payload, content);
+      if (force) await rename(payload, target);
+      else await link(payload, target);
+      return;
+    }
+    await mkdir(payload);
+    await mkdir(join(payload, 'palettes'));
+    await mkdir(join(payload, 'tokens'));
+    for (const [name, contents] of artifacts) {
+      const path = join(payload, name);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, contents);
+    }
+    if (existing) {
+      await rename(target, backup);
+      hasBackup = true;
+    }
+    try {
+      await rename(payload, target);
+    } catch (error) {
+      if (hasBackup) await rename(backup, target);
+      throw error;
+    }
+    if (hasBackup) await rm(backup, { recursive: true });
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+// 只有 JSON 解析失敗屬無效輸入；找不到檔案等 I/O 錯誤由 CLI 邊界處理。
+export async function readJson(path: string): Promise<unknown> {
+  const content = await readFile(path, 'utf8');
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw new ContractError('INVALID_INPUT', `Invalid JSON: ${path}`);
+  }
+}

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const packageRoot = join(repo, 'node_modules', 'skills');
+const installer = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
+  bin: { skills: string }; version: string;
+};
+const entry = join(packageRoot, installer.bin.skills);
+const root = mkdtempSync(join(tmpdir(), 'palette skill 測試 '));
+const home = join(root, 'home');
+const project = join(root, 'project');
+const source = join(root, 'source');
+const name = 'color-exploration';
+const remote = 'palette-fixture/palette-fixture';
+const agents = ['codex', 'claude-code', 'opencode'];
+const env = {
+  ...process.env,
+  HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local', 'share'),
+  CODEX_HOME: join(home, '.codex'), CLAUDE_CONFIG_DIR: join(home, '.claude'),
+  NO_TELEMETRY: '1', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1',
+  GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(home, '.gitconfig'),
+  GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${pathToFileURL(source).href}.insteadOf`,
+  GIT_CONFIG_VALUE_0: `https://github.com/${remote}.git`,
+};
+
+// 在隔離 home 與 workspace 執行官方 CLI，失敗時保留命令及實際標準輸出。
+function run(executable: string, args: string[], cwd = project, exitCode = 0): string {
+  const { status, stdout, stderr, error } = spawnSync(executable, args, { cwd, env, encoding: 'utf8', timeout: 45_000 });
+  assert.equal(status, exitCode, `${executable} ${args.join(' ')}\n${stdout}\n${stderr}\n${error ?? ''}`);
+  console.log(`exit=${status}: ${executable} ${args.join(' ')}`);
+  return stdout;
+}
+
+// 本機 Git fixture 利用程序內 URL 對應，保留 Skills CLI 的真實 clone/ref 路徑。
+function git(...args: string[]) {
+  return run('git', args, source).trim();
+}
+
+// 只採 stdout 最後的 JSON 區段；裝置 Agent 的人類可讀摘要可能先出現。
+function install(ref: string, options: string[], expectedScope: 'project' | 'global') {
+  const output = run(process.execPath, [entry, 'add', ref, '--skill', name, '-a', ...agents, '-y', '--json', ...options]);
+  const [installed] = JSON.parse(output.slice(output.lastIndexOf('\n[') + 1)) as {
+    path: string; name: string; scope: string; status: string; agents: string[]; mode: string;
+  }[];
+  assert.equal(installed.status, 'installed');
+  assert.equal(installed.name, name);
+  assert.equal(installed.scope, expectedScope);
+  assert.deepEqual([...installed.agents].sort(), ['Claude Code', 'Codex', 'OpenCode']);
+  assert.equal(installed.mode, options.includes('--copy') ? 'copy' : 'symlink');
+  const under = relative(expectedScope === 'global' ? home : project, installed.path);
+  assert.ok(under && !isAbsolute(under) && !under.startsWith('..'), `Install escaped sandbox: ${installed.path}`);
+  const manifest = JSON.parse(readFileSync(join(installed.path, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.resources.some(({ path }: { path: string }) => path === 'SKILL.md'));
+  for (const { path, sha256 } of manifest.resources) {
+    assert.equal(createHash('sha256').update(readFileSync(join(installed.path, path))).digest('hex'), sha256, path);
+  }
+  const bundle = join(installed.path, manifest.entrypoint);
+  const version = JSON.parse(run(process.execPath, [bundle, '--version', '--json']));
+  assert.equal(version.skillVersion, manifest.skillVersion);
+  assert.equal(version.engineVersion, manifest.engineVersion);
+  assert.equal(version.schemaVersion, manifest.schemaVersion);
+  return { path: installed.path, bundle, bundleHash: manifest.bundleSha256 as string };
+}
+
+// 正式驗收用真實遠端的 tag、SHA 和預設分支，不能與本機 Git fixture 混用。
+function verifyRemote(repository: string, tag: string) {
+  assert.match(repository, /^[\w.-]+\/[\w.-]+$/);
+  assert.match(tag, /^v\d+\.\d+\.\d+$/);
+  assert.notEqual(repository, remote);
+  const repoUrl = `https://github.com/${repository}.git`;
+  const ref = `refs/tags/${tag}`;
+  const refs = new Map(run('git', ['ls-remote', repoUrl, ref, `${ref}^{}`]).trim().split('\n')
+    .filter(Boolean).map((line) => {
+      const [hash, name] = line.split('\t');
+      return [name, hash];
+    }));
+  const commit = refs.get(`${ref}^{}`) ?? refs.get(ref);
+  assert.ok(commit, `Remote tag ${tag} does not exist in ${repository}.`);
+  assert.match(commit, /^[\da-f]{40}$/);
+  const checkedOut = run('git', ['rev-parse', 'HEAD'], repo).trim();
+  assert.equal(commit, checkedOut, 'The remote tag does not match the build checkout.');
+  const expected = JSON.parse(readFileSync(join(repo, 'skills', name, 'manifest.json'), 'utf8'));
+  assert.equal(tag, `v${expected.skillVersion}`);
+  assert.equal(install(`${repository}@${tag}`, ['--copy'], 'project').bundleHash, expected.bundleSha256);
+  run(process.execPath, [entry, 'remove', name, '-y']);
+  assert.equal(install(`${repository}@${commit}`, ['--copy'], 'project').bundleHash, expected.bundleSha256);
+  run(process.execPath, [entry, 'remove', name, '-y']);
+  install(repository, ['--copy'], 'project');
+}
+
+// 使用兩個可變更的 Git refs 測試安裝器更新；不製造或變更任何正式 tag。
+function verifyLocal() {
+  mkdirSync(join(source, 'skills'), { recursive: true });
+  cpSync(join(repo, 'skills', name), join(source, 'skills', name), { recursive: true });
+  console.log(`Skills CLI ${installer.version}; Node ${process.version}; ${process.platform}`);
+  git('init', '-b', 'main', '-q');
+  git('config', 'user.name', 'Palette fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  git('add', 'skills');
+  git('commit', '-qm', 'First Skill revision');
+  git('tag', 'v1.0.0');
+  const first = git('rev-parse', 'HEAD');
+  for (const ref of [source, `${remote}@v1.0.0`]) {
+    const listing = run(process.execPath, [entry, 'add', ref, '--list']);
+    assert.match(listing, /Found 1 skill/);
+    assert.match(listing, new RegExp(name));
+  }
+  const tracking = install(remote, ['--copy'], 'project');
+  install(remote, ['--global'], 'global');
+  const marker = 'fixture-revision.txt';
+  writeFileSync(join(source, 'skills', name, marker), 'second revision\n');
+  git('add', 'skills');
+  git('commit', '-qm', 'Second Skill revision');
+  git('tag', 'v1.0.1');
+  const check = run(process.execPath, [entry, 'check', '--project'], project, 1);
+  assert.match(check, /color-exploration has an update/);
+  run(process.execPath, [entry, 'update', name, '--project', '-y']);
+  assert.equal(readFileSync(join(tracking.path, marker), 'utf8'), 'second revision\n');
+  assert.match(run(process.execPath, [entry, 'check', '--project']), /up to date/);
+  assert.match(run(process.execPath, [entry, 'list', '--json']), /color-exploration/);
+  run(process.execPath, [entry, 'remove', name, '-y']);
+  assert.ok(!existsSync(tracking.path));
+  const pinnedGlobal = install(`${remote}@${first}`, ['--global', '--copy'], 'global');
+  assert.ok(!existsSync(join(pinnedGlobal.path, marker)));
+  run(process.execPath, [entry, 'remove', name, '-g', '-y']);
+  assert.ok(!existsSync(pinnedGlobal.path));
+  const pinned = install(`${remote}@v1.0.0`, [], 'project');
+  assert.ok(!existsSync(join(pinned.path, marker)));
+  run(process.execPath, [entry, 'remove', name, '-y']);
+  const isolated = install(`${remote}@v1.0.0`, ['--copy'], 'project');
+  renameSync(source, `${source}-moved`);
+
+  if (process.argv.includes('--offline')) {
+    assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');
+    const runner = process.env.PALETTE_CI_SUDO_NET === '1' ? 'sudo' : 'unshare';
+    const prefix = runner === 'sudo' ? ['unshare', '--net'] : ['--user', '--map-root-user', '--net'];
+    // 先證明隔離程序沒有外部介面，再在各次執行套用相同 namespace 設定。
+    run(runner, [...prefix, process.execPath, '-e', 'if (Object.values(require("node:os").networkInterfaces()).flat().some(x => !x.internal)) process.exit(1)']);
+    assert.ok(!existsSync(join(project, 'node_modules')));
+    const commands: [string[], number][] = [
+      [['--version', '--json'], 0],
+      [['generate', '--seed', '20261205', '--count', '2', '--out', '色彩 成果'], 0],
+      [['validate', '色彩 成果/palettes/001.json', '--json'], 0],
+      [['preview', '色彩 成果', '--out', '離線 比較.html'], 0],
+      [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', '色彩.css'], 0],
+      [['generate', '--mode', 'light', '--out', 'light'], 2],
+      [['generate', '--seed', '20261205', '--candidates', '1', '--out', 'partial'], 4],
+      [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', join(isolated.path, 'protected.css')], 1],
+      [['generate', '--seed', '20261205', '--count', '1', '--force', '--out', project], 1],
+    ];
+    for (const [args, code] of commands) run(runner, [...prefix, process.execPath, isolated.bundle, ...args], project, code);
+    assert.ok(!existsSync(join(isolated.path, 'protected.css')));
+    assert.match(readFileSync(join(project, '離線 比較.html'), 'utf8'), /Dark Palette Preview/);
+    if (process.env.PALETTE_SMOKE_ARTIFACTS) {
+      const artifacts = process.env.PALETTE_SMOKE_ARTIFACTS;
+      mkdirSync(artifacts, { recursive: true });
+      cpSync(join(project, '色彩 成果'), join(artifacts, 'generation'), { recursive: true });
+      cpSync(join(project, '離線 比較.html'), join(artifacts, 'offline.html'));
+    }
+  }
+}
+
+try {
+  mkdirSync(home);
+  mkdirSync(project);
+  if (process.argv[2] === '--remote') verifyRemote(process.argv[3] ?? '', process.argv[4] ?? '');
+  else verifyLocal();
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

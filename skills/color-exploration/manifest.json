@@ -1,0 +1,54 @@
+{
+  "skillVersion": "1.0.0",
+  "engineVersion": "1.0.0",
+  "schemaVersion": 1,
+  "nodeRange": "^24.0.0",
+  "entrypoint": "scripts/color-explore.mjs",
+  "bundleSha256": "87aed527e371cc2c854ce34b4d8b50c8a36d3c8cb3c9190f03106f85a4f1743b",
+  "resources": [
+    {
+      "path": "LICENSE",
+      "sha256": "4b9cc2d07b3dc1ac562803170e56b43fcd4b6c57bb115dd28be3cce0904400d8"
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "558f7d1c41cf24d754e1cbc51e68dfbda62e13c5e20562bb3835e51b2a42e620"
+    },
+    {
+      "path": "THIRD-PARTY-LICENSES.txt",
+      "sha256": "9b84e3bb6bb01f9fa70f30b9971502476299daba87e7f1623aa1bf52aab1807d"
+    },
+    {
+      "path": "assets/preview-pairs.json",
+      "sha256": "231a8f640d5e3d1f7db8846c1604233916e6851549ddbd0182497eaa2d1caadc"
+    },
+    {
+      "path": "assets/preview-template.html",
+      "sha256": "4572e412103ec49401f9d4f42e8d5b599b962249bf9e13b14dc918c82aad3428"
+    },
+    {
+      "path": "references/accessibility.md",
+      "sha256": "bf75507dae2ba35d96656efc96981d585efe225c030bfc035ab389b5e1b94e1d"
+    },
+    {
+      "path": "references/algorithm.md",
+      "sha256": "46cfad2a843e11964f5a6466e17ca70737c0aed8a4eb310f619048957a732498"
+    },
+    {
+      "path": "references/cli-usage.md",
+      "sha256": "c6204e4002ca09eb0ea7b7bd603b93804eab1f72cd2e75d04a9d86ecd9acdbeb"
+    },
+    {
+      "path": "references/integration.md",
+      "sha256": "5ff634cb87358b7d1c05fda9ec5f1935a25e03178d108aaa1176004247233b23"
+    },
+    {
+      "path": "references/token-contract.md",
+      "sha256": "5bb4aa887c25fd3b3b9758666132bbdc7ced88c2639ee8a44da142c304a2494e"
+    },
+    {
+      "path": "scripts/color-explore.mjs",
+      "sha256": "87aed527e371cc2c854ce34b4d8b50c8a36d3c8cb3c9190f03106f85a4f1743b"
+    }
+  ]
+}

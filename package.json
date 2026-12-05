@@ -1,0 +1,30 @@
+{
+  "name": "palettediverge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": { "node": "^24.0.0" },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --project tsconfig.build.json && node apps/explorer/node_modules/vite/bin/vite.js build apps/explorer",
+    "check:coverage": "node scripts/check-coverage.ts",
+    "test:e2e": "node apps/explorer/node_modules/vite/bin/vite.js build apps/explorer && playwright test",
+    "skill:build": "node scripts/build-skill.ts",
+    "skill:check": "node scripts/build-skill.ts --check",
+    "skill:install-smoke": "node scripts/skill-install-smoke.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "skills": "1.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "4.1.12"
+  }
+}

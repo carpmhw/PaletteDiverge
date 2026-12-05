@@ -1,0 +1,410 @@
+[
+  {
+    "foreground": "text",
+    "background": "background",
+    "required": 4.5,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "textMuted",
+    "background": "background",
+    "required": 4.5,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "link",
+    "background": "background",
+    "required": 4.5,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "borderInteractive",
+    "background": "background",
+    "required": 3,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "focusRing",
+    "background": "background",
+    "required": 3,
+    "state": "focus",
+    "behind": []
+  },
+  {
+    "foreground": "borderSubtle",
+    "background": "background",
+    "required": 0,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "textDisabled",
+    "background": "background",
+    "required": 0,
+    "state": "default",
+    "behind": []
+  },
+  {
+    "foreground": "text",
+    "background": "surface",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "textMuted",
+    "background": "surface",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "link",
+    "background": "surface",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderInteractive",
+    "background": "surface",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "focusRing",
+    "background": "surface",
+    "required": 3,
+    "state": "focus",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderSubtle",
+    "background": "surface",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "textDisabled",
+    "background": "surface",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "text",
+    "background": "surfaceRaised",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "textMuted",
+    "background": "surfaceRaised",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "link",
+    "background": "surfaceRaised",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderInteractive",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "focusRing",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "focus",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderSubtle",
+    "background": "surfaceRaised",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "textDisabled",
+    "background": "surfaceRaised",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "text",
+    "background": "surfaceHover",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "textMuted",
+    "background": "surfaceHover",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "link",
+    "background": "surfaceHover",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderInteractive",
+    "background": "surfaceHover",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "focusRing",
+    "background": "surfaceHover",
+    "required": 3,
+    "state": "focus",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "borderSubtle",
+    "background": "surfaceHover",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "textDisabled",
+    "background": "surfaceHover",
+    "required": 0,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "text",
+    "background": "surfaceHover",
+    "required": 4.5,
+    "state": "hover",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onAccent",
+    "background": "accent",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onAccent",
+    "background": "accentHover",
+    "required": 4.5,
+    "state": "hover",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onAccent",
+    "background": "accentActive",
+    "required": 4.5,
+    "state": "active",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "accent",
+    "background": "surface",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "accentHover",
+    "background": "surface",
+    "required": 3,
+    "state": "hover",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "accentActive",
+    "background": "surface",
+    "required": 3,
+    "state": "active",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "onAccentSecondary",
+    "background": "accentSecondary",
+    "required": 4.5,
+    "state": "selected",
+    "behind": [
+      "background"
+    ]
+  },
+  {
+    "foreground": "onSuccess",
+    "background": "success",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onWarning",
+    "background": "warning",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onDanger",
+    "background": "danger",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "onInfo",
+    "background": "info",
+    "required": 4.5,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "chart1",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "chart2",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "chart3",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  },
+  {
+    "foreground": "chart4",
+    "background": "surfaceRaised",
+    "required": 3,
+    "state": "default",
+    "behind": [
+      "surface",
+      "background"
+    ]
+  }
+]
