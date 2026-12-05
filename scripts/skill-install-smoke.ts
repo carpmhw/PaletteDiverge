@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -43,7 +43,7 @@ function git(...args: string[]) {
   return run('git', args, source).trim();
 }
 
-// 只採 stdout 最後的 JSON 區段；裝置 Agent 的人類可讀摘要可能先出現。
+// 只採 stdout 最後的 JSON 區段，並用實體路徑核對安裝範圍，避免 macOS 暫存路徑別名誤判。
 function install(ref: string, options: string[], expectedScope: 'project' | 'global') {
   const output = run(process.execPath, [entry, 'add', ref, '--skill', name, '-a', ...agents, '-y', '--json', ...options]);
   const [installed] = JSON.parse(output.slice(output.lastIndexOf('\n[') + 1)) as {
@@ -54,7 +54,7 @@ function install(ref: string, options: string[], expectedScope: 'project' | 'glo
   assert.equal(installed.scope, expectedScope);
   assert.deepEqual([...installed.agents].sort(), ['Claude Code', 'Codex', 'OpenCode']);
   assert.equal(installed.mode, options.includes('--copy') ? 'copy' : 'symlink');
-  const under = relative(expectedScope === 'global' ? home : project, installed.path);
+  const under = relative(realpathSync(expectedScope === 'global' ? home : project), realpathSync(installed.path));
   assert.ok(under && !isAbsolute(under) && !under.startsWith('..'), `Install escaped sandbox: ${installed.path}`);
   const manifest = JSON.parse(readFileSync(join(installed.path, 'manifest.json'), 'utf8'));
   assert.ok(manifest.resources.some(({ path }: { path: string }) => path === 'SKILL.md'));
@@ -95,7 +95,7 @@ function verifyRemote(repository: string, tag: string) {
   install(repository, ['--copy'], 'project');
 }
 
-// 使用兩個可變更的 Git refs 測試安裝器更新；不製造或變更任何正式 tag。
+// 使用本機 Git refs 測試更新；禁網執行保留原使用者身分，使測試產物可由同一使用者清理。
 function verifyLocal() {
   mkdirSync(join(source, 'skills'), { recursive: true });
   cpSync(join(repo, 'skills', name), join(source, 'skills', name), { recursive: true });
@@ -140,9 +140,17 @@ function verifyLocal() {
   if (process.argv.includes('--offline')) {
     assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');
     const runner = process.env.PALETTE_CI_SUDO_NET === '1' ? 'sudo' : 'unshare';
-    const prefix = runner === 'sudo' ? ['unshare', '--net'] : ['--user', '--map-root-user', '--net'];
-    // 先證明隔離程序沒有外部介面，再在各次執行套用相同 namespace 設定。
-    run(runner, [...prefix, process.execPath, '-e', 'if (Object.values(require("node:os").networkInterfaces()).flat().some(x => !x.internal)) process.exit(1)']);
+    const { uid, gid } = userInfo();
+    const prefix = runner === 'sudo'
+      ? ['-n', 'unshare', '--net', '--setgid', String(gid), '--setuid', String(uid)]
+      : ['--user', '--map-root-user', '--net'];
+    // 先證明隔離程序沒有外部介面，並維持使用者身分；user namespace 內的 root 會映射回原使用者。
+    const probe = run(runner, [...prefix, process.execPath, '-e', `
+      const os = require('node:os');
+      if (Object.values(os.networkInterfaces()).flat().some(x => !x.internal)) process.exit(1);
+      console.log(JSON.stringify([process.getuid(), process.getgid()]));
+    `]);
+    assert.deepEqual(JSON.parse(probe), runner === 'sudo' ? [uid, gid] : [0, 0]);
     assert.ok(!existsSync(join(project, 'node_modules')));
     const commands: [string[], number][] = [
       [['--version', '--json'], 0],
