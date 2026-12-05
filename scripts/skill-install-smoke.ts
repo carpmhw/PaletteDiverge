@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const packageRoot = join(repo, 'node_modules', 'skills');
@@ -29,12 +30,12 @@ const env = {
   GIT_CONFIG_VALUE_0: `https://github.com/${remote}.git`,
 };
 
-// 在隔離 home 與 workspace 執行官方 CLI，失敗時保留命令及實際標準輸出。
+// 失敗時保留原始輸出供診斷；比對成功指令的輸出時忽略 CI 終端樣式。
 function run(executable: string, args: string[], cwd = project, exitCode = 0): string {
   const { status, stdout, stderr, error } = spawnSync(executable, args, { cwd, env, encoding: 'utf8', timeout: 45_000 });
   assert.equal(status, exitCode, `${executable} ${args.join(' ')}\n${stdout}\n${stderr}\n${error ?? ''}`);
   console.log(`exit=${status}: ${executable} ${args.join(' ')}`);
-  return stdout;
+  return stripVTControlCharacters(stdout);
 }
 
 // 本機 Git fixture 利用程序內 URL 對應，保留 Skills CLI 的真實 clone/ref 路徑。
