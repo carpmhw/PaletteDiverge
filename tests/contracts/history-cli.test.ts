@@ -8,6 +8,8 @@ import { exploreThemes, rejectedFingerprints } from '../../packages/color-engine
 import type { History } from '../../packages/palette-schema/src/index.ts';
 
 const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+// 啟動 CLI 子程序的測試在少核心的 CI runner 上可能超過預設 5 秒，只對這類測試放寬上限。
+const cliTimeout = 30_000;
 
 test('CLI 交換雙主題歷史、查詢、刪除及清空', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'palette history '));
@@ -41,7 +43,7 @@ test('CLI 交換雙主題歷史、查詢、刪除及清空', () => {
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }
-});
+}, cliTimeout);
 
 test('拒絕的雙主題保留各模式指紋，已接受的方案不加入排除', () => {
   const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 1 });
@@ -74,4 +76,4 @@ test('生成可忽略歷史檔，仍然採用既有的顯式排除', () => {
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }
-});
+}, cliTimeout);
