@@ -106,3 +106,54 @@ test('本機歷史無法寫入時保留目前預覽與勾選', async ({ page }) 
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toBeChecked();
 });
+
+test('每組色票只有一個目前決策，可就地改變與撤銷', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: /^Preview palette 2/ }).click();
+  const decisions = page.getByRole('group', { name: 'Actions for Palette 2' });
+  const accept = decisions.getByRole('button', { name: 'Accept candidate' });
+  const reject = decisions.getByRole('button', { name: 'Reject candidate' });
+  await reject.click();
+  await expect(reject).toHaveAttribute('aria-pressed', 'true');
+  await accept.click();
+  await expect(accept).toHaveAttribute('aria-pressed', 'true');
+  await expect(reject).toHaveAttribute('aria-pressed', 'false');
+  await page.getByText('History tools', { exact: true }).click();
+  const entries = page.getByRole('listitem').filter({ hasText: /dark · 20261205/ });
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText('accepted');
+  await accept.click();
+  await expect(accept).toHaveAttribute('aria-pressed', 'false');
+  await expect(decisions.getByRole('status')).toHaveText('Palette 2 is no longer accepted.');
+  await expect(entries).toHaveCount(0);
+  await reject.click();
+  await expect(entries).toHaveCount(1);
+  await page.reload();
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: /^Preview palette 2/ }).click();
+  await expect(page.getByRole('group', { name: 'Actions for Palette 2' }).getByRole('button', { name: 'Reject candidate' }))
+    .toHaveAttribute('aria-pressed', 'true');
+});
+
+test('色票卡片以文字標示決策狀態', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Preview palette 1', exact: true }).click();
+  await page.getByRole('group', { name: 'Actions for Palette 1' }).getByRole('button', { name: 'Reject candidate' }).click();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  await page.getByRole('group', { name: 'Actions for Palette 2' }).getByRole('button', { name: 'Accept candidate' }).click();
+  const cards = page.locator('.specimen');
+  await expect(cards.nth(0)).toContainText('Rejected');
+  await expect(cards.nth(1)).toContainText('Accepted');
+  await expect(cards.nth(2)).not.toContainText(/Rejected|Accepted|Saved/);
+  await expect(page.getByRole('button', { name: 'Preview palette 1, rejected', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preview palette 2, accepted', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preview palette 3', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(cards.nth(0)).toContainText('已拒絕');
+  await expect(cards.nth(1)).toContainText('已接受');
+  await expect(page.getByRole('button', { name: '預覽色票 1，已拒絕', exact: true })).toBeVisible();
+});

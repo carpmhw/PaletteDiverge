@@ -25,6 +25,11 @@ type WorkspaceView = 'palettes' | 'preview' | 'compare' | 'inspect';
 type PreviewState = { filter: string; mode: string };
 const defaultPreviewState: PreviewState = { filter: '', mode: 'both' };
 
+// 決策狀態的對應鍵：相同 seed 與設定重生時 id 與 tokenHash 不變；編輯後 tokenHash 改變，刻意視為另一組。
+function candidateKey(theme: Candidate) {
+  return 'pairId' in theme ? `${theme.pairId}:${theme.dark.tokenHash}:${theme.light.tokenHash}` : `${theme.id}:${theme.tokenHash}`;
+}
+
 // 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
@@ -47,7 +52,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<History>({ schemaVersion: 1, entries: [] });
   // 記下結果屬於哪一批的哪一組，換色票後不再顯示舊的記錄訊息。
-  const [decision, setDecision] = useState<{ key: string; status?: HistoryStatus }>();
+  const [decision, setDecision] = useState<{ key: string; status?: HistoryStatus; undone?: boolean }>();
   const [excludeRejected, setExcludeRejected] = useState(false);
   const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
   const [vision, setVision] = useState<VisionMode>('original');
@@ -292,6 +297,15 @@ export function App() {
     .flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), locale), [palettes, generation?.count, locale]);
   const project = useMemo(() => integration && palettes.flatMap((candidate) => 'pairId' in candidate ? [candidate.dark, candidate.light] : [candidate])
     .map((palette) => inspectProjectPalette(palette, integration)), [integration, palettes]);
+  // 歷史以新到舊排列，每組取第一筆作為目前狀態；匯入留下的同組舊紀錄不影響顯示。
+  const decisions = useMemo(() => {
+    const current = new Map<string, HistoryStatus>();
+    for (const { theme, status } of history.entries) {
+      const key = candidateKey(theme);
+      if (!current.has(key)) current.set(key, status);
+    }
+    return current;
+  }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
   const previewOptions = { template, vision, project };
   const generatedMessage = generation && (locale === 'zh-TW'
@@ -300,19 +314,25 @@ export function App() {
   const status = message ? text(message) : error ? '' : [generatedMessage, locale === 'en' && generation?.warnings.join(' ')].filter(Boolean).join(' ');
 
   const activeCaption = `${text(activePair ? 'Theme pair' : 'Palette')} ${inspected + 1}`;
-  const decisionKey = `${runNumber}:${inspected}:${palettes.length}`;
+  const messageKey = `${runNumber}:${inspected}:${palettes.length}`;
+  const activeDecision = activeCandidate && decisions.get(candidateKey(activeCandidate));
 
-  // 在使用者做判斷的地方直接寫入歷史；寫入失敗只顯示訊息，不影響預覽、勾選與檢視。
+  // 每組只留一個目前狀態：同一交易內移除同組舊紀錄，按到目前狀態即撤銷。
+  // 以交易內讀到的紀錄判斷是否撤銷，另一分頁剛改過時也不會誤判。寫入失敗只顯示訊息，不影響預覽、勾選與檢視。
   async function record(status: HistoryStatus) {
     const theme = activeCandidate;
     if (!theme) return;
+    const key = candidateKey(theme);
+    let undone = false;
     try {
-      setHistory(await accessHistory((current) => ({
-        ...current, entries: [{ id: createEntryId(), createdAt: new Date().toISOString(), status, theme }, ...current.entries],
-      })));
-      setDecision({ key: decisionKey, status });
+      setHistory(await accessHistory((current) => {
+        undone = current.entries.find((entry) => candidateKey(entry.theme) === key)?.status === status;
+        const others = current.entries.filter((entry) => candidateKey(entry.theme) !== key);
+        return { ...current, entries: undone ? others : [{ id: createEntryId(), createdAt: new Date().toISOString(), status, theme }, ...others] };
+      }));
+      setDecision({ key: messageKey, status, undone });
     } catch {
-      setDecision({ key: decisionKey });
+      setDecision({ key: messageKey });
     }
   }
 
@@ -478,9 +498,11 @@ export function App() {
                     const pair = 'pairId' in candidate;
                     const samples = pair ? [candidate.dark, candidate.light] : [candidate];
                      const caption = `${text(pair ? 'Theme pair' : 'Palette')} ${index + 1}`;
+                    const cardDecision = decisions.get(candidateKey(candidate));
                     return (
-                      <div className="specimen" key={index}>
-                        <button type="button" aria-label={locale === 'zh-TW' ? `預覽${caption}` : `Preview ${caption.toLowerCase()}`} aria-pressed={index === inspected} onClick={() => openPreview(index)}>
+                      <div className="specimen" key={index} data-decision={cardDecision}>
+                        <button type="button" aria-label={locale === 'zh-TW' ? `預覽${caption}${cardDecision ? `，${text(cardDecision)}` : ''}`
+                          : `Preview ${caption.toLowerCase()}${cardDecision ? `, ${cardDecision}` : ''}`} aria-pressed={index === inspected} onClick={() => openPreview(index)}>
                           {samples.map((palette) => (
                             <span className="ribbon" key={palette.mode} aria-hidden="true">
                               {specimenRoles.map((role) => (
@@ -490,7 +512,8 @@ export function App() {
                           ))}
                           <span className="specimen-caption">{caption}</span>
                         </button>
-                        <span className="specimen-result">{text(samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review')}</span>
+                        <span className="specimen-result">{text(samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review')}
+                          {cardDecision && <> · <strong className="specimen-decision">{text(cardDecision === 'accepted' ? 'Accepted' : cardDecision === 'rejected' ? 'Rejected' : 'Saved')}</strong></>}</span>
                         <label className="compare-choice"><input
                           type="checkbox" aria-label={locale === 'zh-TW' ? `比較候選 ${index + 1}` : `Compare candidate ${index + 1}`}
                           checked={compared.includes(index)}
@@ -509,12 +532,15 @@ export function App() {
                     aria-label={locale === 'zh-TW' ? `${activeCaption} 的操作` : `Actions for ${activeCaption}`}>
                     <strong>{activeCaption}</strong>
                     <div className="actions">
-                      {(['accepted', 'rejected', 'saved'] as const).map((status) => <button type="button" key={status} onClick={() => void record(status)}>
+                      {(['accepted', 'rejected', 'saved'] as const).map((status) => <button type="button" key={status}
+                        aria-pressed={activeDecision === status} onClick={() => void record(status)}>
                         {text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}
                       </button>)}
                       <button type="button" onClick={openExport}>{text('Export')}</button>
                     </div>
-                    <p role="status">{decision?.key === decisionKey && (!decision.status ? text('Local history could not be saved.')
+                    <p role="status">{decision?.key === messageKey && (!decision.status ? text('Local history could not be saved.')
+                      : decision.undone ? (locale === 'zh-TW' ? `已取消${activeCaption} 的「${text(decision.status)}」。`
+                        : `${activeCaption} is no longer ${decision.status}.`)
                       : locale === 'zh-TW' ? `已將${activeCaption} 記錄為「${text(decision.status)}」。`
                         : `${activeCaption} recorded as ${decision.status}.`)}</p>
                   </div>}
