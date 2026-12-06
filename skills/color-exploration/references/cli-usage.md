@@ -2,4 +2,6 @@
 
 Run `node "/actual/skill/path/scripts/color-explore.mjs" --help`. Use `generate`, `validate`, `compare`, `export`, and `preview` through that entrypoint. `--exclude` reads an explicitly given JSON array of fingerprints; `--locks` reads a role-to-HEX object. `generate --force` replaces only recognized PaletteDiverge output directories without custom files. If an interrupted replacement leaves `.palette-backup`, the next `generate` restores the prior output before proceeding.
 
+`generate` defaults to `--mode dark`; use `--mode light` for a single light palette or `--mode both --pairing paired|independent` for dual themes. `--anchors` supplies a JSON array of brand HEX values for paired exploration. For `both`, `--count` counts complete pairs, `pairs/001.json` is the round-trip document, and `palettes/001-dark.json` and `palettes/001-light.json` are individual modes. A pair file is accepted by `validate`, `compare`, `export`, and `preview`. `preview` also accepts the generation directory.
+
 Exit codes: 0 satisfied, 1 execution error, 2 invalid input, 3 validation failed, 4 insufficient candidates (with partial output). `--json` keeps stdout machine readable; check stderr for execution and input failures.

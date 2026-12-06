@@ -6,6 +6,7 @@ export const strategySchema = z.enum(['diverse', 'image', 'manual']);
 export const distanceRoles = ['background', 'surface', 'accent', 'accentSecondary', 'text'] as const;
 export const chartRoles = ['chart1', 'chart2', 'chart3', 'chart4'] as const;
 export const previewCanvas = '#000000';
+export const lightPreviewCanvas = '#ffffff';
 export const tokenRoles = [
   'background', 'surface', 'surfaceRaised', 'surfaceHover', 'text', 'textMuted', 'textDisabled',
   'borderSubtle', 'borderInteractive', 'accent', 'accentHover', 'accentActive', 'onAccent',
@@ -39,6 +40,11 @@ export const requestSchema = z.strictObject({
   exclude: exclusionSchema.optional(),
   minDistance: z.number().min(0).default(0.06),
 });
+export const pairingSchema = z.enum(['paired', 'independent']);
+export const themeRequestSchema = z.discriminatedUnion('mode', [
+  requestSchema,
+  requestSchema.extend({ mode: z.literal('both'), pairing: pairingSchema.default('paired') }),
+]);
 
 export const contrastResultSchema = z.strictObject({
   foreground: tokenRoleSchema,
@@ -67,9 +73,7 @@ export const paletteSchema = z.strictObject({
   fingerprint: fingerprintSchema,
 });
 
-export const resultSchema = z.strictObject({
-  palettes: z.array(paletteSchema),
-  diagnostics: z.strictObject({
+const diagnosticsSchema = z.strictObject({
     generated: z.int().nonnegative(),
     valid: z.int().nonnegative(),
     rejectedContrast: z.int().nonnegative(),
@@ -77,7 +81,27 @@ export const resultSchema = z.strictObject({
     requested: z.int().positive(),
     returned: z.int().nonnegative(),
     warnings: z.array(z.string()),
-  }),
+});
+export const resultSchema = z.strictObject({
+  palettes: z.array(paletteSchema),
+  diagnostics: diagnosticsSchema,
+});
+
+export const pairDiagnosticsSchema = z.strictObject({
+  dark: diagnosticsSchema,
+  light: diagnosticsSchema,
+});
+
+export const themePairSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  pairId: idSchema,
+  strategy: pairingSchema,
+  dark: paletteSchema.extend({ mode: z.literal('dark') }),
+  light: paletteSchema.extend({ mode: z.literal('light') }),
+  anchors: z.array(hexSchema),
+  seeds: z.strictObject({ dark: z.string().min(1), light: z.string().min(1) }),
+  engineVersion: z.string().min(1),
+  diagnostics: pairDiagnosticsSchema,
 });
 
 export type Mode = z.infer<typeof modeSchema>;
@@ -88,6 +112,8 @@ export type ExplorationRequest = z.infer<typeof requestSchema>;
 export type ContrastResult = z.infer<typeof contrastResultSchema>;
 export type Palette = z.infer<typeof paletteSchema>;
 export type ExplorationResult = z.infer<typeof resultSchema>;
+export type ThemeRequest = z.infer<typeof themeRequestSchema>;
+export type ThemePair = z.infer<typeof themePairSchema>;
 
 export class ContractError extends Error {
   readonly code: 'INVALID_INPUT' | 'MODE_NOT_SUPPORTED';
@@ -100,15 +126,23 @@ export class ContractError extends Error {
   }
 }
 
-// 先驗證資料形狀再判斷 v1 能力，保留未來模式而不誤把非法請求當成尚未支援。
-export function parseExplorationRequest(input: unknown): ExplorationRequest & { mode: 'dark' } {
+// 驗證單主題請求；雙主題編排與後續的圖片策略不能混入這個入口。
+export function parseExplorationRequest(input: unknown): ExplorationRequest {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
-  if (parsed.data.mode !== 'dark') {
-    throw new ContractError('MODE_NOT_SUPPORTED', 'Light mode is not supported by engine v1.');
-  }
   if (parsed.data.strategy === 'image') {
-    throw new ContractError('INVALID_INPUT', 'Image extraction is not supported by engine v1.');
+    throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
   }
-  return { ...parsed.data, mode: 'dark' };
+  return parsed.data;
+}
+
+// CLI 與 Explorer 共用外部入口，單主題仍交由原始契約解析。
+export function parseThemeRequest(input: unknown): ThemeRequest {
+  const parsed = themeRequestSchema.safeParse(input);
+  if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
+  if (parsed.data.strategy === 'image') throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
+  if (parsed.data.mode === 'both' && parsed.data.pairing === 'independent' && parsed.data.anchors?.length) {
+    throw new ContractError('INVALID_INPUT', 'Shared anchors require paired mode.');
+  }
+  return parsed.data;
 }

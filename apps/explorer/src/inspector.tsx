@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { mapToGamut } from '@palettediverge/color-engine';
-import { exportFormats, exportPalette } from '@palettediverge/palette-export';
+import { canonicalJson, mapToGamut } from '@palettediverge/color-engine';
+import { exportFormats, exportPalette, exportThemePair } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
 import { hexSchema, tokenRoles } from '@palettediverge/palette-schema';
-import type { Palette, TokenRole } from '@palettediverge/palette-schema';
+import type { Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 const controls = [
   { label: 'Lightness', key: 'l', max: 1, step: 0.01 },
@@ -20,9 +20,10 @@ function channels(oklch: string) {
 
 // 修改只影響當前 palette，未通過的色對仍可探索但在旁清楚顯示。
 export function Inspector({
-  palette, requestJson, onEdit,
+  palette, pair, requestJson, onEdit,
 }: {
   palette: Palette;
+  pair?: ThemePair;
   requestJson?: string;
   onEdit: (tokens: Palette['tokens']) => void;
 }) {
@@ -68,8 +69,13 @@ export function Inspector({
   }
 
   // Clipboard 或本機下載不可用時提供可辨識的錯誤，保留目前編輯。
-  async function transfer(method: 'copy' | 'download') {
-    const data = exportPalette(palette, format);
+  async function transfer(method: 'copy' | 'download', diagnostics = false) {
+    const pairReport = diagnostics && pair;
+    const data = pairReport ? `${canonicalJson({
+      pairId: pairReport.pairId,
+      dark: { ...pairReport.diagnostics.dark, contrast: pairReport.dark.contrast },
+      light: { ...pairReport.diagnostics.light, contrast: pairReport.light.contrast },
+    })}\n` : pair ? exportThemePair(pair, format) : exportPalette(palette, format);
     setNotice('');
     setError('');
     try {
@@ -77,10 +83,10 @@ export function Inspector({
         await navigator.clipboard.writeText(data);
         setNotice(`${format.toUpperCase()} copied.`);
       } else {
-        const url = URL.createObjectURL(new Blob([data], { type: format === 'css' ? 'text/css' : 'application/json' }));
+        const url = URL.createObjectURL(new Blob([data], { type: !pairReport && format === 'css' ? 'text/css' : 'application/json' }));
         const link = document.createElement('a');
         link.href = url;
-        link.download = `palette.${format === 'dtcg' ? 'tokens.json' : format}`;
+        link.download = pairReport ? 'theme-pair-diagnostics.json' : `${pair ? 'theme-pair' : 'palette'}.${format === 'dtcg' ? 'tokens.json' : format}`;
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         setNotice('Download started.');
@@ -129,6 +135,7 @@ export function Inspector({
             </label>
             <button type="button" onClick={() => void transfer('copy')}>Copy {format.toUpperCase()}</button>
             <button type="button" onClick={() => void transfer('download')}>Download {format.toUpperCase()}</button>
+            {pair && <button type="button" onClick={() => void transfer('download', true)}>Download diagnostics</button>}
           </div>
           <p role="status">{notice}</p>
           {error && <p role="alert" className="error">{error}</p>}

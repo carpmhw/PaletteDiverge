@@ -1,15 +1,18 @@
 import { converter, wcagLuminance } from 'culori';
 import type { Rgb } from 'culori';
-import { chartRoles, previewCanvas } from '@palettediverge/palette-schema';
-import type { ContrastResult, Palette, TokenRole } from '@palettediverge/palette-schema';
+import { chartRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
+import type { ContrastResult, Mode, Palette, TokenRole } from '@palettediverge/palette-schema';
 
 type Pair = Pick<ContrastResult, 'foreground' | 'background' | 'required' | 'state'> & {
   behind: readonly TokenRole[];
+  additionalUnderlays?: readonly (readonly TokenRole[])[];
 };
 
 const toRgb = converter('rgb');
 const canvas = toRgb(previewCanvas)!;
+const lightCanvas = toRgb(lightPreviewCanvas)!;
 const panelBackgrounds = ['background', 'surface', 'surfaceRaised', 'surfaceHover'] as const;
+const dialogLayers = ['surfaceRaised', 'surface', 'background'] as const;
 
 // 每個色對明記預覽背景層，透明背景不可拿不相鄰的顏色來驗證。
 function pair(
@@ -20,13 +23,15 @@ function pair(
   behind: Pair['behind'] = background === 'background'
     ? []
     : background === 'surfaceRaised' || background === 'surfaceHover' ? ['surface', 'background'] : ['background'],
+  additionalUnderlays?: Pair['additionalUnderlays'],
 ): Pair {
-  return { foreground, background, required, state, behind };
+  return { foreground, background, required, state, behind, ...(additionalUnderlays && { additionalUnderlays }) };
 }
 
 export const previewPairs: readonly Pair[] = [
   ...panelBackgrounds.flatMap((background) => [
-    pair('text', background, 4.5),
+    pair('text', background, 4.5, 'default', undefined,
+      background === 'surface' ? [['surface', 'background'], dialogLayers] : undefined),
     pair('textMuted', background, 4.5),
     pair('link', background, 4.5),
     pair('borderInteractive', background, 3),
@@ -34,7 +39,7 @@ export const previewPairs: readonly Pair[] = [
     pair('borderSubtle', background, 0),
     pair('textDisabled', background, 0),
   ]),
-  pair('text', 'surfaceHover', 4.5, 'hover'),
+  pair('text', 'surfaceHover', 4.5, 'hover', undefined, [dialogLayers]),
   pair('onAccent', 'accent', 4.5, 'default', ['surface', 'background']),
   pair('onAccent', 'accentHover', 4.5, 'hover', ['surface', 'background']),
   pair('onAccent', 'accentActive', 4.5, 'active', ['surface', 'background']),
@@ -75,13 +80,17 @@ export function contrastRatio(foreground: string, background: string, ...underla
 }
 
 // 驗證固定展示的實際色對，失敗時提供建議，但不在驗證中改寫任何色碼。
-export function validateTokens(tokens: Palette['tokens']): ContrastResult[] {
+export function validateTokens(tokens: Palette['tokens'], mode: Mode = 'dark'): ContrastResult[] {
   const colors = Object.fromEntries(
     Object.entries(tokens).map(([role, token]) => [role, toRgb(token.hex)!]),
   ) as Record<TokenRole, Rgb>;
-  return previewPairs.map(({ foreground, background, state, required, behind }) => {
-    const underlay = behind.reduceRight((lower, role) => paint(colors[role], lower), canvas);
-    const ratio = ratioOver(colors[foreground], colors[background], underlay);
+  return previewPairs.map(({ foreground, background, state, required, behind, additionalUnderlays = [] }) => {
+    const base = mode === 'light' ? lightCanvas : canvas;
+    // 重複使用的角色只列一筆報告，但以預覽中最不利的相鄰背景判定。
+    const ratio = Math.min(...[behind, ...additionalUnderlays].map((layers) => {
+      const underlay = layers.reduceRight((lower, role) => paint(colors[role], lower), base);
+      return ratioOver(colors[foreground], colors[background], underlay);
+    }));
     const pass = ratio >= required;
     return {
       foreground, background, state, ratio, required, pass,

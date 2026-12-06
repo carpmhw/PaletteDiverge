@@ -1,0 +1,67 @@
+import { ContractError, parseThemeRequest, themePairSchema } from '@palettediverge/palette-schema';
+import type { ExplorationResult, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { candidateDiagnostics, collectCandidates, engineVersion, exploreRequest, restorePalette, selectCandidates } from './exploration.ts';
+import { canonicalHash, seededRandom } from './reproducibility.ts';
+
+const harmonies = ['mono', 'analogous', 'complementary', 'split', 'triadic'] as const;
+
+export type ThemeResult = ExplorationResult | { pairs: ThemePair[]; diagnostics: ThemePair['diagnostics'] };
+
+// 配對身分包含兩個 palette、策略與品牌參考；手動調色後不沿用舊身分。
+export function updateThemePair(pair: Omit<ThemePair, 'pairId' | 'seeds' | 'dark' | 'light'>, dark: Palette, light: Palette): ThemePair {
+  if (dark.mode !== 'dark' || light.mode !== 'light') throw new ContractError('INVALID_INPUT', 'A theme pair requires dark and light palettes.');
+  const pairId = `pair-${canonicalHash({ dark: dark.id, light: light.id, anchors: pair.anchors, strategy: pair.strategy })}`;
+  return { ...pair, pairId, dark: { ...dark, mode: 'dark' }, light: { ...light, mode: 'light' }, seeds: { dark: dark.seed, light: light.seed } };
+}
+
+// 匯入是未知資料的唯一邊界，逐個重建衍生資料並保留來源版本。
+export function importThemePair(input: unknown): ThemePair {
+  const { dark, light, ...pair } = themePairSchema.parse(input);
+  return updateThemePair(pair, restorePalette(dark), restorePalette(light));
+}
+
+// 使用者入口解析兩種請求，但核心單主題 API 保持只接受 dark 或 light。
+export function exploreThemes(input: unknown): ThemeResult {
+  return exploreThemeRequest(parseThemeRequest(input));
+}
+
+// 先各自通過對比與多樣性檢查，再用同色相傾向或獨立排序建立完整配對。
+export function exploreThemeRequest(request: ThemeRequest): ThemeResult {
+  if (request.mode !== 'both') return exploreRequest(request);
+  const { pairing, mode: _mode, ...settings } = request;
+  void _mode;
+  const paired = pairing === 'paired';
+  const anchors = paired ? settings.anchors ?? [] : [];
+  const harmony = paired && settings.harmony === 'any'
+    ? harmonies[Math.floor(seededRandom(settings.seed)() * harmonies.length)] : settings.harmony;
+  const darkRequest = { ...settings, mode: 'dark' as const, harmony, seed: paired ? settings.seed : `${settings.seed}:dark` };
+  const lightRequest = { ...settings, mode: 'light' as const, harmony, seed: paired ? settings.seed : `${settings.seed}:light` };
+  if (paired) {
+    const dark = collectCandidates(darkRequest);
+    const light = collectCandidates(lightRequest);
+    const lightByIndex = new Map(light.eligible.map((candidate) => [candidate.index, candidate]));
+    const eligible = dark.eligible.flatMap((candidate) => {
+      const counterpart = lightByIndex.get(candidate.index);
+      return counterpart ? [{
+        dark: candidate.palette, light: counterpart.palette, vectors: [candidate.samples, counterpart.samples],
+      }] : [];
+    });
+    const selection = selectCandidates(eligible, settings.count, settings.minDistance);
+    const returned = selection.selected.length;
+    const diagnostics = {
+      dark: candidateDiagnostics(darkRequest, dark, returned, selection.rejectedSimilarity, 'complete pairs'),
+      light: candidateDiagnostics(lightRequest, light, returned, selection.rejectedSimilarity, 'complete pairs'),
+    };
+    return {
+      pairs: selection.selected.map(({ dark, light }) =>
+        updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, light)),
+      diagnostics,
+    };
+  }
+  const darkResult = exploreRequest(darkRequest);
+  const lightResult = exploreRequest(lightRequest);
+  const diagnostics = { dark: darkResult.diagnostics, light: lightResult.diagnostics };
+  const pairs = darkResult.palettes.slice(0, lightResult.palettes.length).map((dark, index) =>
+    updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, lightResult.palettes[index]));
+  return { pairs, diagnostics };
+}

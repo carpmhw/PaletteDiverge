@@ -1,8 +1,29 @@
 import { expect, test } from 'vitest';
-import { canonicalJson, distance, explore } from '../../packages/color-engine/src/index.ts';
+import { canonicalJson, contrastRatio, distance, explore } from '../../packages/color-engine/src/index.ts';
 import { resultSchema } from '../../packages/palette-schema/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 128, count: 4 };
+
+test('淺色探索使用自己的角色明度與對比，並與深色排除隔離', () => {
+  const input = { ...request, mode: 'light' };
+  const { palettes } = explore(input);
+  expect(palettes).toHaveLength(4);
+  expect(palettes.every((palette) => palette.mode === 'light' && palette.contrast.every((pair) => pair.pass))).toBe(true);
+  expect(Number(palettes[0].tokens.background.oklch.slice(6).split(' ')[0])).toBeGreaterThanOrEqual(.875);
+  expect(Number(palettes[0].tokens.text.oklch.slice(6).split(' ')[0])).toBeLessThan(.4);
+  const [dark] = explore(request).palettes;
+  expect(explore({ ...input, exclude: [dark.fingerprint] })).toEqual(explore(input));
+});
+
+test('透明淺色對話框按鈕也須通過其實際背景上的文字對比', () => {
+  const { palettes } = explore({ ...request, mode: 'light', candidates: 512, count: 12,
+    locks: { surface: '#00000037', surfaceRaised: '#00000000' } });
+  expect(palettes.length).toBeGreaterThan(0);
+  for (const { tokens } of palettes) {
+    expect(contrastRatio(tokens.text.hex, tokens.surface.hex,
+      tokens.surfaceRaised.hex, tokens.surface.hex, tokens.background.hex, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  }
+});
 
 test('固定請求的結果符合資料契約，且任兩組達到門檻', () => {
   const result = explore(request);
