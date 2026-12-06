@@ -10,6 +10,8 @@ import manifest from '../package.json' with { type: 'json' };
 import { validateTokens } from './contrast.ts';
 import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
+import { checkedProjectDiagnostics, projectChecks, projectReport } from './project-integration.ts';
+import type { ProjectDiagnostics } from '@palettediverge/palette-schema';
 
 export const engineVersion = manifest.version;
 const toLab = converter('oklab');
@@ -86,6 +88,9 @@ export function collectCandidates(request: ExplorationRequest) {
   const eligible: { index: number; palette: Palette; samples: Oklab[] }[] = [];
   const ids = new Set<string>();
   const failures = new Map<string, number>();
+  const projectFailures = new Map<string, number>();
+  const profile = request.integration?.modes[request.mode];
+  let rejectedConstraint = 0;
   let rejectedContrast = 0;
   let rejectedSimilarity = 0;
   let index = -1;
@@ -101,6 +106,15 @@ export function collectCandidates(request: ExplorationRequest) {
       }
       continue;
     }
+    if (profile) {
+      const checks = projectChecks({ mode: request.mode, tokens }, profile).checks;
+      const failedRules = new Set(checks.filter(({ pass }) => !pass).map(({ id }) => id));
+      if (failedRules.size) {
+        rejectedConstraint++;
+        for (const id of failedRules) projectFailures.set(id, (projectFailures.get(id) ?? 0) + 1);
+        continue;
+      }
+    }
     const palette = buildPalette(request, tokens, contrast);
     const samples = vector(palette.fingerprint);
     if (ids.has(palette.id) || history.some((excluded) => vectorDistance(samples, excluded) < request.minDistance)) {
@@ -110,7 +124,9 @@ export function collectCandidates(request: ExplorationRequest) {
     ids.add(palette.id);
     eligible.push({ index, palette, samples });
   }
-  return { eligible, failures, rejectedContrast, rejectedSimilarity };
+  const project: ProjectDiagnostics = profile
+    ? checkedProjectDiagnostics(projectFailures, rejectedConstraint) : { status: 'not-applicable' };
+  return { eligible, failures, rejectedContrast, rejectedSimilarity, project };
 }
 
 // max-min 比較最接近的同模式距離；雙主題以兩側中更嚴格的距離篩選。
@@ -171,8 +187,10 @@ export function exploreRequest(request: ExplorationRequest): ExplorationResult {
   const candidates = collectCandidates(request);
   const eligible = candidates.eligible.map(({ palette, samples }) => ({ palette, vectors: [samples] }));
   const selection = selectCandidates(eligible, request.count, request.minDistance);
+  const palettes = selection.selected.map(({ palette }) => palette);
   return {
-    palettes: selection.selected.map(({ palette }) => palette),
+    palettes,
     diagnostics: candidateDiagnostics(request, candidates, selection.selected.length, selection.rejectedSimilarity),
+    ...(request.integration && { integration: projectReport(request.integration, palettes, { [request.mode]: candidates.project }) }),
   };
 }

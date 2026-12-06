@@ -1,6 +1,6 @@
-import { canonicalJson } from '@palettediverge/color-engine';
-import { tokenRoles } from '@palettediverge/palette-schema';
-import type { Palette, ThemePair } from '@palettediverge/palette-schema';
+import { canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
+import { ContractError, adminRoles, tokenRoles } from '@palettediverge/palette-schema';
+import type { AdminRole, CssMapping, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -49,6 +49,40 @@ export function exportThemePair(pair: ThemePair, format: ExportFormat): string {
       }, null, 2)}\n`;
   }
 }
+
+// 匯出前完整驗證所選模式，讓 CLI 和 Explorer 都能先從同一份結果審閱。
+export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile) {
+  const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
+  const reviews = palettes.map((palette) => {
+    const mode = palette.mode;
+    const settings = mapping.modes[mode];
+    if (!settings) throw new ContractError('INVALID_INPUT', `CSS mapping does not cover ${mode}.`);
+    const needsAdmin = settings.variables.some(({ role }) => role && !Object.hasOwn(palette.tokens, role));
+    if (needsAdmin && profile?.modes[mode]?.roleSet !== 'admin') {
+      throw new ContractError('INVALID_INPUT', `Admin roles require an applicable project profile for ${mode}.`);
+    }
+    const project = profile?.modes[mode] ? inspectProjectPalette(palette, profile) : undefined;
+    if (project?.checks.some(({ pass }) => !pass) || (project && palette.contrast.some(({ pass }) => !pass))) {
+      throw new ContractError('VALIDATION_FAILED', `Project checks failed for ${mode}; CSS was not exported.`);
+    }
+    const variables = settings.variables.map(({ name, role, hex }) => {
+      const color = role ? palette.tokens[role as TokenRole]?.hex ?? project?.derivedTokens?.[role as AdminRole] : hex;
+      if (!color) throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} is unavailable in ${mode}.`);
+      return { name, role, hex: color };
+    });
+    const used = new Set(variables.map(({ role }) => role));
+    const available = project?.derivedTokens ? [...tokenRoles, ...adminRoles] : [...tokenRoles];
+    return { mode, variables, unmapped: available.filter((role) => !used.has(role)) };
+  });
+  const css = reviews.map(({ mode, variables }) => {
+    const prefix = mapping.selector === 'root-data-theme' ? ':root' : '';
+    const declarations = variables.map(({ name, hex }) => `  ${name}: ${hex};`).join('\n');
+    return `${prefix}[data-theme="${mode}"] {\n${declarations}\n}\n`;
+  }).join('\n');
+  return { css, reviews };
+}
+
+export type CssMappingResult = ReturnType<typeof exportMappedCss>;
 
 // 僅由明確選定的 palette 產生整合摘要，使報告與實際匯出可核對。
 export function renderDesign(palette: Palette, heading = '# Selected theme'): string {

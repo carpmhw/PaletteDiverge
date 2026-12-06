@@ -139,6 +139,18 @@ function verifyLocal() {
   const isolated = install(`${remote}@${tag}`, ['--copy'], 'project');
   renameSync(source, `${source}-moved`);
 
+  writeFileSync(join(project, '專案 設定.json'), JSON.stringify({
+    schemaVersion: 1, modes: { dark: { roleSet: 'admin', textUsage: { accent: ['surface'] } } },
+  }));
+  writeFileSync(join(project, '專案 映射.json'), JSON.stringify({
+    schemaVersion: 1, modes: { dark: { variables: [{ name: '--sidebar', role: 'navBackground' }] } },
+  }));
+  const projectCommands: [string[], number][] = [
+    [['generate', '--integration', '專案 設定.json', '--summary', '--lang', 'zh-TW', '--seed', '20261205', '--count', '1', '--out', '專案 成果'], 0],
+    [['validate', '專案 成果/palettes/001.json', '--integration', '專案 設定.json', '--json'], 0],
+    [['preview', '專案 成果', '--template', 'admin', '--out', '專案 預覽.html'], 0],
+    [['export', '專案 成果/palettes/001.json', '--format', 'css', '--integration', '專案 設定.json', '--map', '專案 映射.json', '--out', '專案.css'], 0],
+  ];
   if (process.argv.includes('--offline')) {
     assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');
     const runner = process.env.PALETTE_CI_SUDO_NET === '1' ? 'sudo' : 'unshare';
@@ -172,6 +184,7 @@ function verifyLocal() {
       [['export', 'dual/pairs/001.json', '--format', 'design', '--out', 'DESIGN.md'], 0],
       [['history', 'add', 'dual/pairs/001.json', '--file', '本機 歷史.json', '--status', 'rejected'], 0],
       [['extract', '參考 圖片.png', '--seed', '20261205', '--count', '2', '--out', '參考色.json'], 0],
+      ...projectCommands,
       [['generate', '--seed', '20261205', '--candidates', '1', '--out', 'partial'], 4],
       [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', join(isolated.path, 'protected.css')], 1],
       [['generate', '--seed', '20261205', '--count', '1', '--force', '--out', project], 1],
@@ -189,7 +202,11 @@ function verifyLocal() {
       cpSync(join(project, '離線 比較.html'), join(artifacts, 'offline.html'));
       cpSync(join(project, 'dual'), join(artifacts, 'dual'), { recursive: true });
     }
+  } else {
+    for (const [args, code] of projectCommands) run(process.execPath, [isolated.bundle, ...args], project, code);
   }
+  assert.match(readFileSync(join(project, '專案 預覽.html'), 'utf8'), /Project checks passed[\s\S]+data-admin-roles style=/);
+  assert.match(readFileSync(join(project, '專案.css'), 'utf8'), /--sidebar: #[\da-f]{6};/);
 }
 
 try {

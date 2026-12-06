@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modes": {
+    "dark": {
+      "textUsage": { "accent": ["surface"] },
+      "avoidHues": [{ "id": "avoid-tag-hue", "roles": ["link"], "from": 350, "to": 10 }],
+      "maxChroma": { "background": 0.05 },
+      "fixedColors": [{ "id": "address-tag", "hex": "#f6e27a", "on": ["surface"], "minContrast": 3 }]
+    }
+  }
+}

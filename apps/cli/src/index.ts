@@ -5,15 +5,18 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
-  canonicalJson, closestAnchor, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair, rejectedFingerprints,
+  canonicalHash, canonicalJson, closestAnchor, contrastUsage, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
+  projectReport, rejectedFingerprints, summarizeCandidates,
 } from '@palettediverge/color-engine';
-import { exportFormats, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
+import type { SummaryLanguage } from '@palettediverge/color-engine';
+import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
-import { renderPreview } from '@palettediverge/preview-components';
+import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
-  ContractError, parseThemeRequest,
+  ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
 } from '@palettediverge/palette-schema';
-import type { Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { generationFormat, readJson, writeArtifacts } from './files.ts';
 import { registerHistory, readHistory } from './history.ts';
 import { extractImagePaletteFile } from './image.ts';
@@ -24,6 +27,7 @@ type GenerateOptions = OutputOptions & {
   mode: string; pairing?: string; seed?: string; candidates?: string; count?: string; harmony?: string;
   exclude?: string; minDistance?: string; locks?: string; anchors?: string;
   history?: string; ignoreHistory?: boolean;
+  integration?: string; summary?: boolean; lang: SummaryLanguage;
 };
 
 const entry = fileURLToPath(import.meta.url);
@@ -66,6 +70,9 @@ program.command('generate')
   .option('--locks <path>', 'JSON role to HEX object')
   .option('--anchors <path>', 'JSON array of HEX values')
   .option('--min-distance <number>')
+  .option('--integration <file>', 'Apply a local project profile')
+  .option('--summary', 'Include deterministic candidate summaries')
+  .addOption(new Option('--lang <language>').choices(['en', 'zh-TW']).default('en'))
   .requiredOption('--out <directory>')
   .option('--force')
   .option('--json')
@@ -80,6 +87,7 @@ program.command('generate')
       exclude: options.exclude === undefined ? undefined : await readJson(options.exclude),
       locks: options.locks === undefined ? undefined : await readJson(options.locks),
       anchors: options.anchors === undefined ? undefined : await readJson(options.anchors),
+      integration: options.integration === undefined ? undefined : await readJson(options.integration),
       ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });
     if (options.history && !options.ignoreHistory) {
@@ -100,12 +108,19 @@ program.command('generate')
         artifacts.set(`tokens/${name}.css`, exportPalette(theme, 'css'));
       }
     }
-    artifacts.set('manifest.json', `${canonicalJson({ format: generationFormat, ...versions, request, diagnostics: result.diagnostics })}\n`);
+    const summaries = options.summary ? summarizeCandidates(
+      themes.flatMap((theme) => 'pairId' in theme ? [theme.dark, theme.light] : [theme]), options.lang,
+    ) : undefined;
+    artifacts.set('manifest.json', `${canonicalJson({
+      format: generationFormat, ...versions, request, diagnostics: result.diagnostics, ...(summaries && { summaryLanguage: options.lang }),
+    })}\n`);
     const contrasts = themes.map((theme) => 'pairId' in theme
       ? { pairId: theme.pairId, dark: theme.dark.contrast, light: theme.light.contrast }
       : { id: theme.id, contrast: theme.contrast });
     artifacts.set('contrast-report.json', `${canonicalJson(contrasts)}\n`);
-    artifacts.set('preview.html', renderPreview(themes, false, request.mode));
+    if (result.integration) artifacts.set('integration-report.json', `${canonicalJson(result.integration)}\n`);
+    if (summaries) artifacts.set('candidate-summary.json', `${canonicalJson(summaries)}\n`);
+    artifacts.set('preview.html', renderPreview(themes, false, request.mode, { summaries, project: result.integration?.palettes }));
     const anchors = request.anchors;
     const anchorReport = anchors?.length ? themes.flatMap((theme) => {
       const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
@@ -116,12 +131,19 @@ program.command('generate')
     }) : undefined;
     if (anchorReport) artifacts.set('anchor-report.json', `${canonicalJson(anchorReport)}\n`);
     await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, paired: 'pairs' in result, skillRoot });
-    if (themes.length < request.count) process.exitCode = 4;
+    if (themes.length < request.count) {
+      process.exitCode = 4;
+      for (const [mode, findings] of Object.entries(result.integration?.diagnostics ?? {})) {
+        if (findings?.status === 'checked' && findings.failures.length) {
+          console.error(`${mode} project rules: ${findings.failures.slice(0, 4).map(({ id, count }) => `${id} (${count})`).join(', ')}`);
+        }
+      }
+    }
     const warnings = 'pairs' in result
       ? [...result.diagnostics.dark.warnings.map((warning) => `Dark: ${warning}`),
         ...result.diagnostics.light.warnings.map((warning) => `Light: ${warning}`)]
       : result.diagnostics.warnings;
-    report(options.json, { ...versions, request, ...result, anchorReport }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
+    report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
   });
 
 registerHistory(program, parseTheme, skillRoot);
@@ -148,14 +170,28 @@ program.command('extract <image>')
 program.command('validate <palette>')
   .description('Validate required preview color pairs against the current palette')
   .option('--json')
+  .option('--integration <file>', 'Validate an explicit local project profile')
   // 無效輸入與有效資料中不合格的色對分開回報。
-  .action(async (input: string, options: Pick<OutputOptions, 'json'>) => {
+  .action(async (input: string, options: Pick<GenerateOptions, 'json' | 'integration'>) => {
     const theme = await readTheme(input);
-    const contrast = 'pairId' in theme ? { dark: theme.dark.contrast, light: theme.light.contrast } : theme.contrast;
-    const checks = Array.isArray(contrast) ? contrast : [...contrast.dark, ...contrast.light];
-    const pass = checks.every((pair) => pair.pass);
+    const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
+    const basePass = palettes.every((palette) => palette.contrast.every(({ pass }) => pass));
+    let integration: IntegrationReport | undefined;
+    if (options.integration) {
+      const profile = parseIntegrationProfile(await readJson(options.integration));
+      if (!palettes.some(({ mode }) => profile.modes[mode])) {
+        throw new ContractError('INVALID_INPUT', 'Project profile does not apply to this palette.');
+      }
+      integration = projectReport(profile, palettes);
+    }
+    const pass = basePass && (integration?.palettes.every(({ checks }) => checks.every((check) => check.pass)) ?? true);
     if (!pass) process.exitCode = 3;
-    report(options.json, { id: 'pairId' in theme ? theme.pairId : theme.id, pass, contrast }, pass ? 'Required color pairs pass.' : 'Required color pairs failed.');
+    // 用途附在驗證輸出而非 palette JSON，讓舊檔仍使用相同 schema。
+    const contrast = palettes.map((palette) => palette.contrast.map((check) => ({ ...check, usage: contrastUsage(check) })));
+    report(options.json, {
+      id: 'pairId' in theme ? theme.pairId : theme.id, pass, contrast: contrast.length === 1 ? contrast[0] : { dark: contrast[0], light: contrast[1] },
+      ...(integration && { basePass, integration }),
+    }, pass ? 'Required color pairs pass.' : 'Required color pairs failed.');
   });
 
 program.command('compare <left> <right>')
@@ -181,14 +217,26 @@ program.command('export <palette>')
   .requiredOption('--out <path>')
   .option('--force')
   .option('--json')
+  .option('--map <file>', 'Apply an explicit local CSS variable mapping')
+  .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
   // 只有使用者指定單一方案輸出時才製作選定摘要。
-  .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design' }) => {
+  .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design'; map?: string; integration?: string }) => {
     const theme = await readTheme(input);
-    const data = 'pairId' in theme
+    if ((options.map && options.format !== 'css') || (options.integration && !options.map)) {
+      throw new ContractError('INVALID_INPUT', 'Provide --map with --format css and use --integration only with a mapping.');
+    }
+    const mapped = options.map ? exportMappedCss(
+      theme, parseCssMapping(await readJson(options.map)),
+      options.integration ? parseIntegrationProfile(await readJson(options.integration)) : undefined,
+    ) : undefined;
+    const data = mapped?.css ?? ('pairId' in theme
       ? (options.format === 'design' ? renderPairDesign(theme) : exportThemePair(theme, options.format))
-      : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format));
+      : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format)));
     await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
-    report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id }, `Wrote ${options.out}`);
+    const reviews = mapped?.reviews.map(({ mode, variables, unmapped }) =>
+      `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
+    report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
+      [`Wrote ${options.out}`, ...(reviews ?? [])].join('\n'));
   });
 
 program.command('preview <input>')
@@ -196,10 +244,13 @@ program.command('preview <input>')
   .requiredOption('--out <path>')
   .option('--force')
   .option('--json')
+  .addOption(new Option('--template <template>').choices(Object.keys(previewTemplates)))
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
-  .action(async (input: string, options: OutputOptions) => {
+  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate }) => {
     let palettes: (Palette | ThemePair)[];
     let emptyMode: ThemeRequest['mode'] | undefined;
+    let project: ProjectPalette[] | undefined;
+    let summaryLanguage: SummaryLanguage | undefined;
     if ((await stat(input)).isDirectory()) {
       const entries = await readdir(input);
       const dual = entries.includes('pairs');
@@ -207,16 +258,34 @@ program.command('preview <input>')
       if (dual) emptyMode = 'both';
       const names = await readdir(dir);
       palettes = await Promise.all(names.filter((name) => /^\d{3}\.json$/.test(name)).sort().map((name) => readTheme(join(dir, name))));
-      if (palettes.length === 0 && !dual && entries.includes('manifest.json')) {
+      if (entries.includes('manifest.json')) {
         const manifest = await readJson(join(input, 'manifest.json'));
         if (manifest && typeof manifest === 'object' && 'format' in manifest && manifest.format === generationFormat && 'request' in manifest) {
-          emptyMode = parseThemeRequest(manifest.request).mode;
+          if (palettes.length === 0 && !dual) emptyMode = parseThemeRequest(manifest.request).mode;
+          if ('summaryLanguage' in manifest && (manifest.summaryLanguage === 'en' || manifest.summaryLanguage === 'zh-TW')) {
+            summaryLanguage = manifest.summaryLanguage;
+          }
+          const request = manifest.request;
+          if (request && typeof request === 'object' && 'integration' in request) {
+            project = [];
+            if (entries.includes('integration-report.json')) {
+              const profile = integrationProfileSchema.safeParse(request.integration);
+              const contents = await readJson(join(input, 'integration-report.json')).catch((error: unknown) => {
+                // 附加報告不完整仍可查看基礎候選；檔案權限等 I/O 錯誤維持原行為。
+                if (error instanceof ContractError && error.code === 'INVALID_INPUT') return undefined;
+                throw error;
+              });
+              const parsed = integrationReportSchema.safeParse(contents);
+              if (profile.success && parsed.success && canonicalHash(profile.data) === parsed.data.profileHash) project = parsed.data.palettes;
+            }
+          }
         }
       }
     } else {
       palettes = [await readTheme(input)];
     }
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode)]]), { force: options.force === true, directory: false, skillRoot });
+    const summaries = summaryLanguage && summarizeCandidates(palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), summaryLanguage);
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
 
@@ -228,7 +297,7 @@ try {
   if (error instanceof CommanderError) process.exitCode = error.exitCode === 0 ? 0 : 2;
   else if (error instanceof ContractError || (error instanceof Error && error.name === 'ZodError')) {
     console.error(`${error instanceof ContractError ? error.code : 'INVALID_INPUT'}: ${error.message}`);
-    process.exitCode = 2;
+    process.exitCode = error instanceof ContractError && error.code === 'VALIDATION_FAILED' ? 3 : 2;
   } else {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

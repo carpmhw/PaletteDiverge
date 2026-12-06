@@ -18,6 +18,108 @@ export const hexSchema = z.string().regex(/^#(?:[\da-f]{6}|[\da-f]{8})$/i).toLow
 const idSchema = z.string().min(1);
 const tokenHashSchema = z.string().regex(/^[\da-f]{64}$/);
 const tokenRoleSchema = z.enum(tokenRoles);
+export const projectSurfaces = ['background', 'surface', 'surfaceRaised', 'surfaceHover'] as const;
+const projectSurfaceSchema = z.enum(projectSurfaces);
+const fillRoleSchema = z.enum(['accent', 'accentSecondary', 'success', 'warning', 'danger', 'info']);
+const projectRoleList = z.array(tokenRoleSchema).min(1);
+const hue = z.number().min(0).lt(360);
+const chroma = z.number().min(0).max(1);
+const avoidHueSchema = z.strictObject({
+  id: idSchema, roles: projectRoleList, from: hue, to: hue, over: projectSurfaceSchema.optional(),
+}).refine(({ from, to }) => from !== to, { message: 'Hue endpoints must differ.' });
+const fixedColorSchema = z.strictObject({
+  id: idSchema,
+  hex: hexSchema.refine((hex) => hex.length === 7, { message: 'Fixed colors must use opaque HEX.' }),
+  on: z.array(projectSurfaceSchema).min(1),
+  minContrast: z.union([z.literal(3), z.literal(4.5)]),
+  awayFrom: projectRoleList.optional(),
+  minHueDistance: z.number().min(0).max(180).optional(),
+}).refine(({ awayFrom, minHueDistance }) => Boolean(awayFrom) === (minHueDistance !== undefined),
+  { message: 'awayFrom and minHueDistance must be provided together.' });
+const modeIntegrationSchema = z.strictObject({
+  textUsage: z.partialRecord(fillRoleSchema, z.array(projectSurfaceSchema).min(1)).optional(),
+  avoidHues: z.array(avoidHueSchema).min(1).optional(),
+  maxChroma: z.partialRecord(tokenRoleSchema, z.union([chroma, z.strictObject({ limit: chroma, over: projectSurfaceSchema })])).optional(),
+  fixedColors: z.array(fixedColorSchema).min(1).optional(),
+  roleSet: z.literal('admin').optional(),
+}).superRefine((profile, ctx) => {
+  if (!Object.values(profile).some((value) => Object.keys(value).length > 0)) {
+    ctx.addIssue({ code: 'custom', message: 'Provide at least one project rule.' });
+  }
+  for (const key of ['avoidHues', 'fixedColors'] as const) {
+    const rules = profile[key] ?? [];
+    if (new Set(rules.map(({ id }) => id)).size !== rules.length) {
+      ctx.addIssue({ code: 'custom', path: [key], message: 'Rule IDs must be unique within this mode.' });
+    }
+  }
+});
+export const integrationProfileSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  modes: z.partialRecord(modeSchema, modeIntegrationSchema).refine(
+    (modes) => Object.keys(modes).length > 0, { message: 'Provide a project profile for at least one mode.' },
+  ),
+});
+export type IntegrationProfile = z.infer<typeof integrationProfileSchema>;
+export type ModeIntegration = z.infer<typeof modeIntegrationSchema>;
+export type ProjectSurface = z.infer<typeof projectSurfaceSchema>;
+
+export const adminRoles = [
+  'navBackground', 'navText', 'navTextMuted', 'navActive', 'navHover', 'surfaceSunken', 'accentSubtle',
+  'successSubtle', 'successText', 'successBorder', 'warningSubtle', 'warningText', 'warningBorder',
+  'dangerSubtle', 'dangerText', 'dangerBorder', 'infoSubtle', 'infoText', 'infoBorder',
+] as const;
+export const adminRoleSchema = z.enum(adminRoles);
+export type AdminRole = z.infer<typeof adminRoleSchema>;
+const cssVariableSchema = z.strictObject({
+  name: z.string().regex(/^--[A-Za-z0-9_-]+$/),
+  role: z.union([tokenRoleSchema, adminRoleSchema]).optional(),
+  hex: hexSchema.refine((hex) => hex.length === 7, { message: 'Fixed colors must use opaque HEX.' }).optional(),
+}).refine(({ role, hex }) => Boolean(role) !== Boolean(hex), { message: 'Provide exactly one source: role or hex.' });
+const modeMappingSchema = z.strictObject({
+  variables: z.array(cssVariableSchema).min(1).refine(
+    (variables) => new Set(variables.map(({ name }) => name)).size === variables.length,
+    { message: 'CSS variable names must be unique within a mode.' },
+  ),
+});
+export const cssMappingSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  selector: z.enum(['data-theme', 'root-data-theme']).default('data-theme'),
+  modes: z.partialRecord(modeSchema, modeMappingSchema).refine(
+    (modes) => Object.keys(modes).length > 0, { message: 'Provide a mapping for at least one mode.' },
+  ),
+});
+export type CssMapping = z.infer<typeof cssMappingSchema>;
+const projectCheckSchema = z.strictObject({
+  id: idSchema,
+  foreground: idSchema,
+  background: idSchema.optional(),
+  state: z.enum(['default', 'hover', 'active', 'selected', 'focus']).optional(),
+  usage: z.enum(['text', 'fill', 'border', 'decor']).optional(),
+  ratio: z.number().min(1).max(21).optional(),
+  required: z.union([z.literal(3), z.literal(4.5)]).optional(),
+  pass: z.boolean(),
+  reason: z.string().optional(),
+  hex: hexSchema.optional(),
+});
+const projectPaletteSchema = z.strictObject({
+  id: idSchema, mode: modeSchema, tokenHash: tokenHashSchema,
+  status: z.enum(['checked', 'not-applicable']),
+  checks: z.array(projectCheckSchema),
+  derivedTokens: z.record(adminRoleSchema, hexSchema).optional(),
+});
+const projectDiagnosticsSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('checked'), rejectedConstraint: z.int().nonnegative(),
+    failures: z.array(z.strictObject({ id: idSchema, count: z.int().positive() })) }),
+  z.strictObject({ status: z.literal('not-applicable') }),
+]);
+export const integrationReportSchema = z.strictObject({
+  schemaVersion: z.literal(1), profileHash: tokenHashSchema, palettes: z.array(projectPaletteSchema),
+  diagnostics: z.partialRecord(modeSchema, projectDiagnosticsSchema),
+});
+export type IntegrationReport = z.infer<typeof integrationReportSchema>;
+export type ProjectPalette = z.infer<typeof projectPaletteSchema>;
+export type ProjectCheck = z.infer<typeof projectCheckSchema>;
+export type ProjectDiagnostics = z.infer<typeof projectDiagnosticsSchema>;
 
 export const fingerprintSchema = z.strictObject({
   id: idSchema,
@@ -39,6 +141,7 @@ export const requestSchema = z.strictObject({
   anchors: z.array(hexSchema).optional(),
   exclude: exclusionSchema.optional(),
   minDistance: z.number().min(0).default(0.06),
+  integration: integrationProfileSchema.optional(),
 });
 export const pairingSchema = z.enum(['paired', 'independent']);
 export const themeRequestSchema = z.discriminatedUnion('mode', [
@@ -85,6 +188,7 @@ const diagnosticsSchema = z.strictObject({
 export const resultSchema = z.strictObject({
   palettes: z.array(paletteSchema),
   diagnostics: diagnosticsSchema,
+  integration: integrationReportSchema.optional(),
 });
 
 export const pairDiagnosticsSchema = z.strictObject({
@@ -134,7 +238,7 @@ export type ThemeRequest = z.infer<typeof themeRequestSchema>;
 export type ThemePair = z.infer<typeof themePairSchema>;
 
 export class ContractError extends Error {
-  readonly code: 'INVALID_INPUT' | 'MODE_NOT_SUPPORTED';
+  readonly code: 'INVALID_INPUT' | 'MODE_NOT_SUPPORTED' | 'VALIDATION_FAILED';
 
   // 各入口共用穩定錯誤代碼，避免解析顯示文字來判斷錯誤類型。
   constructor(code: ContractError['code'], message: string) {
@@ -144,12 +248,29 @@ export class ContractError extends Error {
   }
 }
 
+// 專案設定可用於驗證及匯出，不必為了讀取設定建立生成請求。
+export function parseIntegrationProfile(input: unknown): IntegrationProfile {
+  const parsed = integrationProfileSchema.safeParse(input);
+  if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
+// CSS 映射僅接受結構化變數與已知角色，避免把原始 CSS 當成輸入格式。
+export function parseCssMapping(input: unknown): CssMapping {
+  const parsed = cssMappingSchema.safeParse(input);
+  if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
 // 驗證單主題請求；雙主題編排與後續的圖片策略不能混入這個入口。
 export function parseExplorationRequest(input: unknown): ExplorationRequest {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
   if (parsed.data.strategy === 'image') {
     throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
+  }
+  if (parsed.data.integration && !parsed.data.integration.modes[parsed.data.mode]) {
+    throw new ContractError('INVALID_INPUT', `Project profile does not apply to ${parsed.data.mode}.`);
   }
   return parsed.data;
 }
@@ -159,6 +280,9 @@ export function parseThemeRequest(input: unknown): ThemeRequest {
   const parsed = themeRequestSchema.safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
   if (parsed.data.strategy === 'image') throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
+  if (parsed.data.mode !== 'both' && parsed.data.integration && !parsed.data.integration.modes[parsed.data.mode]) {
+    throw new ContractError('INVALID_INPUT', `Project profile does not apply to ${parsed.data.mode}.`);
+  }
   if (parsed.data.mode === 'both' && parsed.data.pairing === 'independent' && parsed.data.anchors?.length) {
     throw new ContractError('INVALID_INPUT', 'Shared anchors require paired mode.');
   }

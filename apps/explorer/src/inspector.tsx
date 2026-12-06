@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { canonicalJson, mapToGamut } from '@palettediverge/color-engine';
+import { canonicalJson, contrastUsage, mapToGamut } from '@palettediverge/color-engine';
 import { exportFormats, exportPalette, exportThemePair } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
 import { hexSchema, tokenRoles } from '@palettediverge/palette-schema';
-import type { Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import type { Palette, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 const controls = [
   { label: 'Lightness', key: 'l', max: 1, step: 0.01 },
@@ -20,10 +20,11 @@ function channels(oklch: string) {
 
 // 修改只影響當前 palette，未通過的色對仍可探索但在旁清楚顯示。
 export function Inspector({
-  palette, pair, requestJson, onEdit,
+  palette, pair, project, requestJson, onEdit,
 }: {
   palette: Palette;
   pair?: ThemePair;
+  project?: ProjectPalette;
   requestJson?: string;
   onEdit: (tokens: Palette['tokens']) => void;
 }) {
@@ -103,6 +104,8 @@ export function Inspector({
         <p className={passed ? 'pass' : 'error'}>{passed ? 'Required contrast passed' : 'Required contrast failed'}</p>
       </div>
       <p className="metadata">Seed <code>{palette.seed}</code> / Engine <code>{palette.engineVersion}</code> / {palette.harmony} harmony</p>
+      {project && <p role="status">{project.status === 'not-applicable' ? 'Project checks not applicable'
+        : project.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed'}</p>}
       {requestJson && <details className="parameters"><summary>Generation parameters</summary><pre>{requestJson}</pre></details>}
       <div className="inspect-grid">
         <div>
@@ -143,11 +146,11 @@ export function Inspector({
         <div className="table-scroll" role="region" aria-label="Contrast matrix" tabIndex={0}>
           <table>
             <caption>Contrast matrix</caption>
-            <thead><tr><th scope="col">Color pair</th><th scope="col">State</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead>
+            <thead><tr><th scope="col">Color pair</th><th scope="col">State</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead>
             <tbody>{palette.contrast.map((pair, index) => (
               <tr key={index}>
                 <th scope="row">{pair.foreground} / {pair.background}</th>
-                <td>{pair.state}</td><td>{pair.ratio.toFixed(2)}</td><td>{pair.required || '—'}</td>
+                 <td>{pair.state}</td><td>{contrastUsage(pair)}</td><td>{pair.ratio.toFixed(2)}</td><td>{pair.required || '—'}</td>
                 <td>{pair.required === 0 ? 'Decorative' : pair.pass ? 'Pass' : <span className="error" title={pair.suggestion}>Fail</span>}</td>
               </tr>
             ))}</tbody>

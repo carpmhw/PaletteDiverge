@@ -1,0 +1,246 @@
+import { expect, test } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseCssMapping, parseExplorationRequest, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
+import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
+import { explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
+
+const profile = {
+  schemaVersion: 1,
+  modes: {
+    dark: {
+      textUsage: { accent: ['surface'] },
+      avoidHues: [{ id: 'tag', roles: ['link'], from: 350, to: 10 }],
+      maxChroma: { background: 0.05 },
+      fixedColors: [{ id: 'label', hex: '#F6E27A', on: ['surface'], minContrast: 3 }],
+    },
+  },
+};
+
+test('整合設定支援模式、跨零度色相與固定色正規化', () => {
+  expect(parseThemeRequest({ schemaVersion: 1, mode: 'both', seed: 'profile', integration: profile }))
+    .toMatchObject({ integration: { modes: { dark: { fixedColors: [{ hex: '#f6e27a' }] } } } });
+});
+
+test.each([
+  { modes: {} },
+  { modes: { dark: {} } },
+  { modes: { light: { maxChroma: { ancestor: 0 } } } },
+  { modes: { dark: { avoidHues: [{ id: 'tag', roles: ['link'], from: 10, to: 10 }] } } },
+  { modes: { dark: { avoidHues: [profile.modes.dark.avoidHues[0], profile.modes.dark.avoidHues[0]] } } },
+  { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], hex: '#ffffff01' }] } } },
+  { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], awayFrom: ['link'] }] } } },
+  { modes: { dark: { unknown: 'rule' } } },
+])('拒絕無效整合設定 %#', (input) => {
+  expect(() => parseThemeRequest({ schemaVersion: 1, mode: 'both', seed: 'profile', integration: { schemaVersion: 1, ...input } }))
+    .toThrow(/integration\.modes/);
+});
+
+test('填色改作文字須過 4.5，透明角色要指定實際表面', () => {
+  const [original] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const palette = importPalette({ ...original, tokens: {
+    ...original.tokens,
+    accent: { ...original.tokens.accent, hex: '#008cb5' },
+    surface: { ...original.tokens.surface, hex: '#2e3144' },
+    link: { ...original.tokens.link, hex: '#ff000080' },
+  } });
+  const checks = inspectProjectPalette(palette, { schemaVersion: 1, modes: {
+    dark: {
+      textUsage: { accent: ['surface'] },
+      avoidHues: [{ id: 'without-surface', roles: ['link'], from: 350, to: 10 }],
+      fixedColors: [{ id: 'brand', hex: '#008cb5', on: ['surface'], minContrast: 3 }],
+    },
+  } }).checks;
+  expect(checks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'textUsage.accent.surface', ratio: expect.closeTo(3.306, 3), required: 4.5, pass: false }),
+    expect.objectContaining({ id: 'avoidHues.without-surface', pass: false, reason: 'Specify a compositing surface.' }),
+    expect.objectContaining({ id: 'fixedColors.brand', required: 3, pass: true }),
+  ]));
+});
+
+test('深淺透明色按模式底層合成，跨零度排除紅色但略過中性色', () => {
+  for (const mode of ['dark', 'light'] as const) {
+    const [source] = explore({ schemaVersion: 1, mode, seed: '20261205', count: 1 }).palettes;
+    const palette = importPalette({ ...source, tokens: {
+      ...source.tokens,
+      background: { ...source.tokens.background, hex: '#80808000' },
+      accent: { ...source.tokens.accent, hex: '#ff0000' },
+      accentSecondary: { ...source.tokens.accentSecondary, hex: '#808080' },
+    } });
+    const outcome = inspectProjectPalette(palette, { schemaVersion: 1, modes: { [mode]: {
+      avoidHues: [{ id: 'red', roles: ['accent', 'accentSecondary'], from: 350, to: 40 }],
+      fixedColors: [{ id: 'white', hex: '#ffffff', on: ['background'], minContrast: 4.5 }],
+    } } });
+    expect(outcome.checks.map(({ pass }) => pass)).toEqual([false, true, mode === 'dark']);
+  }
+});
+
+test('以自身為合成終點的透明表面只畫一次', () => {
+  const [source] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const palette = importPalette({ ...source, tokens: {
+    ...source.tokens,
+    background: { ...source.tokens.background, hex: '#000000' },
+    surface: { ...source.tokens.surface, hex: '#ff000080' },
+  } });
+  const outcome = inspectProjectPalette(palette, { schemaVersion: 1, modes: {
+    dark: { maxChroma: { surface: { limit: 0.18, over: 'surface' } } },
+  } });
+  expect(outcome.checks).toEqual([expect.objectContaining({ id: 'maxChroma.surface', pass: true })]);
+});
+
+test('候選摘要為近中性色省略色相，最近鄰在同模式依原順序打破平手', () => {
+  const [first, second] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 }).palettes;
+  const [light] = explore({ schemaVersion: 1, mode: 'light', seed: '20261205', count: 1 }).palettes;
+  const neutral = importPalette({
+    ...first, tokens: { ...first.tokens, background: { ...first.tokens.background, hex: '#101010' } },
+  });
+  const summaries = summarizeCandidates([neutral, second, { ...second, id: 'tied' }, light], 'zh-TW');
+  expect(summaries[0]).toMatchObject({ backgroundHue: null, backgroundChroma: 'neutral', nearest: { id: second.id } });
+  expect(summaries[0].label).toContain('中性');
+  expect(summarizeCandidates([neutral])[0]).toMatchObject({ label: expect.stringContaining('neutral') });
+  expect(summarizeCandidates([neutral])[0].nearest).toBeUndefined();
+  expect(summaries[3].nearest).toBeUndefined();
+});
+
+test('同一候選觸發兩條規則只淘汰一次，paired 無合格組時保留兩模式診斷', () => {
+  const request = {
+    schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', candidates: 8, count: 12,
+    integration: { schemaVersion: 1, modes: { dark: { maxChroma: { background: 0, surface: 0 } } } },
+    locks: { background: '#081826', surface: '#102434' },
+  };
+  const result = exploreThemes(request);
+  expect(result).toMatchObject({
+    pairs: [],
+    integration: { diagnostics: {
+      dark: { rejectedConstraint: expect.any(Number), failures: [
+        { id: 'maxChroma.background', count: expect.any(Number) },
+        { id: 'maxChroma.surface', count: expect.any(Number) },
+      ] },
+      light: { status: 'not-applicable' },
+    } },
+  });
+  if (result.integration?.diagnostics.dark?.status !== 'checked') throw new Error('Missing dark diagnostics');
+  const { rejectedConstraint, failures } = result.integration.diagnostics.dark;
+  expect(rejectedConstraint).toBeGreaterThan(0);
+  expect(failures.map(({ count }) => count)).toEqual([rejectedConstraint, rejectedConstraint]);
+});
+
+test('雙主題只限制宣告的一側，另一模式的獨立排序不變', () => {
+  const input = { schemaVersion: 1, mode: 'both', pairing: 'independent', seed: '20261205', count: 4 };
+  const baseline = exploreThemes(input);
+  const result = exploreThemes({ ...input, integration: {
+    schemaVersion: 1, modes: { dark: { textUsage: { accent: ['surface'] } } },
+  } });
+  if (!('pairs' in result) || !('pairs' in baseline)) throw new Error('Expected theme pairs');
+  expect(result.pairs).toHaveLength(4);
+  expect(result.pairs.map(({ light }) => light.tokenHash)).toEqual(baseline.pairs.map(({ light }) => light.tokenHash));
+  expect(result.integration?.palettes.filter(({ mode }) => mode === 'light').every(({ status }) => status === 'not-applicable')).toBe(true);
+  expect(result.integration?.diagnostics.dark).toMatchObject({ status: 'checked', rejectedConstraint: expect.any(Number) });
+});
+
+test('兩側規則均生效，paired 只能使用原始索引相同的候選', () => {
+  const common = { schemaVersion: 1, seed: '20261205', candidates: 128, count: 12, harmony: 'analogous',
+    integration: { schemaVersion: 1, modes: {
+      dark: { textUsage: { accent: ['surface'] } }, light: { maxChroma: { background: 0.03 } },
+    } } };
+  const result = exploreThemes({ ...common, mode: 'both', pairing: 'paired' });
+  if (!('pairs' in result)) throw new Error('Expected theme pairs');
+  expect(result.pairs.length).toBeGreaterThan(0);
+  expect(result.integration?.diagnostics.light).toMatchObject({ status: 'checked', rejectedConstraint: expect.any(Number) });
+  const [dark, light] = (['dark', 'light'] as const).map((mode) => new Map(collectCandidates(
+    parseExplorationRequest({ ...common, mode }),
+  ).eligible.map(({ palette, index }) => [palette.id, index])));
+  for (const pair of result.pairs) expect(dark.get(pair.dark.id)).toBe(light.get(pair.light.id));
+});
+
+test('CLI 生成獨立報告及摘要，並拒絕使用不適用或不匹配的報告', () => {
+  const cwd = mkdtempSync(join(tmpdir(), '整合 測試 '));
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  const fixture = fileURLToPath(new URL('../fixtures/project-integration.json', import.meta.url));
+  // 從 CLI 的正式入口測退出碼和磁碟產物，避免繞過輸入與寫檔邊界。
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+  try {
+    const generated = run('generate', '--integration', fixture, '--summary', '--lang', 'zh-TW',
+      '--seed', '20261205', '--count', '1', '--out', '工作 目錄', '--json');
+    expect(generated.status, generated.stderr).toBe(0);
+    const reportPath = join(cwd, '工作 目錄', 'integration-report.json');
+    const report = readFileSync(reportPath, 'utf8');
+    expect(JSON.parse(generated.stdout).integration).toEqual(JSON.parse(report));
+    expect(JSON.parse(readFileSync(join(cwd, '工作 目錄', 'candidate-summary.json'), 'utf8'))[0].label).toContain('主色');
+    const repeated = run('generate', '--integration', fixture, '--summary', '--lang', 'zh-TW',
+      '--seed', '20261205', '--count', '1', '--out', '工作 目錄', '--json', '--force');
+    expect(repeated.status, repeated.stderr).toBe(0);
+    expect(readFileSync(reportPath, 'utf8')).toBe(report);
+    expect(run('validate', '工作 目錄/palettes/001.json', '--integration', fixture).status).toBe(0);
+    const edited = JSON.parse(readFileSync(join(cwd, '工作 目錄/palettes/001.json'), 'utf8'));
+    edited.tokens.accent.hex = '#000000';
+    writeFileSync(join(cwd, 'failed.json'), JSON.stringify(edited));
+    expect(run('validate', 'failed.json', '--integration', fixture).status).toBe(3);
+    expect(run('generate', '--integration', fixture, '--mode', 'light', '--out', 'bad').status).toBe(2);
+    const short = run('generate', '--integration', fixture, '--seed', '20261205', '--count', '12', '--candidates', '1', '--out', 'short', '--json');
+    expect(short.status).toBe(4);
+    expect(JSON.parse(short.stdout).integration).toBeDefined();
+    expect(run('preview', '工作 目錄', '--out', 'verified.html').status).toBe(0);
+    expect(readFileSync(join(cwd, 'verified.html'), 'utf8')).toContain('Project checks passed');
+    writeFileSync(reportPath, report.replace(/"profileHash":"[^"]+"/, `"profileHash":"${'0'.repeat(64)}"`));
+    expect(run('preview', '工作 目錄', '--out', 'unverified.html').status).toBe(0);
+    expect(readFileSync(join(cwd, 'unverified.html'), 'utf8')).toContain('Project checks unverified');
+    writeFileSync(reportPath, '{');
+    expect(run('preview', '工作 目錄', '--template', 'admin', '--out', 'damaged-report.html').status).toBe(0);
+    expect(readFileSync(join(cwd, 'damaged-report.html'), 'utf8')).toContain('Project checks unverified');
+    const map = join(cwd, 'map.json');
+    writeFileSync(map, JSON.stringify({ schemaVersion: 1, modes: { dark: { variables: [{ name: '--sidebar', role: 'navBackground' }] } } }));
+    const admin = join(cwd, 'admin.json');
+    writeFileSync(admin, JSON.stringify({ schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } }));
+    const args = ['--format', 'css', '--map', map, '--out', 'mapped.css'];
+    expect(run('export', '工作 目錄/palettes/001.json', ...args).status).toBe(2);
+    expect(run('export', 'failed.json', ...args, '--integration', admin).status).toBe(3);
+    expect(run('export', '工作 目錄/palettes/001.json', ...args, '--integration', admin).status).toBe(0);
+    expect(readFileSync(join(cwd, 'mapped.css'), 'utf8')).toMatch(/--sidebar: #[0-9a-f]{6};/);
+    expect(run('preview', '工作 目錄', '--template', 'admin', '--out', 'admin.html').status).toBe(0);
+    expect(readFileSync(join(cwd, 'admin.html'), 'utf8')).toContain('Inventory register');
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 15_000);
+
+test('Admin 角色只存在於專案報告，可映射至所選作用域', () => {
+  const withAdmin = { schemaVersion: 1, modes: { dark: { roleSet: 'admin' }, light: { roleSet: 'admin' } } } as const;
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', count: 3, integration: withAdmin });
+  expect('pairs' in result && result.pairs).toHaveLength(3);
+  if (!('pairs' in result)) throw new Error('Expected theme pairs');
+  const pair = result.pairs[0];
+  const report = result.integration?.palettes[0];
+  expect(report?.checks.every(({ pass }) => pass)).toBe(true);
+  expect(report?.derivedTokens).toHaveProperty('navBackground');
+  expect(pair.dark.tokens).not.toHaveProperty('navBackground');
+  const mapping = parseCssMapping({
+    schemaVersion: 1, selector: 'root-data-theme', modes: {
+      dark: { variables: [{ name: '--sidebar', role: 'navBackground' }, { name: '--nav', role: 'navBackground' },
+        { name: '--tag', hex: '#F6E27A' }] },
+    },
+  });
+  expect(() => exportMappedCss(pair, mapping, withAdmin)).toThrow(/light/);
+  const output = exportMappedCss(pair.dark, mapping, withAdmin);
+  const nav = report?.derivedTokens?.navBackground;
+  expect(output.css).toContain(`:root[data-theme="dark"] {\n  --sidebar: ${nav};\n  --nav: ${nav};\n  --tag: #f6e27a;`);
+  expect(output.reviews[0].unmapped).toContain('link');
+  expect(() => exportMappedCss(pair.dark, mapping)).toThrow(/profile/);
+  const black = importPalette({ ...pair.dark, tokens: { ...pair.dark.tokens, background: { ...pair.dark.tokens.background, hex: '#000000' } } });
+  expect(inspectProjectPalette(black, withAdmin).checks).toContainEqual(expect.objectContaining({ id: 'admin.navBackground', pass: false }));
+  expect(() => exportMappedCss(black, mapping, withAdmin)).toThrow(/checks failed/);
+});
+
+test('CSS 映射拒絕重複、無效變數名稱及未知角色', () => {
+  for (const variables of [
+    [{ name: '--same', role: 'accent' }, { name: '--same', role: 'text' }],
+    [{ name: '--bad;name', role: 'accent' }],
+    [{ name: '--test', role: 'unknown' }],
+  ]) {
+    expect(() => parseCssMapping({ schemaVersion: 1, modes: { dark: { variables } } })).toThrow();
+  }
+});

@@ -1,7 +1,7 @@
 import { converter, wcagLuminance } from 'culori';
 import type { Rgb } from 'culori';
 import { chartRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { ContrastResult, Mode, Palette, TokenRole } from '@palettediverge/palette-schema';
+import type { ContrastResult, Mode, Palette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
 
 type Pair = Pick<ContrastResult, 'foreground' | 'background' | 'required' | 'state'> & {
   behind: readonly TokenRole[];
@@ -72,6 +72,28 @@ function ratioOver(foreground: Rgb, background: Rgb, underlay: Rgb) {
   const lightB = wcagLuminance(actualBackground)!;
   return (Math.max(lightA, lightB) + 0.05) / (Math.min(lightA, lightB) + 0.05);
 }
+
+// 專案檢查共用固定預覽的 sRGB 疊色，保留浮點值供對比與 OKLCH 判斷。
+export function projectSurfaceColor(palette: Pick<Palette, 'mode' | 'tokens'>, role: ProjectSurface): Rgb {
+  let base = paint(toRgb(palette.tokens.background.hex)!, palette.mode === 'light' ? lightCanvas : canvas);
+  if (role !== 'background') base = paint(toRgb(palette.tokens.surface.hex)!, base);
+  if (role === 'surfaceRaised' || role === 'surfaceHover') base = paint(toRgb(palette.tokens[role].hex)!, base);
+  return base;
+}
+
+// 專案文字要和實際表面比較，透明前景不提前量化。
+export function projectContrast(color: string, surface: Rgb): number {
+  return ratioOver(toRgb(color)!, surface, surface);
+}
+
+// 相同角色可在不同色對充當不同用途，不能只依角色名稱判斷。
+export function contrastUsage(check: ContrastResult): 'text' | 'fill' | 'border' | 'decor' {
+  if (check.required === 0) return 'decor';
+  if (check.required === 4.5) return 'text';
+  return check.foreground.startsWith('accent') ? 'fill' : 'border';
+}
+
+export { paint };
 
 // 單對色碼比對用於測試與匯入情境；未提供下層色時採與深色預覽相同的黑色底層。
 export function contrastRatio(foreground: string, background: string, ...underlays: string[]): number {
