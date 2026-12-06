@@ -85,7 +85,12 @@ jobs:
           if [[ -n "$remote_refs" ]]; then
             remote_commit="$(awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { commit = $1 } END { print commit ? commit : tag }' <<< "$remote_refs")"
             if [[ "$remote_commit" != "$commit" ]]; then
-              echo "::error::$tag points to $remote_commit instead of $commit."
+              # 從 main 發佈時，版號沿用已發佈的 tag 代表還沒有新版本；直接指出下一步，避免誤以為要移動 tag。
+              if [[ "$PUBLISH" == true && -z "$REQUESTED_TAG" ]]; then
+                echo "::error::$tag is already used by $remote_commit, so main ($commit) has no new version to publish. Merge the Prepare release pull request first; if main has no version-raising commits, there is nothing to release."
+              else
+                echo "::error::$tag points to $remote_commit instead of $commit."
+              fi
               exit 1
             fi
           elif [[ "$PUBLISH" == true ]]; then

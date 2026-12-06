@@ -368,6 +368,7 @@ docs/                   實作規格與 ADR
    - **部署**：部署到 GitHub Pages 並驗收，見 [GitHub Pages](#github-pages)。不想更新網站時，啟動前取消勾選 `deploy`。
    - **帶回 `dev`**：把 Release tag 指向的提交帶回 `dev`。能快轉就快轉，否則建立 `chore(release): 將 vX.Y.Z 帶回 dev` 合併提交。
 
+- 如果 `main` 的版本已經正式發佈過（例如只合入了 `ci:`、`docs:`、`chore:` 提交），工作流程會在建立 tag 前停止並說明沒有新版本可發佈，既有的 Release、tag 與網站都不受影響。
 - 如果驗證失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。
 - 部署或驗收失敗時，Release 與 tag 都會保留；修正後用 **Deploy Explorer to GitHub Pages** 重新部署同一個 tag。
 - 帶回 `dev` 發生衝突時，該步驟會失敗並列出衝突檔案，`dev` 維持原狀。請在本機執行 `git switch dev && git merge vX.Y.Z`，解決衝突後推送。若 `dev` 設有分支保護，需允許 GitHub Actions 推送，否則同樣改為手動合併。
