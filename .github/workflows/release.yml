@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: true
+      deploy:
+        description: Deploy the published Explorer to GitHub Pages and run the deployment acceptance
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -91,6 +96,8 @@ jobs:
           fi
           printf 'tag=%s\ncommit=%s\n' "$tag" "$commit" >> "$GITHUB_OUTPUT"
 
+  # prepare 已要求同一提交的 CI 成功；這裡只做 CI 未涵蓋、發佈時才有意義的檢查：
+  # 相依套件稽核、從該提交建置、遠端 tag 安裝驗收與打包。
   verify:
     needs: prepare
     runs-on: ubuntu-latest
@@ -108,16 +115,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm skill:check
-      - run: pnpm test
-      - run: pnpm check:coverage
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - run: pnpm skill:install-smoke --offline
-        env:
-          PALETTE_CI_SUDO_NET: '1'
+      - run: pnpm build
       - run: pnpm skill:install-smoke --remote "$GITHUB_REPOSITORY" "$RELEASE_TAG"
       - run: |
           mkdir release
@@ -145,3 +143,34 @@ jobs:
           name: release-package
           path: release
       - run: gh release create --repo "$GITHUB_REPOSITORY" --verify-tag "$RELEASE_TAG" release/* --generate-notes
+
+  # GITHUB_TOKEN 建立的 Release 不會觸發其他 workflow，因此在這裡直接呼叫部署與驗收；失敗時保留 Release 與 tag。
+  deploy:
+    needs: [prepare, publish]
+    if: inputs.publish && inputs.deploy
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/explorer-pages.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+
+  # 讓 dev 包含 Release tag 指向的提交；衝突時失敗並保留 dev，不影響 Release 與部署。
+  sync-dev:
+    needs: [prepare, publish]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node scripts/return-release-to-dev.ts "$RELEASE_TAG"

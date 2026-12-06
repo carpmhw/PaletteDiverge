@@ -243,9 +243,13 @@ Explorer 是純靜態網站。GitHub Pages、任何靜態主機和 Docker 都使
 
 ### GitHub Pages
 
-1. 在儲存庫的 **Settings → Pages → Build and deployment** 選擇 **GitHub Actions**。
-2. 從預設分支執行 **Deploy Explorer to GitHub Pages**，並填入已公開的正式 Release tag。工作流程會驗證 `SHA256SUMS`、解開 `explorer-static.tar.gz`，並回報實際的 Pages URL。
-3. 將下列 URL 換成工作流程回報的 URL（結尾要有 `/`），並在提示時輸入這次部署使用的 tag：
+首次使用前，在儲存庫的 **Settings → Pages → Build and deployment** 選擇 **GitHub Actions**。
+
+[正式發佈](#正式發佈)成功後，**Publish release** 會接著部署同一個 Release，再對實際的 Pages URL 執行 `deployment.spec.ts`，並核對版號。Pages 更新需要一點時間，驗收最多重試 5 次。
+
+如需回退或重新部署，從預設分支手動執行 **Deploy Explorer to GitHub Pages**，填入已公開的正式 Release tag。工作流程會驗證 `SHA256SUMS`、解開 `explorer-static.tar.gz`、回報 Pages URL，並用該 tag 的驗收測試核對實際網址；v4.0.0 以前的 tag 沒有驗收測試，會略過並在摘要註明。
+
+要在本機重跑驗收時，把下列 URL 換成實際網址（結尾要有 `/`），並在提示時輸入部署使用的 tag：
 
 ```sh
 printf '輸入本次部署的 Release tag：'
@@ -254,8 +258,6 @@ read -r DEPLOYED_TAG && [ -n "$DEPLOYED_TAG" ] &&
   EXPLORER_VERSION="${DEPLOYED_TAG#v}" \
   corepack pnpm exec playwright test deployment.spec.ts
 ```
-
-如需回退，用同一個工作流程指定上一個已驗收的 tag，重新驗收時輸入這次回退使用的 tag。
 
 ### 其他靜態主機
 
@@ -360,7 +362,12 @@ docs/                   實作規格與 ADR
 ### 正式發佈
 
 1. 確認要發佈的 `main` 提交已通過 CI。
-2. 在 GitHub Actions 開啟 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml)，選擇 `main`，保持 `publish` 勾選、`tag` 留空，然後按 **Run workflow**。
-3. 工作流程會從該提交的 `package.json` 讀取版本並建立遠端 tag；遠端安裝驗收通過後，才會建立 Release。
+2. 在 GitHub Actions 開啟 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml)，選擇 `main`，保持 `publish` 與 `deploy` 勾選、`tag` 留空，然後按 **Run workflow**。
+3. 工作流程會從該提交的 `package.json` 讀取版本並建立遠端 tag。驗證只做 CI 沒涵蓋的部分：相依套件稽核、建置、遠端安裝驗收與打包，通過後才建立 Release。
+4. Release 建立後，會同時進行兩件事：
+   - **部署**：部署到 GitHub Pages 並驗收，見 [GitHub Pages](#github-pages)。不想更新網站時，啟動前取消勾選 `deploy`。
+   - **帶回 `dev`**：把 Release tag 指向的提交帶回 `dev`。能快轉就快轉，否則建立 `chore(release): 將 vX.Y.Z 帶回 dev` 合併提交。
 
-如果驗收失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。GitHub Pages 仍由獨立工作流程選擇正式 Release 部署。
+- 如果驗證失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。
+- 部署或驗收失敗時，Release 與 tag 都會保留；修正後用 **Deploy Explorer to GitHub Pages** 重新部署同一個 tag。
+- 帶回 `dev` 發生衝突時，該步驟會失敗並列出衝突檔案，`dev` 維持原狀。請在本機執行 `git switch dev && git merge vX.Y.Z`，解決衝突後推送。若 `dev` 設有分支保護，需允許 GitHub Actions 推送，否則同樣改為手動合併。
