@@ -136,7 +136,7 @@ export function Inspector({
           </div>
           <div className="export">
             <label>{text('Export format')}
-              <select value={format} onChange={(event) => setFormat(exportFormats[event.currentTarget.selectedIndex])}>
+              <select id="export-format" value={format} onChange={(event) => setFormat(exportFormats[event.currentTarget.selectedIndex])}>
                 {exportFormats.map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
               </select>
             </label>

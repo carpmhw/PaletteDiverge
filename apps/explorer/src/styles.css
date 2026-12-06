@@ -84,6 +84,13 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .workspace-controls button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
 .workspace-controls button[aria-pressed="true"]:hover { background: var(--ink); }
 .workspace-controls .show-palettes { display: none; }
+.segments { margin-block: .55rem; }
+.segments button[aria-pressed="true"], .segments button[aria-pressed="true"]:hover { background: var(--ink); color: var(--white); }
+.decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding-block-end: .7rem; margin-block-end: .8rem; border-block-end: 1px solid var(--line); }
+.decision-bar strong { font-variant-numeric: tabular-nums; }
+.decision-bar button[aria-pressed="true"], .decision-bar button[aria-pressed="true"]:hover { background: var(--ink); color: var(--white); border-color: var(--ink); }
+.decision-bar p { flex-basis: 100%; color: var(--muted); font-size: .875rem; }
+.decision-bar p:empty { display: none; }
 .workspace-panel h3 { margin-block-end: .5rem; }
 .workspace-panel h3:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .workspace-panel .previews { margin-block-start: .55rem; }
@@ -97,6 +104,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .ribbon span { min-block-size: 1.9rem; background: var(--swatch); }
 .specimen-caption { display: block; padding-inline: .35rem; font-variant-numeric: tabular-nums; }
 .specimen-result { display: block; padding-inline: .35rem; color: var(--muted); font-size: .76rem; }
+.specimen-decision { color: var(--ink); font-weight: 650; }
+.specimen[data-decision="rejected"] .ribbon { opacity: .35; }
 .compare-choice { display: flex; align-items: center; min-block-size: 1.6rem; gap: .25rem; padding-inline: .15rem; color: var(--muted); }
 .distance { font-size: .86rem; font-variant-numeric: tabular-nums; margin-block: .6rem; }
 .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
@@ -132,7 +141,9 @@ footer { padding-block: 1.1rem 2.25rem; border-block-start: 1px solid var(--line
 }
 
 @media (width > 48rem) {
+  /* 最多兩欄並排；三組以上換列，iframe 貼近視窗高度，讓模板內的對話框仍置中在可視範圍。 */
   .previews iframe { min-inline-size: var(--comparison-width, 0); }
+  .previews[data-tall] iframe { block-size: max(32rem, calc(100dvh - 5rem)); }
 }
 
 @media (max-width: 48rem) {

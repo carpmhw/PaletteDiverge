@@ -1,8 +1,12 @@
 <div align="center">
 
+<img src="apps/explorer/src/favicon.svg" alt="" width="96" height="96">
+
 # PaletteDiverge
 
 **從可重現的深色、淺色或雙主題候選中，選出網站的配色主題。**
+
+[線上試用 Explorer](https://carpmhw.github.io/PaletteDiverge/) • [下載 Release](https://github.com/carpmhw/PaletteDiverge/releases/latest)
 
 [![CI](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml/badge.svg)](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/github/v/release/carpmhw/PaletteDiverge)
@@ -13,7 +17,7 @@
 ![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)
 ![OpenSpec](https://img.shields.io/badge/spec-OpenSpec-black)
 
-[功能](#功能) • [快速開始](#快速開始) • [CLI](#cli) • [Palette Explorer](#palette-explorer) • [Agent Skill](#agent-skill) • [部署](#部署) • [開發](#開發)
+[功能](#功能) • [快速開始](#快速開始) • [CLI](#cli) • [Palette Explorer](#palette-explorer) • [專案整合](#專案整合) • [Agent Skill](#agent-skill) • [部署](#部署) • [開發](#開發) • [發佈](#發佈)
 
 </div>
 
@@ -29,7 +33,9 @@ PaletteDiverge 用固定的 seed 產生大量配色候選，以對比規則篩�
 - **鎖色與參考色**：可以鎖定背景或主色，也能從圖片或外部色票 JSON 取得 anchors。
 - **比較與檢查**：最多並排比較四個候選，可在 Dashboard、管理後台、內容網站三種模板中預覽，也提供 protan、deutan、tritan 色覺模擬。
 - **歷史紀錄**：已拒絕的候選會在之後生成時排除。CLI 和 Explorer 可以交換歷史 JSON。
+- **專案整合**：用本機的專案設定檔加入額外的對比、色相與固定色規則，再把色票角色映射到既有的 CSS 變數。
 - **多種匯出**：支援 CSS（依 `data-theme` 限定作用範圍）、JSON、DTCG 2025.10、`DESIGN.md`，以及可離線開啟的 `preview.html`。
+- **全部在本機執行**：CLI、Explorer 和 Skill 都不需要連網，圖片與 JSON 只在你的電腦上讀取。
 
 ## 快速開始
 
@@ -50,6 +56,9 @@ node apps/cli/src/index.ts preview ./palette-output --out ./preview.html
 ```
 
 用瀏覽器開啟 `preview.html`，就能比較產生的候選。
+
+> [!TIP]
+> 只想試用介面的話，不必安裝任何東西，直接開啟[線上 Explorer](https://carpmhw.github.io/PaletteDiverge/)。
 
 ## CLI
 
@@ -76,6 +85,8 @@ node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
 | `--anchors <JSON>` | HEX 陣列形式的參考色；雙主題時需搭配 `paired` |
 | `--exclude <JSON>` | 要排除的 fingerprint 陣列 |
 | `--history <file>` / `--ignore-history` | 排除歷史中同模式且已拒絕的樣本；`--ignore-history` 不讀取歷史檔，但 `--exclude` 仍然生效 |
+| `--integration <file>` | 套用本機專案設定檔，見[專案整合](#專案整合) |
+| `--summary` / `--lang en\|zh-TW` | 為每個候選附上固定格式的摘要，並指定摘要語言（預設 `en`） |
 | `--force` | 只會替換由本工具輸出、且沒有自訂檔案的目錄 |
 
 候選不足時，仍會輸出已產生的合格部分。雙主題以「完整一組」計數，輸出包含 `pairs/`、各自的 palette JSON，以及依模式分開的診斷。
@@ -123,17 +134,19 @@ node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out
 
 ## Palette Explorer
 
-Explorer 是在瀏覽器執行的介面，所有運算都在本機完成，不需要安裝 Skill 也能使用。
+Explorer 是在瀏覽器執行的介面，所有運算都在本機完成，不需要安裝 Skill 也能使用。可以直接開啟[線上版](https://carpmhw.github.io/PaletteDiverge/)，或在本機啟動：
 
 ```sh
 corepack pnpm --filter explorer dev     # 開發伺服器
 corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透過靜態 HTTP 服務開啟
 ```
 
-- **Explore**：選擇深色、淺色或雙主題，以 seed 生成配色，並可鎖定背景與主色。
-- **Compare**：最多比較四個候選。雙主題可以切換或並排顯示，外框維持固定以便比較；可切換 Dashboard、管理後台和內容網站模板，也可以下載目前比較內容的離線 HTML。
-- **Inspect**：選擇模式、編輯後重新驗證，或複製、下載 token。
+- **探索**：選擇深色、淺色或雙主題，以 seed 生成配色。常用設定一直顯示，鎖色等進階設定收在可展開的區塊。
+- **預覽**：點一下色票就會開啟預覽，可在 Dashboard、管理後台和內容網站模板之間切換。
+- **比較**：勾選最多四個候選，再按比較並排顯示。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML。
+- **檢查**：選擇模式、編輯後重新驗證，或複製、下載 token。
 - **色覺模擬**：protan、deutan、tritan 模擬會標出圖表中可能難以分辨的類別。模擬不會修改原始 tokens 或對比報告，也不能當作診斷工具。
+- **介面語言**：可切換繁體中文或英文，瀏覽器會記住你的選擇。桌面版的色票清單與預覽並排顯示，手機版則分成多個分頁。
 
 ### 匯入外部色彩
 
@@ -150,15 +163,69 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 - 檔案上限為 64 KiB，需包含 1 至 32 個不透明的 `#RRGGBB` 色值。重複的顏色會合併；格式錯誤時不會套用。
 - `source` 和 `license` 可以是名稱、識別碼或 URL。空白或未提供時顯示 **Missing**，非文字值顯示 **Unrecognized**。
 - 檔案只會在選取後由瀏覽器讀取。來源與授權只是檔案內的聲明，工具不會連線查證，也不會把它們寫入匯出的色票檔。
-- 本期不包含框架 token 映射和專案截圖預覽。
+
+## 專案整合
+
+把配色套到既有網站前，可以先用兩份本機 JSON 描述專案的限制和變數名稱。工具只會產生報告和 CSS 供你審查，不會修改網站。
+
+**專案設定檔**（`project.json`）會在生成和驗證時加入專案規則，每個模式各自設定：
+
+```json
+{
+  "schemaVersion": 1,
+  "modes": {
+    "dark": {
+      "textUsage": { "accent": ["surface"] },
+      "avoidHues": [{ "id": "avoid-tag-hue", "roles": ["link"], "from": 350, "to": 10 }],
+      "maxChroma": { "background": 0.05 },
+      "fixedColors": [{ "id": "address-tag", "hex": "#f6e27a", "on": ["surface"], "minContrast": 3 }]
+    }
+  }
+}
+```
+
+| 欄位 | 用途 |
+| --- | --- |
+| `textUsage` | 宣告哪些填色角色會當成文字，放在哪些表面上，並檢查對比 |
+| `avoidHues` | 讓指定角色避開某段色相 |
+| `maxChroma` | 限制角色的彩度上限 |
+| `fixedColors` | 檢查網站上原有的固定色，與生成配色之間的對比是否足夠 |
+| `roleSet: "admin"` | 額外產生側邊欄、狀態色等管理後台角色 |
+
+**CSS 映射檔**（`mapping.json`）把色票角色或固定 HEX 對應到專案原有的 CSS 變數：
+
+```json
+{
+  "schemaVersion": 1,
+  "selector": "root-data-theme",
+  "modes": {
+    "dark": { "variables": [
+      { "name": "--paper", "role": "background" },
+      { "name": "--tag", "hex": "#f6e27a" }
+    ] }
+  }
+}
+```
+
+```sh
+node apps/cli/src/index.ts generate --integration project.json --seed 20261205 --out ./palette-output
+node apps/cli/src/index.ts validate ./palette-output/palettes/001.json --integration project.json --json
+node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format css --map mapping.json --integration project.json --out ./mapped.css
+```
+
+- 生成時會另外輸出 `integration-report.json`。專案規則的結果和基本對比分開列出，請兩者都看。
+- `--map` 只能搭配 `--format css`，CLI 會列出沒有被映射到的角色。映射裡的固定 HEX 不會因此自動通過檢查。
+- Explorer 的 **專案設定**（Project settings）和 **審查 CSS 映射**（Review CSS mapping）也能載入相同的檔案，下載前可以先看映射結果。
+
+完整的欄位說明見 [`skills/color-exploration/references/integration.md`](skills/color-exploration/references/integration.md)。
 
 ## Agent Skill
 
-`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下指令已用 Skills CLI `1.10.1` 驗證，直接從 GitHub 安裝：
+`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下使用最新的 Skills CLI，直接從 GitHub 安裝：
 
 ```sh
-npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --list
-npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
+npx --yes skills@latest add carpmhw/PaletteDiverge --list
+npx --yes skills@latest add carpmhw/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
 ```
 
 - 這樣會追蹤預設分支；要固定版本時，在來源後加上 `@<tag-or-sha>`，例如 `carpmhw/PaletteDiverge@v3.0.0`。已經 clone 儲存庫時，也可以把 `carpmhw/PaletteDiverge` 換成本機路徑。
@@ -178,15 +245,17 @@ Explorer 是純靜態網站。GitHub Pages、任何靜態主機和 Docker 都使
 
 1. 在儲存庫的 **Settings → Pages → Build and deployment** 選擇 **GitHub Actions**。
 2. 從預設分支執行 **Deploy Explorer to GitHub Pages**，並填入已公開的正式 Release tag。工作流程會驗證 `SHA256SUMS`、解開 `explorer-static.tar.gz`，並回報實際的 Pages URL。
-3. 用回報的 URL（結尾要有 `/`）執行驗收：
+3. 將下列 URL 換成工作流程回報的 URL（結尾要有 `/`），並在提示時輸入這次部署使用的 tag：
 
 ```sh
-EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
-  EXPLORER_VERSION=4.1.0 \
+printf '輸入本次部署的 Release tag：'
+read -r DEPLOYED_TAG && [ -n "$DEPLOYED_TAG" ] &&
+  EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
+  EXPLORER_VERSION="${DEPLOYED_TAG#v}" \
   corepack pnpm exec playwright test deployment.spec.ts
 ```
 
-如需回退，用同一個工作流程指定上一個已驗收的 tag，再對 Pages URL 重新執行驗收，並將 `EXPLORER_VERSION` 改為對應版號（不含 `v`）。
+如需回退，用同一個工作流程指定上一個已驗收的 tag，重新驗收時輸入這次回退使用的 tag。
 
 ### 其他靜態主機
 
@@ -197,14 +266,24 @@ EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
 
 ### Docker
 
-請從已驗收版本的原始碼建置：Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
+請在已驗收版本的儲存庫根目錄建置，映像標籤取自該版本的 `package.json`。Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
 
 ```sh
-docker build --tag palettediverge:4.1.0 .
-docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 palettediverge:4.1.0
+VERSION=$(node -p 'require("./package.json").version') &&
+  docker build --tag "palettediverge:$VERSION" . &&
+  docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 "palettediverge:$VERSION"
 ```
 
-在另一個終端設定 `EXPLORER_BASE_URL=http://127.0.0.1:8080/` 與 `EXPLORER_VERSION=4.1.0`，再執行同一個部署驗收測試。回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版 image，並以該版號重新執行驗收。
+在另一個終端從儲存庫根目錄執行驗收，預期版號取自目前容器使用的映像標籤：
+
+```sh
+IMAGE=$(docker inspect --format '{{.Config.Image}}' palette-explorer) &&
+  EXPLORER_BASE_URL='http://127.0.0.1:8080/' \
+  EXPLORER_VERSION="${IMAGE##*:}" \
+  corepack pnpm exec playwright test deployment.spec.ts
+```
+
+回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版映像，並重新執行上述驗收。
 
 <details>
 <summary>首次部署：從 v3.0.0 靜態包建立回退 image</summary>

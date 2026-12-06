@@ -170,3 +170,86 @@ test('操作單張預覽不會重設先前的雙主題偏好', async ({ page }) 
   await expect(preview.getByLabel('Preview mode')).toHaveValue('dark');
   await expect(preview.locator('[data-preview-mode="dark"]').getByLabel('Filter tasks')).toHaveValue('Interface');
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`從頁首生成後把預覽帶入視線並聚焦（${viewport.width}px）`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    const heading = page.getByRole('heading', { name: 'Preview', exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    const frame = await page.locator('iframe').boundingBox();
+    expect(frame!.y).toBeLessThan(viewport.height - 160);
+    await expect(page.getByRole('textbox', { name: 'Seed', exact: true })).toHaveValue('20261205');
+  });
+}
+
+test('取消生成時不移動頁面位置與焦點', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Candidates').fill('4096');
+  await page.getByLabel('Results').fill('32');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.message')).toContainText('Cancelled.');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toHaveCount(0);
+});
+
+test('桌面比較四組時最多兩欄，不需橫向捲動', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
+  const previews = page.locator('.previews');
+  const [frame, area] = await Promise.all([page.locator('iframe').boundingBox(), previews.boundingBox()]);
+  expect(frame!.width).toBeLessThanOrEqual(area!.width + 1);
+  expect(await previews.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  const samples = page.frameLocator('iframe').locator('.sample');
+  await expect(samples).toHaveCount(4);
+  const [first, second, third] = await Promise.all([0, 1, 2].map((index) => samples.nth(index).boundingBox()));
+  expect(second!.y).toBe(first!.y);
+  expect(third!.y).toBeGreaterThan(first!.y);
+  await expect(page.getByText('Scroll sideways to see every compared palette.')).toHaveCount(0);
+  await expect(page.getByText('2 more compared palettes below. Scroll inside the comparison to see them.', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.getByText('下方還有 2 組比較中的色票，請在比較區內往下捲動。', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: '比較候選 4', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: '比較候選 3', exact: true }).uncheck();
+  await expect(page.getByText(/下方還有/)).toHaveCount(0);
+});
+
+test('比較區需要橫向捲動時顯示提示', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 2]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
+  await expect(page.getByText('Scroll sideways to see every compared palette.')).toBeVisible();
+});
+
+test('手機比較以分段按鈕一次顯示一組，下載仍包含全部勾選', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+  for (const index of [1, 2, 3]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (3)', exact: true }).click();
+  const segments = page.getByRole('group', { name: 'Compared palettes' });
+  await expect(segments.getByRole('button')).toHaveCount(3);
+  await expect(segments.getByRole('button', { name: 'Palette 1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const samples = page.frameLocator('iframe').locator('.sample');
+  await expect(samples).toHaveCount(1);
+  const firstColors = await samples.getAttribute('style');
+  await segments.getByRole('button', { name: 'Palette 3', exact: true }).click();
+  await expect(segments.getByRole('button', { name: 'Palette 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(samples).toHaveCount(1);
+  await expect(samples).not.toHaveAttribute('style', firstColors!);
+  await expect(page.getByText(/Minimum selected distance/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  const html = await readFile(await (await download).path(), 'utf8');
+  expect(html.match(/<article data-preview-mode=/g)).toHaveLength(3);
+});
