@@ -55,6 +55,18 @@ test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ co
   await page.screenshot({ path: test.info().outputPath('desktop.png'), fullPage: true });
 });
 
+test('頁首顯示固定淺色的 logo，不受系統深色模式影響', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const header = page.locator('.site-header');
+  await expect(header.locator('strong')).toHaveText('PaletteDiverge');
+  const logo = header.locator('strong svg');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('aria-hidden', 'true');
+  await expect(logo.locator('circle')).toHaveCount(4);
+  await expect(logo.locator('line').first()).toHaveCSS('stroke', 'rgb(32, 32, 34)');
+});
+
 test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
