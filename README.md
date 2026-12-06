@@ -59,3 +59,9 @@ npx --yes skills@1.10.1 add /path/to/PaletteDiverge --skill color-exploration -a
 使用 `npx --yes skills@1.10.1 list`、`check`、`update color-exploration`、`remove color-exploration` 檢視或調整，依命令保留相同 scope。`check` 找到更新時會回傳 1。遠端來源啟用後，可透過 `OWNER/REPO@<tag-or-sha>` 固定版本；固定版本須明確以同一 scope 重新安裝指定的新版本。
 
 `corepack pnpm skill:install-smoke --offline` 使用受控 Git refs、隔離工作目錄與 Linux 網路命名空間驗證安裝及執行；Agent 部分驗證安裝與資源，未執行真實 Agent runtime。v2.0.0 尚未正式發佈。
+
+## 發佈
+
+待要發佈的 `main` 提交通過 CI，至 GitHub Actions 的 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml) 選擇 `main`，保留 `publish` 勾選、`tag` 留空，再按 **Run workflow**。流程從該提交的 `package.json` 取得版本、建立遠端 tag，並在遠端安裝驗收通過後發佈。若驗收失敗，可重跑原執行以沿用同一提交的 tag；流程不會移動既有 tag。
+
+若只需驗收既有 tag，取消勾選 `publish` 並填入 tag。
