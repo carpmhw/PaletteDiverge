@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, distance, engineVersion, importPalette as parsePaletteFile } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, updateThemePair } from '@palettediverge/color-engine';
 import { harmonySchema } from '@palettediverge/palette-schema';
-import type { ExplorationRequest, Palette } from '@palettediverge/palette-schema';
+import type { Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { renderPreview } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 
 const defaultSettings = { seed: '20261205', candidates: 512, count: 12, harmony: 'any' };
 const specimenRoles = ['background', 'surface', 'text', 'accent', 'accentSecondary'] as const;
+const modes = ['dark', 'light'] as const;
+type Candidate = Palette | ThemePair;
 
 // 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
   const [locks, setLocks] = useState({ background: '', accent: '' });
-  const [palettes, setPalettes] = useState<Palette[]>([]);
+  const [palettes, setPalettes] = useState<Candidate[]>([]);
+  const [mode, setMode] = useState<ThemeRequest['mode']>('dark');
+  const [pairing, setPairing] = useState<ThemePair['strategy']>('paired');
+  const [editMode, setEditMode] = useState<Mode>('dark');
   const [compared, setCompared] = useState<number[]>([]);
   const [inspected, setInspected] = useState(0);
   const [runNumber, setRunNumber] = useState(0);
-  const [request, setRequest] = useState<ExplorationRequest>();
+  const [request, setRequest] = useState<ThemeRequest>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,11 +55,16 @@ export function App() {
       }
       const { request: used, result } = event.data;
       setRequest(used);
-      setPalettes(result.palettes);
+      const dual = 'pairs' in result;
+      const candidates = dual ? result.pairs : result.palettes;
+      setPalettes(candidates);
       setInspected(0);
-      setCompared(result.palettes.length ? [0] : []);
+      setCompared(candidates.length ? [0] : []);
       setRunNumber((number) => number + 1);
-      setMessage(`${result.diagnostics.returned} of ${result.diagnostics.requested} palettes found. ${result.diagnostics.warnings.join(' ')}`.trim());
+      const warnings = dual
+        ? modes.flatMap((mode) => result.diagnostics[mode].warnings.map((warning) => `${mode}: ${warning}`))
+        : result.diagnostics.warnings;
+      setMessage(`${candidates.length} of ${used.count} ${dual ? 'theme pairs' : 'palettes'} found. ${warnings.join(' ')}`.trim());
     };
     active.onerror = () => {
       if (worker.current !== active) return;
@@ -65,7 +75,7 @@ export function App() {
       setError('The generation worker could not run. Reload and try again.');
     };
     active.postMessage({
-      schemaVersion: 1, mode: 'dark', ...settings,
+      schemaVersion: 1, mode, ...settings, ...(mode === 'both' && { pairing }),
       locks: locks.background || locks.accent
         ? { ...(locks.background && { background: locks.background }), ...(locks.accent && { accent: locks.accent }) }
         : undefined,
@@ -84,6 +94,9 @@ export function App() {
   function reset() {
     if (worker.current) cancel();
     setSettings(defaultSettings);
+    setMode('dark');
+    setPairing('paired');
+    setEditMode('dark');
     setLocks({ background: '', accent: '' });
     setPalettes([]);
     setCompared([]);
@@ -97,7 +110,8 @@ export function App() {
   async function importPalette(file?: File) {
     if (!file) return;
     try {
-      const palette = parsePaletteFile(JSON.parse(await file.text()));
+      const value: unknown = JSON.parse(await file.text());
+      const palette = value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : parsePaletteFile(value);
       setPalettes([...palettes, palette]);
       setInspected(palettes.length);
       setCompared([palettes.length]);
@@ -108,11 +122,14 @@ export function App() {
     }
   }
 
-  const activePalette = palettes[inspected];
+  const activeCandidate = palettes[inspected];
+  const activePair = activeCandidate && 'pairId' in activeCandidate ? activeCandidate : undefined;
+  const activePalette = activeCandidate && ('pairId' in activeCandidate ? activeCandidate[editMode] : activeCandidate);
   const selectedPalettes = compared.map((index) => palettes[index]);
-  const distances = selectedPalettes.flatMap((palette, index) =>
-    selectedPalettes.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)),
-  );
+  const distances = modes.map((mode) => {
+    const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
+    return samples.flatMap((palette, index) => samples.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)));
+  });
 
   return (
     <div className="shell">
@@ -120,12 +137,18 @@ export function App() {
       <main>
         <div className="title-block">
           <h1>Palette Explorer</h1>
-          <p>Generate dark themes, compare them in the same layout, and inspect every color pair before choosing.</p>
+          <p>Generate dark or light themes, compare them in the same layout, and inspect every color pair before choosing.</p>
         </div>
         <div className="workbench">
           <section className="explore" aria-labelledby="explore-title">
             <h2 id="explore-title">Explore</h2>
             <form onSubmit={generate}>
+              <label>Theme mode<select value={mode} onChange={(event) => setMode(event.currentTarget.value as ThemeRequest['mode'])}>
+                <option value="dark">Dark</option><option value="light">Light</option><option value="both">Both</option>
+              </select></label>
+              {mode === 'both' && <label>Pairing<select value={pairing} onChange={(event) => setPairing(event.currentTarget.value as ThemePair['strategy'])}>
+                <option value="paired">Brand paired</option><option value="independent">Independent</option>
+              </select></label>}
               <label htmlFor="seed">Seed</label>
               <div className="seed-row">
                 <input id="seed" value={settings.seed} required onChange={(event) => setSettings({ ...settings, seed: event.currentTarget.value })} />
@@ -157,7 +180,7 @@ export function App() {
           </section>
           <section className="compare-section" aria-labelledby="compare-title">
             <div className="section-heading">
-              <h2 id="compare-title">Compare</h2><p>Select up to four palettes.</p>
+              <h2 id="compare-title">Compare</h2><p>Select up to four candidates.</p>
             </div>
             <p className="message" role="status">{message}</p>
             {error && <p className="error" role="alert">{error}</p>}
@@ -166,32 +189,46 @@ export function App() {
             ) : (
               <>
                 <div className="specimens">
-                  {palettes.map((palette, index) => (
-                    <div className="specimen" key={index}>
-                      <button type="button" aria-label={`Inspect palette ${index + 1}`} aria-pressed={index === inspected} onClick={() => setInspected(index)}>
-                        <span className="ribbon" aria-hidden="true">{specimenRoles.map((role) => (
-                          <span key={role} style={{ '--swatch': palette.tokens[role].hex } as CSSProperties} />
-                        ))}</span>
-                        <span className="specimen-caption">Palette {index + 1}</span>
-                      </button>
-                      <span className="specimen-result">{palette.contrast.every((pair) => pair.pass) ? 'Pass' : 'Needs review'}</span>
-                      <label className="compare-choice"><input
-                        type="checkbox" aria-label={`Compare candidate ${index + 1}`}
-                        checked={compared.includes(index)}
-                        disabled={!compared.includes(index) && compared.length === 4}
-                        onChange={(event) => setCompared(event.currentTarget.checked
-                          ? [...compared, index].sort((a, b) => a - b)
-                          : compared.filter((item) => item !== index))}
-                      /> Compare</label>
-                    </div>
-                  ))}
+                  {palettes.map((candidate, index) => {
+                    const pair = 'pairId' in candidate;
+                    const samples = pair ? [candidate.dark, candidate.light] : [candidate];
+                    const caption = `${pair ? 'Theme pair' : 'Palette'} ${index + 1}`;
+                    return (
+                      <div className="specimen" key={index}>
+                        <button type="button" aria-label={`Inspect ${caption.toLowerCase()}`} aria-pressed={index === inspected} onClick={() => setInspected(index)}>
+                          {samples.map((palette) => (
+                            <span className="ribbon" key={palette.mode} aria-hidden="true">
+                              {specimenRoles.map((role) => (
+                                <span key={role} style={{ '--swatch': palette.tokens[role].hex } as CSSProperties} />
+                              ))}
+                            </span>
+                          ))}
+                          <span className="specimen-caption">{caption}</span>
+                        </button>
+                        <span className="specimen-result">{samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review'}</span>
+                        <label className="compare-choice"><input
+                          type="checkbox" aria-label={`Compare candidate ${index + 1}`}
+                          checked={compared.includes(index)}
+                          disabled={!compared.includes(index) && compared.length === 4}
+                          onChange={(event) => setCompared(event.currentTarget.checked
+                            ? [...compared, index].sort((a, b) => a - b)
+                            : compared.filter((item) => item !== index))}
+                        /> Compare</label>
+                      </div>
+                    );
+                  })}
                 </div>
-                {distances.length > 0 && <p className="distance">Minimum selected distance: <strong>{Math.min(...distances).toFixed(3)}</strong></p>}
+                {distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">Minimum selected distance ({modes[index]}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
                 <div className="previews">
-                  {selectedPalettes.map((palette, index) => (
+                  {selectedPalettes.map((candidate, index) => 'pairId' in candidate ? (
+                    <section key={compared[index]}>
+                      <h3>Theme pair {compared[index] + 1}</h3>
+                      <iframe title={`Theme pair ${compared[index] + 1} fixed preview`} sandbox="allow-scripts allow-forms" srcDoc={renderPreview([candidate], true)} />
+                    </section>
+                  ) : (
                     <section key={compared[index]}>
                       <h3>Palette {compared[index] + 1}</h3>
-                      <iframe title={`Palette ${compared[index] + 1} fixed preview`} sandbox="allow-scripts allow-forms" srcDoc={renderPreview([palette], true)} />
+                      <iframe title={`Palette ${compared[index] + 1} fixed preview`} sandbox="allow-scripts allow-forms" srcDoc={renderPreview([candidate], true)} />
                     </section>
                   ))}
                 </div>
@@ -199,12 +236,24 @@ export function App() {
             )}
           </section>
         </div>
+        {activePair && <label className="preview-mode">Inspect theme
+          <select value={editMode} onChange={(event) => setEditMode(event.currentTarget.value as Mode)}>
+            <option value="dark">Dark</option><option value="light">Light</option>
+          </select>
+        </label>}
         {activePalette && <Inspector
-          key={`${runNumber}:${inspected}`}
+          key={`${runNumber}:${inspected}:${activePalette.mode}`}
           palette={activePalette}
-          requestJson={request?.seed === activePalette.seed ? canonicalJson(request) : undefined}
-          onEdit={(tokens) => setPalettes(palettes.map((palette, index) =>
-            index === inspected ? buildPalette({ ...palette, strategy: 'manual' }, tokens) : palette))}
+          pair={activePair}
+          requestJson={request && (request.seed === activePalette.seed || (activePair?.strategy === 'independent' && `${request.seed}:${editMode}` === activePalette.seed)) ? canonicalJson(request) : undefined}
+          onEdit={(tokens) => {
+            const edited = buildPalette({ ...activePalette, strategy: 'manual' }, tokens);
+            setPalettes(palettes.map((palette, index) => {
+              if (index !== inspected) return palette;
+              if (!('pairId' in palette)) return edited;
+              return updateThemePair(palette, editMode === 'dark' ? edited : palette.dark, editMode === 'light' ? edited : palette.light);
+            }));
+          }}
         />}
       </main>
       <footer>Local color exploration. Contrast figures apply to tested color pairs, not the entire site.</footer>

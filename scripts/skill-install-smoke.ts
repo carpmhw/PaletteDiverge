@@ -6,6 +6,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import workspace from '../package.json' with { type: 'json' };
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const packageRoot = join(repo, 'node_modules', 'skills');
@@ -97,6 +98,7 @@ function verifyRemote(repository: string, tag: string) {
 
 // 使用本機 Git refs 測試更新；禁網執行保留原使用者身分，使測試產物可由同一使用者清理。
 function verifyLocal() {
+  const tag = `v${workspace.version}`;
   mkdirSync(join(source, 'skills'), { recursive: true });
   cpSync(join(repo, 'skills', name), join(source, 'skills', name), { recursive: true });
   console.log(`Skills CLI ${installer.version}; Node ${process.version}; ${process.platform}`);
@@ -105,9 +107,9 @@ function verifyLocal() {
   git('config', 'user.email', 'fixture@example.invalid');
   git('add', 'skills');
   git('commit', '-qm', 'First Skill revision');
-  git('tag', 'v1.0.0');
+  git('tag', tag);
   const first = git('rev-parse', 'HEAD');
-  for (const ref of [source, `${remote}@v1.0.0`]) {
+  for (const ref of [source, `${remote}@${tag}`]) {
     const listing = run(process.execPath, [entry, 'add', ref, '--list']);
     assert.match(listing, /Found 1 skill/);
     assert.match(listing, new RegExp(name));
@@ -118,7 +120,7 @@ function verifyLocal() {
   writeFileSync(join(source, 'skills', name, marker), 'second revision\n');
   git('add', 'skills');
   git('commit', '-qm', 'Second Skill revision');
-  git('tag', 'v1.0.1');
+  git('tag', 'fixture-update');
   const check = run(process.execPath, [entry, 'check', '--project'], project, 1);
   assert.match(check, /color-exploration has an update/);
   run(process.execPath, [entry, 'update', name, '--project', '-y']);
@@ -131,10 +133,10 @@ function verifyLocal() {
   assert.ok(!existsSync(join(pinnedGlobal.path, marker)));
   run(process.execPath, [entry, 'remove', name, '-g', '-y']);
   assert.ok(!existsSync(pinnedGlobal.path));
-  const pinned = install(`${remote}@v1.0.0`, [], 'project');
+  const pinned = install(`${remote}@${tag}`, [], 'project');
   assert.ok(!existsSync(join(pinned.path, marker)));
   run(process.execPath, [entry, 'remove', name, '-y']);
-  const isolated = install(`${remote}@v1.0.0`, ['--copy'], 'project');
+  const isolated = install(`${remote}@${tag}`, ['--copy'], 'project');
   renameSync(source, `${source}-moved`);
 
   if (process.argv.includes('--offline')) {
@@ -158,7 +160,11 @@ function verifyLocal() {
       [['validate', '色彩 成果/palettes/001.json', '--json'], 0],
       [['preview', '色彩 成果', '--out', '離線 比較.html'], 0],
       [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', '色彩.css'], 0],
-      [['generate', '--mode', 'light', '--out', 'light'], 2],
+      [['generate', '--mode', 'light', '--seed', '20261205', '--count', '2', '--out', 'light'], 0],
+      [['generate', '--mode', 'both', '--pairing', 'paired', '--seed', '20261205', '--count', '2', '--out', 'dual'], 0],
+      [['validate', 'dual/pairs/001.json', '--json'], 0],
+      [['preview', 'dual', '--out', 'dual.html'], 0],
+      [['export', 'dual/pairs/001.json', '--format', 'design', '--out', 'DESIGN.md'], 0],
       [['generate', '--seed', '20261205', '--candidates', '1', '--out', 'partial'], 4],
       [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', join(isolated.path, 'protected.css')], 1],
       [['generate', '--seed', '20261205', '--count', '1', '--force', '--out', project], 1],
@@ -166,11 +172,14 @@ function verifyLocal() {
     for (const [args, code] of commands) run(runner, [...prefix, process.execPath, isolated.bundle, ...args], project, code);
     assert.ok(!existsSync(join(isolated.path, 'protected.css')));
     assert.match(readFileSync(join(project, '離線 比較.html'), 'utf8'), /Dark Palette Preview/);
+    assert.match(readFileSync(join(project, 'dual.html'), 'utf8'), /Theme Pair Preview/);
+    assert.match(readFileSync(join(project, 'DESIGN.md'), 'utf8'), /## Dark[\s\S]+## Light/);
     if (process.env.PALETTE_SMOKE_ARTIFACTS) {
       const artifacts = process.env.PALETTE_SMOKE_ARTIFACTS;
       mkdirSync(artifacts, { recursive: true });
       cpSync(join(project, '色彩 成果'), join(artifacts, 'generation'), { recursive: true });
       cpSync(join(project, '離線 比較.html'), join(artifacts, 'offline.html'));
+      cpSync(join(project, 'dual'), join(artifacts, 'dual'), { recursive: true });
     }
   }
 }

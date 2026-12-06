@@ -5,21 +5,21 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
-  canonicalJson, distance, engineVersion, exploreRequest, importPalette,
+  canonicalJson, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
 } from '@palettediverge/color-engine';
-import { exportFormats, exportPalette, renderDesign } from '@palettediverge/palette-export';
+import { exportFormats, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
 import { renderPreview } from '@palettediverge/preview-components';
 import {
-  ContractError, parseExplorationRequest,
+  ContractError, parseThemeRequest,
 } from '@palettediverge/palette-schema';
-import type { Palette } from '@palettediverge/palette-schema';
+import type { Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { generationFormat, readJson, writeArtifacts } from './files.ts';
 import manifest from '../package.json' with { type: 'json' };
 
 type OutputOptions = { json?: boolean; force?: boolean; out: string };
 type GenerateOptions = OutputOptions & {
-  mode: string; seed?: string; candidates?: string; count?: string; harmony?: string;
+  mode: string; pairing?: string; seed?: string; candidates?: string; count?: string; harmony?: string;
   exclude?: string; minDistance?: string; locks?: string; anchors?: string;
 };
 
@@ -29,7 +29,7 @@ const skillRoot = basename(entry) === 'color-explore.mjs' && basename(dirname(en
 const versions = { skillVersion: manifest.version, engineVersion, schemaVersion: 1 };
 const program = new Command()
   .name('color-explore')
-  .description('Generate and inspect deterministic dark color palettes.')
+  .description('Generate and inspect deterministic color palettes.')
   .version(manifest.version)
   .showHelpAfterError()
   .exitOverride();
@@ -40,13 +40,15 @@ function report(json: boolean | undefined, value: unknown, message: string) {
 }
 
 // 將 CLI 使用者的檔案輸入驗證一次，並對實際色碼重算對比而不採信舊報告。
-async function readPalette(path: string) {
-  return importPalette(await readJson(path));
+async function readTheme(path: string) {
+  const value: unknown = await readJson(path);
+  return value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : importPalette(value);
 }
 
 program.command('generate')
-  .description('Generate dark palettes and a comparison package')
+  .description('Generate palettes or theme pairs and a comparison package')
   .option('--mode <mode>', 'palette mode', 'dark')
+  .option('--pairing <strategy>', 'paired or independent, for --mode both')
   .option('--seed <seed>')
   .option('--candidates <number>')
   .option('--count <number>')
@@ -60,7 +62,7 @@ program.command('generate')
   .option('--json')
   // 生成與 I/O 分離，manifest 留下完整請求供日後重現。
   .action(async (options: GenerateOptions) => {
-    const request = parseExplorationRequest({
+    const request = parseThemeRequest({
       schemaVersion: 1, mode: options.mode, seed: options.seed ?? randomBytes(12).toString('hex'),
       candidates: options.candidates === undefined ? undefined : Number(options.candidates),
       count: options.count === undefined ? undefined : Number(options.count),
@@ -69,20 +71,36 @@ program.command('generate')
       exclude: options.exclude === undefined ? undefined : await readJson(options.exclude),
       locks: options.locks === undefined ? undefined : await readJson(options.locks),
       anchors: options.anchors === undefined ? undefined : await readJson(options.anchors),
+      ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });
-    const result = exploreRequest(request);
+    const result = exploreThemeRequest(request);
+    const themes = 'pairs' in result ? result.pairs : result.palettes;
     const artifacts = new Map<string, string>();
-    for (const [index, palette] of result.palettes.entries()) {
+    for (const [index, theme] of themes.entries()) {
       const name = String(index + 1).padStart(3, '0');
-      artifacts.set(`palettes/${name}.json`, exportPalette(palette, 'json'));
-      artifacts.set(`tokens/${name}.css`, exportPalette(palette, 'css'));
+      if ('pairId' in theme) {
+        artifacts.set(`pairs/${name}.json`, exportThemePair(theme, 'json'));
+        artifacts.set(`palettes/${name}-dark.json`, exportPalette(theme.dark, 'json'));
+        artifacts.set(`palettes/${name}-light.json`, exportPalette(theme.light, 'json'));
+        artifacts.set(`tokens/${name}.css`, exportThemePair(theme, 'css'));
+      } else {
+        artifacts.set(`palettes/${name}.json`, exportPalette(theme, 'json'));
+        artifacts.set(`tokens/${name}.css`, exportPalette(theme, 'css'));
+      }
     }
     artifacts.set('manifest.json', `${canonicalJson({ format: generationFormat, ...versions, request, diagnostics: result.diagnostics })}\n`);
-    artifacts.set('contrast-report.json', `${canonicalJson(result.palettes.map(({ id, contrast }) => ({ id, contrast })))}\n`);
-    artifacts.set('preview.html', renderPreview(result.palettes));
-    await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, skillRoot });
-    if (result.diagnostics.returned < request.count) process.exitCode = 4;
-    report(options.json, { ...versions, request, ...result }, `${result.diagnostics.returned}/${request.count} palettes · seed ${request.seed}\n${result.diagnostics.warnings.join('\n')}`.trimEnd());
+    const contrasts = themes.map((theme) => 'pairId' in theme
+      ? { pairId: theme.pairId, dark: theme.dark.contrast, light: theme.light.contrast }
+      : { id: theme.id, contrast: theme.contrast });
+    artifacts.set('contrast-report.json', `${canonicalJson(contrasts)}\n`);
+    artifacts.set('preview.html', renderPreview(themes, false, request.mode));
+    await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, paired: 'pairs' in result, skillRoot });
+    if (themes.length < request.count) process.exitCode = 4;
+    const warnings = 'pairs' in result
+      ? [...result.diagnostics.dark.warnings.map((warning) => `Dark: ${warning}`),
+        ...result.diagnostics.light.warnings.map((warning) => `Light: ${warning}`)]
+      : result.diagnostics.warnings;
+    report(options.json, { ...versions, request, ...result }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
   });
 
 program.command('validate <palette>')
@@ -90,10 +108,12 @@ program.command('validate <palette>')
   .option('--json')
   // 無效輸入與有效資料中不合格的色對分開回報。
   .action(async (input: string, options: Pick<OutputOptions, 'json'>) => {
-    const palette = await readPalette(input);
-    const pass = palette.contrast.every((pair) => pair.pass);
+    const theme = await readTheme(input);
+    const contrast = 'pairId' in theme ? { dark: theme.dark.contrast, light: theme.light.contrast } : theme.contrast;
+    const checks = Array.isArray(contrast) ? contrast : [...contrast.dark, ...contrast.light];
+    const pass = checks.every((pair) => pair.pass);
     if (!pass) process.exitCode = 3;
-    report(options.json, { id: palette.id, pass, contrast: palette.contrast }, pass ? 'Required color pairs pass.' : 'Required color pairs failed.');
+    report(options.json, { id: 'pairId' in theme ? theme.pairId : theme.id, pass, contrast }, pass ? 'Required color pairs pass.' : 'Required color pairs failed.');
   });
 
 program.command('compare <left> <right>')
@@ -101,7 +121,14 @@ program.command('compare <left> <right>')
   .option('--json')
   // 用當前 token 重算比對角色，避免比較到檔案中的舊 fingerprint。
   .action(async (left: string, right: string, options: Pick<OutputOptions, 'json'>) => {
-    const [a, b] = await Promise.all([readPalette(left), readPalette(right)]);
+    const [a, b] = await Promise.all([readTheme(left), readTheme(right)]);
+    if ('pairId' in a && 'pairId' in b) {
+      const dark = distance(a.dark.fingerprint, b.dark.fingerprint);
+      const light = distance(a.light.fingerprint, b.light.fingerprint);
+      report(options.json, { dark, light, left: a.pairId, right: b.pairId }, `Dark distance: ${dark}\nLight distance: ${light}`);
+      return;
+    }
+    if ('pairId' in a || 'pairId' in b) throw new ContractError('INVALID_INPUT', 'Compare two palettes or two theme pairs.');
     const value = distance(a.fingerprint, b.fingerprint);
     report(options.json, { distance: value, left: a.id, right: b.id }, `Distance: ${value}`);
   });
@@ -114,10 +141,12 @@ program.command('export <palette>')
   .option('--json')
   // 只有使用者指定單一方案輸出時才製作選定摘要。
   .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design' }) => {
-    const palette = await readPalette(input);
-    const data = options.format === 'design' ? renderDesign(palette) : exportPalette(palette, options.format);
+    const theme = await readTheme(input);
+    const data = 'pairId' in theme
+      ? (options.format === 'design' ? renderPairDesign(theme) : exportThemePair(theme, options.format))
+      : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format));
     await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
-    report(options.json, { path: options.out, format: options.format, id: palette.id }, `Wrote ${options.out}`);
+    report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id }, `Wrote ${options.out}`);
   });
 
 program.command('preview <input>')
@@ -127,15 +156,25 @@ program.command('preview <input>')
   .option('--json')
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
   .action(async (input: string, options: OutputOptions) => {
-    let palettes: Palette[];
+    let palettes: (Palette | ThemePair)[];
+    let emptyMode: ThemeRequest['mode'] | undefined;
     if ((await stat(input)).isDirectory()) {
-      const dir = join(input, 'palettes');
+      const entries = await readdir(input);
+      const dual = entries.includes('pairs');
+      const dir = join(input, dual ? 'pairs' : 'palettes');
+      if (dual) emptyMode = 'both';
       const names = await readdir(dir);
-      palettes = await Promise.all(names.filter((name) => /^\d{3}\.json$/.test(name)).sort().map((name) => readPalette(join(dir, name))));
+      palettes = await Promise.all(names.filter((name) => /^\d{3}\.json$/.test(name)).sort().map((name) => readTheme(join(dir, name))));
+      if (palettes.length === 0 && !dual && entries.includes('manifest.json')) {
+        const manifest = await readJson(join(input, 'manifest.json'));
+        if (manifest && typeof manifest === 'object' && 'format' in manifest && manifest.format === generationFormat && 'request' in manifest) {
+          emptyMode = parseThemeRequest(manifest.request).mode;
+        }
+      }
     } else {
-      palettes = [await readPalette(input)];
+      palettes = [await readTheme(input)];
     }
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes)]]), { force: options.force === true, directory: false, skillRoot });
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode)]]), { force: options.force === true, directory: false, skillRoot });
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
 

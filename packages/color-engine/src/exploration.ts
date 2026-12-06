@@ -1,14 +1,14 @@
 import { converter } from 'culori';
 import type { Oklab } from 'culori';
 import {
-  ContractError, distanceRoles, paletteSchema, parseExplorationRequest,
+  distanceRoles, paletteSchema, parseExplorationRequest,
 } from '@palettediverge/palette-schema';
 import type {
   ExplorationRequest, ExplorationResult, Palette, PaletteFingerprint, TokenRole,
 } from '@palettediverge/palette-schema';
 import manifest from '../package.json' with { type: 'json' };
 import { validateTokens } from './contrast.ts';
-import { candidatesFor, mapToGamut } from './generation.ts';
+import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
 
 export const engineVersion = manifest.version;
@@ -40,7 +40,7 @@ type PaletteSource = Pick<Palette, 'schemaVersion' | 'mode' | 'seed' | 'strategy
 export function buildPalette(
   source: PaletteSource,
   tokens: Palette['tokens'],
-  contrast = validateTokens(tokens),
+  contrast = validateTokens(tokens, source.mode),
   version = engineVersion,
 ): Palette {
   const roles = Object.fromEntries(Object.entries(tokens).map(([role, value]) => [role, value.hex]));
@@ -64,12 +64,15 @@ export function buildPalette(
 
 // 匯入時以最終 HEX 為真值重建衍生欄位，保留來源引擎版本供稽核與重現。
 export function importPalette(input: unknown): Palette {
-  const palette = paletteSchema.parse(input);
-  if (palette.mode !== 'dark') throw new ContractError('MODE_NOT_SUPPORTED', 'Light mode is not supported.');
+  return restorePalette(paletteSchema.parse(input));
+}
+
+// 單主題及配對入口分別驗證結構，這裡只從可信的色碼重建衍生欄位。
+export function restorePalette(palette: Palette): Palette {
   const tokens = Object.fromEntries(
-    Object.entries(palette.tokens).map(([role, { hex }]) => [role, { ...mapToGamut(hex), hex }]),
+    Object.entries(palette.tokens).map(([role, { hex }]) => [role, tokenFromHex(hex)]),
   ) as Record<TokenRole, Palette['tokens'][TokenRole]>;
-  return buildPalette(palette, tokens, validateTokens(tokens), palette.engineVersion);
+  return buildPalette(palette, tokens, undefined, palette.engineVersion);
 }
 
 // 核心入口驗證未知值一次，再將所有預設與鎖定交給生成流程。
@@ -77,16 +80,18 @@ export function explore(input: unknown): ExplorationResult {
   return exploreRequest(parseExplorationRequest(input));
 }
 
-// 先驗對比及歷史，再依 max-min 選取；同分保留 seed 決定的生成順序。
-export function exploreRequest(request: ExplorationRequest & { mode: 'dark' }): ExplorationResult {
+// 保留原取樣序號，讓雙主題能配回同一組品牌輸入，而不只靠事後比對色相。
+export function collectCandidates(request: ExplorationRequest) {
   const history = (request.exclude ?? []).filter(({ mode }) => mode === request.mode).map(vector);
-  const eligible: { palette: Palette; samples: Oklab[]; nearest: number }[] = [];
+  const eligible: { index: number; palette: Palette; samples: Oklab[] }[] = [];
   const ids = new Set<string>();
   const failures = new Map<string, number>();
   let rejectedContrast = 0;
   let rejectedSimilarity = 0;
+  let index = -1;
   for (const tokens of candidatesFor(request)) {
-    const contrast = validateTokens(tokens);
+    index++;
+    const contrast = validateTokens(tokens, request.mode);
     const failed = contrast.filter((pair) => !pair.pass);
     if (failed.length > 0) {
       rejectedContrast++;
@@ -103,46 +108,71 @@ export function exploreRequest(request: ExplorationRequest & { mode: 'dark' }): 
       continue;
     }
     ids.add(palette.id);
-    eligible.push({ palette, samples, nearest: Infinity });
+    eligible.push({ index, palette, samples });
   }
+  return { eligible, failures, rejectedContrast, rejectedSimilarity };
+}
 
-  const palettes: Palette[] = [];
-  let remaining = eligible;
-  while (remaining.length > 0 && palettes.length < request.count) {
+// max-min 比較最接近的同模式距離；雙主題以兩側中更嚴格的距離篩選。
+export function selectCandidates<T extends { vectors: Oklab[][] }>(eligible: T[], count: number, minDistance: number) {
+  const selected: T[] = [];
+  let rejectedSimilarity = 0;
+  let remaining = eligible.map((entry) => ({ entry, nearest: Infinity }));
+  while (remaining.length > 0 && selected.length < count) {
     let best = 0;
     for (let index = 1; index < remaining.length; index++) {
       if (remaining[index].nearest > remaining[best].nearest) best = index;
     }
-    const [selected] = remaining.splice(best, 1);
-    palettes.push(selected.palette);
+    const [{ entry }] = remaining.splice(best, 1);
+    selected.push(entry);
     remaining = remaining.filter((candidate) => {
-      candidate.nearest = Math.min(candidate.nearest, vectorDistance(selected.samples, candidate.samples));
-      if (candidate.nearest >= request.minDistance) return true;
+      for (const [mode, samples] of entry.vectors.entries()) {
+        candidate.nearest = Math.min(candidate.nearest, vectorDistance(samples, candidate.entry.vectors[mode]));
+      }
+      if (candidate.nearest >= minDistance) return true;
       rejectedSimilarity++;
       return false;
     });
   }
+  return { selected, rejectedSimilarity };
+}
 
+// 同一診斷格式分別描述因模式對比、歷史或組內距離而縮減的候選。
+export function candidateDiagnostics(
+  request: ExplorationRequest,
+  { failures, rejectedContrast, rejectedSimilarity }: ReturnType<typeof collectCandidates>,
+  returned: number,
+  rejectedBySelection: number,
+  unit = 'palettes',
+): ExplorationResult['diagnostics'] {
   const warnings: string[] = [];
-  if (palettes.length < request.count) {
+  if (returned < request.count) {
     const commonFailures = [...failures].sort((left, right) => right[1] - left[1])
       .slice(0, 4).map(([key, count]) => `${key} (${count})`).join(', ');
     const lockHint = request.locks ? ' Review locked colors shown in failing pairs.' : '';
     warnings.push(
-      `Returned ${palettes.length}/${request.count} palettes within the candidate budget.`
+      `Returned ${returned}/${request.count} ${unit} within the candidate budget.`
       + (commonFailures ? ` Frequent contrast failures: ${commonFailures}.${lockHint}` : ''),
     );
   }
   return {
-    palettes,
-    diagnostics: {
-      generated: request.candidates,
-      valid: request.candidates - rejectedContrast,
-      rejectedContrast,
-      rejectedSimilarity,
-      requested: request.count,
-      returned: palettes.length,
-      warnings,
-    },
+    generated: request.candidates,
+    valid: request.candidates - rejectedContrast,
+    rejectedContrast,
+    rejectedSimilarity: rejectedSimilarity + rejectedBySelection,
+    requested: request.count,
+    returned,
+    warnings,
+  };
+}
+
+// 單主題維持原始選取順序，並沿用雙主題使用的對比、排除與多樣性規則。
+export function exploreRequest(request: ExplorationRequest): ExplorationResult {
+  const candidates = collectCandidates(request);
+  const eligible = candidates.eligible.map(({ palette, samples }) => ({ palette, vectors: [samples] }));
+  const selection = selectCandidates(eligible, request.count, request.minDistance);
+  return {
+    palettes: selection.selected.map(({ palette }) => palette),
+    diagnostics: candidateDiagnostics(request, candidates, selection.selected.length, selection.rejectedSimilarity),
   };
 }

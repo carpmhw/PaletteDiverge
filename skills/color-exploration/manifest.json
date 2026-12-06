@@ -1,10 +1,10 @@
 {
-  "skillVersion": "1.0.0",
-  "engineVersion": "1.0.0",
+  "skillVersion": "2.0.0",
+  "engineVersion": "2.0.0",
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "87aed527e371cc2c854ce34b4d8b50c8a36d3c8cb3c9190f03106f85a4f1743b",
+  "bundleSha256": "efb8646b34c62b277dd39fac8999693347670a75e3f52dc0ced50bfdb8cc7038",
   "resources": [
     {
       "path": "LICENSE",
@@ -12,7 +12,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "558f7d1c41cf24d754e1cbc51e68dfbda62e13c5e20562bb3835e51b2a42e620"
+      "sha256": "21e54f89ebd4eef811f97c7f3e185c5d047b1d9f2274fa77cd72b46041c697ab"
     },
     {
       "path": "THIRD-PARTY-LICENSES.txt",
@@ -20,11 +20,11 @@
     },
     {
       "path": "assets/preview-pairs.json",
-      "sha256": "231a8f640d5e3d1f7db8846c1604233916e6851549ddbd0182497eaa2d1caadc"
+      "sha256": "3212db7b19a10795c192587cefd49f4f8be2fb5110bf6c2f95d52d219a2ce8b8"
     },
     {
       "path": "assets/preview-template.html",
-      "sha256": "4572e412103ec49401f9d4f42e8d5b599b962249bf9e13b14dc918c82aad3428"
+      "sha256": "6703de287dabb9385d2adb69fd48e63d7d63f456f5b2cc4675b955cd95734f44"
     },
     {
       "path": "references/accessibility.md",
@@ -36,11 +36,11 @@
     },
     {
       "path": "references/cli-usage.md",
-      "sha256": "c6204e4002ca09eb0ea7b7bd603b93804eab1f72cd2e75d04a9d86ecd9acdbeb"
+      "sha256": "21b65e8a59821b88b518cb26d2da2341c255b96a2c3d5d736795044f1de9d44b"
     },
     {
       "path": "references/integration.md",
-      "sha256": "5ff634cb87358b7d1c05fda9ec5f1935a25e03178d108aaa1176004247233b23"
+      "sha256": "0f33a4bbf9dc0719d92eb974378d6a589ddb7f10f37496420e7c2bff4f3dfe08"
     },
     {
       "path": "references/token-contract.md",
@@ -48,7 +48,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "87aed527e371cc2c854ce34b4d8b50c8a36d3c8cb3c9190f03106f85a4f1743b"
+      "sha256": "efb8646b34c62b277dd39fac8999693347670a75e3f52dc0ced50bfdb8cc7038"
     }
   ]
 }

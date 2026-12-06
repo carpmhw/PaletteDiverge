@@ -37,9 +37,10 @@ test.each([
   );
 });
 
-test('合法 light 明確回報 v1 尚未支援', () => {
-  expect(() => parseExplorationRequest({ ...request, mode: 'light' })).toThrow(
-    expect.objectContaining({ code: 'MODE_NOT_SUPPORTED' }),
+test('單主題資料契約接受 light，但拒絕編排用的 both', () => {
+  expect(parseExplorationRequest({ ...request, mode: 'light' }).mode).toBe('light');
+  expect(() => parseExplorationRequest({ ...request, mode: 'both' })).toThrow(
+    expect.objectContaining({ code: 'INVALID_INPUT' }),
   );
 });
 

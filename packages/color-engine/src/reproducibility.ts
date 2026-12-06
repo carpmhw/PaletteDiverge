@@ -29,6 +29,11 @@ export function canonicalJson(value: unknown): string {
 
 // 版本用來識別生成來源；純色碼雜湊則保留跨引擎版本比較的能力。
 export function paletteIdentity(mode: 'dark' | 'light', roles: Record<string, string>, engineVersion: string) {
-  const tokenHash = bytesToHex(sha256(utf8.encode(canonicalJson({ mode, roles }))));
+  const tokenHash = canonicalHash({ mode, roles });
   return { id: `${mode}-${engineVersion}-${tokenHash}`, tokenHash };
+}
+
+// 配色與雙主題組合使用相同的 canonical 雜湊規則。
+export function canonicalHash(value: unknown): string {
+  return bytesToHex(sha256(utf8.encode(canonicalJson(value))));
 }

@@ -29,10 +29,10 @@ async function expectGenerationDirectory(path: string) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
   const files = ['manifest.json', 'contrast-report.json', 'preview.html'];
-  const folders = { palettes: /^\d{3}\.json$/, tokens: /^\d{3}\.css$/ };
+  const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (item.isFile() && files.includes(item.name)) continue;
-    if (item.isDirectory() && (item.name === 'palettes' || item.name === 'tokens')) {
+    if (item.isDirectory() && (item.name === 'palettes' || item.name === 'tokens' || item.name === 'pairs')) {
       const pattern = folders[item.name];
       const entries = await readdir(join(path, item.name), { withFileTypes: true });
       if (entries.every((entry) => entry.isFile() && pattern.test(entry.name))) continue;
@@ -45,7 +45,7 @@ async function expectGenerationDirectory(path: string) {
 export async function writeArtifacts(
   destination: string,
   artifacts: ReadonlyMap<string, string>,
-  { force, directory, skillRoot }: { force: boolean; directory: boolean; skillRoot?: string },
+  { force, directory, paired = false, skillRoot }: { force: boolean; directory: boolean; paired?: boolean; skillRoot?: string },
 ) {
   const target = resolve(destination);
   if (skillRoot) {
@@ -92,6 +92,7 @@ export async function writeArtifacts(
     await mkdir(payload);
     await mkdir(join(payload, 'palettes'));
     await mkdir(join(payload, 'tokens'));
+    if (paired) await mkdir(join(payload, 'pairs'));
     for (const [name, contents] of artifacts) {
       const path = join(payload, name);
       await mkdir(dirname(path), { recursive: true });

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,10 +45,10 @@ test('CLI 對無效模式、部分結果與實際驗證失敗採不同退出碼'
     cwd: directory, encoding: 'utf8',
   });
   try {
-    const light = run('generate', '--mode', 'light', '--out', 'out', '--json');
-    expect(light.status).toBe(2);
-    expect(light.stderr).toContain('MODE_NOT_SUPPORTED');
-    expect(light.stdout).toBe('');
+    const invalidMode = run('generate', '--mode', 'unknown', '--out', 'out', '--json');
+    expect(invalidMode.status).toBe(2);
+    expect(invalidMode.stderr).toContain('INVALID_INPUT');
+    expect(invalidMode.stdout).toBe('');
     const partial = run('generate', '--seed', '20261205', '--candidates', '1', '--out', 'out', '--json');
     expect(partial.status).toBe(4);
     const result = JSON.parse(partial.stdout);
@@ -69,6 +69,47 @@ test('CLI 對無效模式、部分結果與實際驗證失敗採不同退出碼'
     expect(rebuilt.fingerprint.id).toBe(rebuilt.id);
     expect(rebuilt.tokenHash).not.toBe(palette.tokenHash);
     expect(rebuilt.engineVersion).toBe(palette.engineVersion);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('CLI 產出雙主題及 scoped 匯出，並保留各模式的不足診斷', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'palette-dual-'));
+  // 在暫存專案呼叫正式 CLI，驗證寫入的配對資料可獨立讀回。
+  const run = (...args: string[]) => spawnSync(process.execPath, [entry, ...args], { cwd: directory, encoding: 'utf8' });
+  try {
+    const light = run('generate', '--mode', 'light', '--seed', '20261205', '--count', '1', '--out', 'single', '--json');
+    expect(light.status).toBe(0);
+    expect(JSON.parse(light.stdout).palettes[0].mode).toBe('light');
+    const paired = run('generate', '--mode', 'both', '--pairing', 'paired', '--count', '2', '--seed', '20261205', '--out', 'pair', '--json');
+    expect(paired.status).toBe(0);
+    const [first] = JSON.parse(paired.stdout).pairs;
+    expect(first).toMatchObject({ strategy: 'paired', dark: { mode: 'dark' }, light: { mode: 'light' } });
+    const path = 'pair/pairs/001.json';
+    const validation = run('validate', path, '--json');
+    expect(validation.status).toBe(0);
+    expect(JSON.parse(validation.stdout).contrast).toMatchObject({ dark: first.dark.contrast, light: first.light.contrast });
+    expect(JSON.parse(readFileSync(join(directory, 'pair/palettes/001-light.json'), 'utf8'))).toEqual(first.light);
+    expect(run('export', path, '--format', 'json', '--out', 'roundtrip.json').status).toBe(0);
+    expect(JSON.parse(readFileSync(join(directory, 'roundtrip.json'), 'utf8'))).toEqual(first);
+    expect(run('export', path, '--format', 'css', '--out', 'both.css').status).toBe(0);
+    const css = readFileSync(join(directory, 'both.css'), 'utf8');
+    expect(css).toContain('[data-theme="dark"]');
+    expect(css).toContain('[data-theme="light"]');
+    expect(run('export', path, '--format', 'dtcg', '--out', 'both.tokens.json').status).toBe(0);
+    expect(Object.keys(JSON.parse(readFileSync(join(directory, 'both.tokens.json'), 'utf8')))).toEqual(['dark', 'light']);
+    const partial = run('generate', '--mode', 'both', '--pairing', 'independent', '--candidates', '1', '--seed', 'pair-check', '--out', 'partial', '--json');
+    expect(partial.status).toBe(4);
+    expect(JSON.parse(partial.stdout).diagnostics).toMatchObject({ dark: { generated: 1 }, light: { generated: 1 } });
+    expect(run('preview', 'partial', '--out', 'partial.html').status).toBe(0);
+    expect(readFileSync(join(directory, 'partial.html'), 'utf8')).toContain('Theme Pair Preview');
+    expect(run('generate', '--seed', '20261205', '--count', '1', '--out', 'pair', '--force').status).toBe(0);
+    expect(existsSync(join(directory, path))).toBe(false);
+    writeFileSync(join(directory, 'locks.json'), JSON.stringify({ background: '#ffffff', text: '#ffffff' }));
+    expect(run('generate', '--mode', 'light', '--out', 'empty-light', '--locks', 'locks.json', '--candidates', '1').status).toBe(4);
+    expect(run('preview', 'empty-light', '--out', 'empty-light.html').status).toBe(0);
+    expect(readFileSync(join(directory, 'empty-light.html'), 'utf8')).toContain('Light Palette Preview');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

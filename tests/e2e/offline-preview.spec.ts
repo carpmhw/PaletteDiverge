@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { buildPalette, explore, mapToGamut } from '../../packages/color-engine/src/index.ts';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
 test('自包含預覽可從檔案離線比較、檢查對比及操作原生對話框', async ({ context, page }) => {
@@ -46,4 +48,28 @@ test('透明預覽採對比報告使用的黑色底層', async ({ page }) => {
     await page.setContent(renderPreview([candidate], embedded));
     await expect(page.locator('.sample')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
   }
+});
+
+test('CLI 雙主題 HTML 離線支援系統偏好、手動覆寫與並排', async ({ context, page }) => {
+  const output = test.info().outputPath('dual');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'both', '--seed', '20261205', '--count', '1', '--out', output]);
+  await context.setOffline(true);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(pathToFileURL(join(output, 'preview.html')).href);
+  const preview = page.getByLabel('Preview mode');
+  await expect(page.getByRole('heading', { name: 'Sprint overview' })).toHaveCount(2);
+  await page.locator('[data-preview-mode="dark"]').getByLabel('Filter tasks').fill('Release');
+  await preview.selectOption('system');
+  await expect(page.locator('[data-preview-mode="light"]')).toBeVisible();
+  await expect(page.locator('[data-preview-mode="light"]').getByLabel('Filter tasks')).toHaveValue('Release');
+  await expect(page.locator('[data-preview-mode="dark"]')).toBeHidden();
+  await preview.selectOption('dark');
+  await expect(page.locator('[data-preview-mode="dark"]')).toBeVisible();
+  await expect(page.locator('[data-preview-mode="light"]')).toBeHidden();
+  await preview.selectOption('light');
+  await page.locator('[data-preview-mode="light"]').getByRole('button', { name: 'Review', exact: true }).click();
+  const close = page.getByRole('button', { name: 'Close', exact: true });
+  await close.hover();
+  await expect(close).toHaveCSS('background-clip', 'padding-box');
 });

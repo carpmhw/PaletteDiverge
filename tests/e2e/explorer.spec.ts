@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { canonicalJson } from '../../packages/color-engine/src/index.ts';
@@ -69,4 +70,71 @@ test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page 
   await page.locator('iframe').scrollIntoViewIfNeeded();
   await page.locator('iframe').screenshot({ path: test.info().outputPath('mobile-preview.png') });
   await page.screenshot({ path: test.info().outputPath('mobile.png'), fullPage: true });
+});
+
+test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bundle', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const frameColor = await page.locator('.shell').evaluate((shell) => getComputedStyle(shell).backgroundColor);
+  await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('2 of 2 theme pairs found.')).toBeVisible();
+  const preview = page.frameLocator('iframe[title="Theme pair 1 fixed preview"]');
+  const dark = preview.locator('[data-preview-mode="dark"]');
+  const light = preview.locator('[data-preview-mode="light"]');
+  for (const panel of [dark, light]) {
+    await expect(panel.getByRole('heading', { name: 'Sprint overview' })).toBeVisible();
+  }
+  const preference = preview.getByLabel('Preview mode');
+  await dark.getByLabel('Filter tasks').fill('Interface');
+  await expect(light.getByLabel('Filter tasks')).toHaveValue('Interface');
+  await preference.selectOption('system');
+  await expect(dark).toBeHidden();
+  await expect(light).toBeVisible();
+  await expect(light.getByLabel('Filter tasks')).toHaveValue('Interface');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(dark).toBeVisible();
+  await expect(light).toBeHidden();
+  await preference.selectOption('light');
+  await expect(dark).toBeHidden();
+  await expect(light).toBeVisible();
+  await expect(page.locator('.shell')).toHaveCSS('background-color', frameColor);
+  await preference.selectOption('both');
+
+  for (const pairing of ['paired', 'independent']) {
+    if (pairing === 'independent') {
+      await page.getByLabel('Pairing').selectOption(pairing);
+      await page.getByRole('button', { name: 'Generate' }).click();
+      await expect(page.getByText('2 of 2 theme pairs found.')).toBeVisible();
+    }
+    const request = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download JSON' }).click();
+    const browserPair = await readFile(await (await request).path(), 'utf8');
+    let output: string | undefined;
+    for (const [name, relative] of [
+      ['cli', '../../apps/cli/src/index.ts'],
+      ['bundle', '../../skills/color-exploration/scripts/color-explore.mjs'],
+    ]) {
+      const entry = fileURLToPath(new URL(relative, import.meta.url));
+      const generated = spawnSync(process.execPath, [entry, 'generate', '--mode', 'both', '--pairing', pairing,
+        '--seed', '20261205', '--count', '2', '--out', test.info().outputPath(`${name}-${pairing}`), '--json'], { encoding: 'utf8' });
+      expect(generated.status, generated.stderr).toBe(0);
+      expect(browserPair.trim()).toBe(canonicalJson(JSON.parse(generated.stdout).pairs[0]));
+      if (output) expect(generated.stdout).toBe(output);
+      output = generated.stdout;
+    }
+  }
+  const report = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download diagnostics' }).click();
+  const reportFile = await report;
+  expect(reportFile.suggestedFilename()).toBe('theme-pair-diagnostics.json');
+  expect(JSON.parse(await readFile(await reportFile.path(), 'utf8'))).toMatchObject({
+    dark: { requested: 2, contrast: expect.any(Array) },
+    light: { requested: 2, contrast: expect.any(Array) },
+  });
+  await page.screenshot({ path: test.info().outputPath('dual-desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: test.info().outputPath('dual-mobile.png'), fullPage: true });
 });

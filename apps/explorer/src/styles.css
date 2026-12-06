@@ -80,6 +80,7 @@ input[type="file"] { font-size: .79rem; }
 .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
 .previews section { min-inline-size: 0; }
 .previews h3 { margin-block: .3rem .45rem; }
+.preview-mode { display: block; max-inline-size: 18rem; margin-block: .75rem; }
 iframe { inline-size: 100%; block-size: 32rem; border: 1px solid var(--line); border-radius: .4rem; display: block; background: #111; }
 
 .inspector { padding-block: 1.3rem 1.6rem; border-block-start: 1px solid var(--strong-line); }

@@ -55,6 +55,17 @@
     "state": "default",
     "behind": [
       "background"
+    ],
+    "additionalUnderlays": [
+      [
+        "surface",
+        "background"
+      ],
+      [
+        "surfaceRaised",
+        "surface",
+        "background"
+      ]
     ]
   },
   {
@@ -259,6 +270,13 @@
     "behind": [
       "surface",
       "background"
+    ],
+    "additionalUnderlays": [
+      [
+        "surfaceRaised",
+        "surface",
+        "background"
+      ]
     ]
   },
   {

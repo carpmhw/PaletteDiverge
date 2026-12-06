@@ -1,6 +1,6 @@
 import { canonicalJson } from '@palettediverge/color-engine';
 import { tokenRoles } from '@palettediverge/palette-schema';
-import type { Palette } from '@palettediverge/palette-schema';
+import type { Palette, ThemePair } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -35,12 +35,27 @@ export function exportPalette(palette: Palette, format: ExportFormat): string {
   }
 }
 
+// 雙主題 CSS 各有獨立選擇器；DTCG 以模式分組，不把自訂配對資料冒充 DTCG token。
+export function exportThemePair(pair: ThemePair, format: ExportFormat): string {
+  switch (format) {
+    case 'css':
+      return `${exportPalette(pair.dark, 'css')}\n${exportPalette(pair.light, 'css')}`;
+    case 'json':
+      return `${canonicalJson(pair)}\n`;
+    case 'dtcg':
+      return `${JSON.stringify({
+        dark: JSON.parse(exportPalette(pair.dark, 'dtcg')),
+        light: JSON.parse(exportPalette(pair.light, 'dtcg')),
+      }, null, 2)}\n`;
+  }
+}
+
 // 僅由明確選定的 palette 產生整合摘要，使報告與實際匯出可核對。
-export function renderDesign(palette: Palette): string {
+export function renderDesign(palette: Palette, heading = '# Selected theme'): string {
   const failed = palette.contrast.filter((pair) => !pair.pass);
   const safe = (text: string) => text.replace(/[\r\n`<>]/g, ' ');
   return [
-    '# Selected theme', '',
+    heading, '',
     `- Palette: \`${safe(palette.id)}\``,
     `- Mode: ${palette.mode}`,
     `- Seed: \`${safe(palette.seed)}\``,
@@ -51,4 +66,9 @@ export function renderDesign(palette: Palette): string {
     ...tokenRoles.map((role) => `| ${role} | ${palette.tokens[role].hex} | ${palette.tokens[role].oklch} |`),
     '', 'Apply only within the selected theme scope. These checks do not certify site-wide accessibility.', '',
   ].join('\n');
+}
+
+// 具名保留兩份對比結果，避免整合階段只採用其中一種模式。
+export function renderPairDesign(pair: ThemePair): string {
+  return `# Selected theme pair\n\n- Strategy: ${pair.strategy}\n\n${renderDesign(pair.dark, '## Dark')}\n${renderDesign(pair.light, '## Light')}`;
 }
