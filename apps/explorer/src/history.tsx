@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { canonicalJson } from '@palettediverge/color-engine';
 import { historySchema, historyStatusSchema } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, Palette, ThemePair } from '@palettediverge/palette-schema';
+import { useExplorerLocale } from './locale.ts';
 
 const emptyHistory: History = { schemaVersion: 1, entries: [] };
 
@@ -56,6 +57,7 @@ export function HistoryPanel({
   onHistory: (value: History) => void;
   onOpen: (theme: Palette | ThemePair) => void;
 }) {
+  const { locale, text } = useExplorerLocale();
   const [filter, setFilter] = useState<HistoryStatus | 'all'>('all');
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
@@ -104,47 +106,47 @@ export function HistoryPanel({
   });
 
   return <section className="inspector" aria-labelledby="history-title">
-    <div className="section-heading"><h2 id="history-title">History</h2><p>Stored in this browser.</p></div>
+    <div className="section-heading"><h2 id="history-title">{text('History')}</h2><p>{text('Stored in this browser.')}</p></div>
     {active && <div className="actions">
       {historyStatusSchema.options.map((status) => <button type="button" key={status} onClick={() => {
         void change((current) => ({
           ...current, entries: [{ id: createEntryId(), createdAt: new Date().toISOString(), status, theme: active }, ...current.entries],
         }));
-      }}>{status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate'}</button>)}
+      }}>{text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}</button>)}
     </div>}
-    <p role="status">{notice}</p>
+    <p role="status">{text(notice)}</p>
     <div className="actions">
-      <label>Search seed<input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
-      <label>History status<select value={filter} onChange={(event) => setFilter(event.currentTarget.value as typeof filter)}>
-        <option value="all">All</option>
-        {historyStatusSchema.options.map((status) => <option key={status}>{status}</option>)}
+      <label>{text('Search seed')}<input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
+      <label>{text('History status')}<select value={filter} onChange={(event) => setFilter(event.currentTarget.value as typeof filter)}>
+        <option value="all">{text('All')}</option>
+        {historyStatusSchema.options.map((status) => <option key={status} value={status}>{text(status)}</option>)}
       </select></label>
     </div>
     {entries.length ? <ul>{entries.map(({ id, theme, status, createdAt }) => (
       <li key={id}>
-        <span>{'pairId' in theme ? `Theme pair · ${theme.dark.seed} / ${theme.light.seed}` : `${theme.mode} · ${theme.seed}`} · {status} · </span>
+        <span>{'pairId' in theme ? `${text('Theme pair')} · ${theme.dark.seed} / ${theme.light.seed}` : `${locale === 'en' ? theme.mode : text(theme.mode === 'dark' ? 'Dark' : 'Light')} · ${theme.seed}`} · {text(status)} · </span>
         <time dateTime={createdAt}>{createdAt.slice(0, 10)}</time>{' '}
-        <button type="button" disabled={busy} onClick={() => onOpen(theme)}>Open</button>{' '}
+        <button type="button" disabled={busy} onClick={() => onOpen(theme)}>{text('Open')}</button>{' '}
         <button type="button" onClick={() => void change((current) => ({
           ...current, entries: current.entries.filter((entry) => entry.id !== id),
-        }))}>Delete entry</button>
+        }))}>{text('Delete entry')}</button>
       </li>
-    ))}</ul> : <p>No matching history entries.</p>}
+    ))}</ul> : <p>{text('No matching history entries.')}</p>}
     <div className="actions">
-      <label>Import history JSON<input type="file" accept=".json,application/json" onChange={(event) => {
+      <label>{text('Import history JSON')}<input type="file" accept=".json,application/json" onChange={(event) => {
         void importHistory(event.currentTarget.files?.[0]);
         event.currentTarget.value = '';
       }} /></label>
-      <button type="button" onClick={download}>Download history JSON</button>
-      <button type="button" disabled={history.entries.length === 0} onClick={() => confirmation.current?.showModal()}>Clear history</button>
+      <button type="button" onClick={download}>{text('Download history JSON')}</button>
+      <button type="button" disabled={history.entries.length === 0} onClick={() => confirmation.current?.showModal()}>{text('Clear history')}</button>
     </div>
     <dialog ref={confirmation} aria-labelledby="clear-history-title" onClose={(event) => {
       if (event.currentTarget.returnValue === 'clear') void change(() => emptyHistory);
       event.currentTarget.returnValue = '';
     }}>
-      <h2 id="clear-history-title">Clear all history?</h2>
-      <p>Download a copy first if you want to keep these entries.</p>
-      <form method="dialog"><button value="cancel" autoFocus>Cancel</button>{' '}<button value="clear">Clear all entries</button></form>
+      <h2 id="clear-history-title">{text('Clear all history?')}</h2>
+      <p>{text('Download a copy first if you want to keep these entries.')}</p>
+      <form method="dialog"><button value="cancel" autoFocus>{text('Cancel')}</button>{' '}<button value="clear">{text('Clear all entries')}</button></form>
     </dialog>
   </section>;
 }

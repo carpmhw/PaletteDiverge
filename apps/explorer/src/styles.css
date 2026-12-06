@@ -28,11 +28,20 @@ button, input, select { font: inherit; color: inherit; }
 .site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-block-end: 1px solid var(--line); }
 .site-header strong { display: inline-flex; align-items: center; gap: .5rem; letter-spacing: -.025em; }
 .site-header span, footer { color: var(--muted); font-size: .875rem; }
-.title-block { margin-block: clamp(1.75rem, 4.25vw, 4rem) 1.5rem; }
+.header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .35rem .75rem; }
+.header-tools select { inline-size: auto; margin: 0; }
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field-help { color: var(--muted); font-size: .8rem; margin-block: .25rem; }
+.title-block { margin-block: 1.2rem; }
+.title-block h1 { font-size: clamp(1.75rem, 4vw, 2.7rem); }
 .title-block p { max-inline-size: 52ch; margin-block-start: .65rem; color: var(--muted); }
-.workbench { display: grid; grid-template-columns: minmax(0, 15.5rem) minmax(0, 1fr); border-block-start: 1px solid var(--strong-line); }
-.explore { padding-block: 1.2rem; padding-inline-end: 1.2rem; border-inline-end: 1px solid var(--line); min-inline-size: 0; }
-.explore form { display: grid; gap: var(--s); margin-block: .7rem 1.1rem; }
+.workbench { border-block-start: 1px solid var(--strong-line); }
+.explore { padding-block: .75rem; min-inline-size: 0; }
+.explore form { display: grid; gap: var(--s); margin-block: .4rem .65rem; }
+.generation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--s); align-items: start; }
+.generation-actions { align-self: start; padding-block-start: 1.55rem; }
+.disclosure { min-inline-size: 0; padding: .35rem 0; }
+.disclosure > summary { cursor: pointer; color: var(--ink); font-size: .88rem; font-weight: 650; }
 .explore h2 { margin-block-end: .65rem; }
 .explore fieldset p { color: var(--muted); font-size: .84rem; margin-block-end: .45rem; }
 .explore fieldset { margin: .2rem 0; padding: .7rem; border: 1px solid var(--line); min-inline-size: 0; }
@@ -69,10 +78,18 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .anchor-swatches li { display: flex; align-items: center; gap: .35rem; }
 .anchor-swatches span { inline-size: 1rem; block-size: 1rem; border: 1px solid currentColor; }
 
-.compare-section { padding: 1.2rem 0 1.25rem 1.25rem; min-inline-size: 0; }
+.compare-section { padding: .8rem 0 1.25rem; border-block-start: 1px solid var(--line); min-inline-size: 0; }
+.candidate-workspace { display: grid; grid-template-columns: minmax(11rem, 17rem) minmax(0, 1fr); gap: 1rem; margin-block-start: .65rem; }
+.candidate-list, .workspace-panel { min-inline-size: 0; }
+.workspace-controls button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
+.workspace-controls button[aria-pressed="true"]:hover { background: var(--ink); }
+.workspace-controls .show-palettes { display: none; }
+.workspace-panel h3 { margin-block-end: .5rem; }
+.workspace-panel h3:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.workspace-panel .previews { margin-block-start: .55rem; }
 .empty { display: grid; align-content: center; min-block-size: 18rem; padding: 2rem; margin-block-start: .8rem; background: #e9e9e6; border-radius: .45rem; }
 .empty p { margin-block-start: .4rem; max-inline-size: 34ch; color: var(--muted); }
-.specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: .65rem; margin-block: .8rem; }
+.specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr)); align-content: start; gap: .45rem; margin-block: .55rem; max-block-size: clamp(15rem, 50vh, 32rem); overflow: auto; padding: .2rem; }
 .specimen { min-inline-size: 0; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; background: var(--white); }
 .specimen button { display: block; padding: 0; background: transparent; inline-size: 100%; border: 1px solid transparent; text-align: start; }
 .specimen button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
@@ -83,6 +100,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .compare-choice { display: flex; align-items: center; min-block-size: 1.6rem; gap: .25rem; padding-inline: .15rem; color: var(--muted); }
 .distance { font-size: .86rem; font-variant-numeric: tabular-nums; margin-block: .6rem; }
 .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
+.previews[tabindex] { overflow-x: auto; }
+.previews[tabindex]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .previews section { min-inline-size: 0; }
 .previews h3 { margin-block: .3rem .45rem; }
 .preview-mode { display: block; max-inline-size: 18rem; margin-block: .75rem; }
@@ -112,10 +131,21 @@ footer { padding-block: 1.1rem 2.25rem; border-block-start: 1px solid var(--line
   .inspect-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+@media (width > 48rem) {
+  .previews iframe { min-inline-size: var(--comparison-width, 0); }
+}
+
+@media (max-width: 48rem) {
+  .candidate-workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace-controls .show-palettes { display: inline-block; }
+  .candidate-workspace[data-view="palettes"] .workspace-panel,
+  .candidate-workspace:not([data-view="palettes"]) .candidate-list { display: none; }
+}
+
 @media (max-width: 38rem) {
-  .workbench { grid-template-columns: minmax(0, 1fr); }
-  .explore { padding-inline-end: 0; border-inline-end: 0; }
-  .compare-section { padding-inline-start: 0; border-block-start: 1px solid var(--line); }
+  .generation-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .generation-fields > :has(.seed-row) { grid-column: 1 / -1; }
+  .generation-actions { padding-block-start: 0; }
   .token-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .token-editor button { justify-self: start; }
 }

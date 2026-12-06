@@ -1,0 +1,172 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 1 fixed preview');
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  const html = await readFile(await (await download).path(), 'utf8');
+  const frame = page.frameLocator('iframe');
+  const paletteColors = await frame.locator('.sample').getAttribute('style');
+  expect(paletteColors).toBeTruthy();
+  expect(html).toContain(`style="${paletteColors}"`);
+  await page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true }).check();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  await page.getByRole('button', { name: 'Compare selected (1)', exact: true }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Fixed comparison preview');
+  const compareAction = page.getByRole('button', { name: 'Compare selected (1)', exact: true });
+  await page.getByRole('heading', { name: 'Workspace', exact: true }).hover();
+  const selectedBackground = await compareAction.evaluate((button) => getComputedStyle(button).backgroundColor);
+  await compareAction.hover();
+  await expect(compareAction).toHaveCSS('background-color', selectedBackground);
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true })).toBeChecked();
+  const card = await page.getByRole('button', { name: 'Preview palette 2', exact: true }).boundingBox();
+  const preview = await page.locator('iframe').boundingBox();
+  expect(preview!.x).toBeGreaterThan(card!.x + card!.width);
+  await page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Compare selected (0)', exact: true }).click();
+  await expect(page.getByText('Check palettes in the list to add them to the comparison.')).toBeVisible();
+});
+
+test('手機從預覽返回色票並保留勾選與捲動位置', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+  const checked = page.getByRole('checkbox', { name: 'Compare candidate 10', exact: true });
+  await checked.check();
+  const card = page.getByRole('button', { name: 'Preview palette 10', exact: true });
+  await card.scrollIntoViewIfNeeded();
+  const top = await page.locator('.specimens').evaluate((element) => element.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  await card.press('Enter');
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 10 fixed preview');
+  await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+  await expect(checked).toBeChecked();
+  expect(await page.locator('.specimens').evaluate((element) => element.scrollTop)).toBe(top);
+});
+
+test('繁中說明與語言偏好不會重設現有色票', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true }).check();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const englishDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  await page.getByLabel('Token HEX').fill('#ABCDEF');
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
+  await expect(page.getByText('結果數是最多顯示幾組色票。', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: '預覽色票 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('checkbox', { name: '比較候選 3', exact: true })).toBeChecked();
+  await expect(page.getByLabel('色彩 HEX')).toHaveValue('#ABCDEF');
+  const chineseDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: '下載 JSON' }).click();
+  expect(await readFile(await (await chineseDownload).path(), 'utf8'))
+    .toBe(await readFile(await (await englishDownload).path(), 'utf8'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
+  await page.getByRole('combobox', { name: '介面語言' }).selectOption('en');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('進階生成收合後保留鎖色，零結果不保留上一批預覽', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true }).check();
+  await page.getByText('Advanced generation', { exact: true }).press('Enter');
+  await page.getByLabel('Background HEX').fill('#000000');
+  await page.getByLabel('Accent HEX').fill('#000000');
+  const advanced = page.getByText('Advanced generation · Active', { exact: true });
+  await advanced.click();
+  await expect(page.getByLabel('Accent HEX')).toBeHidden();
+  await expect(advanced).toBeVisible();
+  await advanced.click();
+  await expect(page.getByLabel('Accent HEX')).toHaveValue('#000000');
+  await advanced.click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.locator('.message')).toContainText('0 of 12 palettes found.');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toHaveCount(0);
+});
+
+test('瀏覽器拒絕本機儲存時仍可切換語言', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage unavailable', 'SecurityError'); },
+    });
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.getByRole('heading', { name: '配色探索器' })).toBeVisible();
+});
+
+test('慢速匯入會附加到新一批色票，不使比較勾選失效', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('1');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  const palette = await readFile(await (await download).path());
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      if (this.name === 'slow-palette.json') {
+        await new Promise<void>((resolve) => window.addEventListener('release-palette-import', () => resolve(), { once: true }));
+      }
+      return read.call(this);
+    };
+  });
+  await page.getByLabel('Import palette JSON').setInputFiles({ name: 'slow-palette.json', mimeType: 'application/json', buffer: palette });
+  await page.getByLabel('Results').fill('12');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const compared = page.getByRole('checkbox', { name: 'Compare candidate 12', exact: true });
+  await compared.check();
+  await page.evaluate(() => window.dispatchEvent(new Event('release-palette-import')));
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 13 fixed preview');
+  await expect(compared).toBeChecked();
+});
+
+test('切換語言不關閉已開啟的預覽對話框', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const preview = page.frameLocator('iframe');
+  await preview.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(preview.getByRole('dialog')).toBeVisible();
+  await expect(page.locator('.preview-summary')).toContainText('主色');
+});
+
+test('操作單張預覽不會重設先前的雙主題偏好', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('1');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  const palette = await readFile(await (await download).path());
+  await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Theme pair 1 fixed preview');
+  const preview = page.frameLocator('iframe');
+  await preview.getByLabel('Preview mode').selectOption('dark');
+  await page.getByLabel('Import palette JSON').setInputFiles({ name: 'single.json', mimeType: 'application/json', buffer: palette });
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  await preview.getByLabel('Filter tasks').fill('Interface');
+  await page.getByRole('button', { name: 'Preview theme pair 1' }).click();
+  await expect(preview.getByLabel('Preview mode')).toHaveValue('dark');
+  await expect(preview.locator('[data-preview-mode="dark"]').getByLabel('Filter tasks')).toHaveValue('Interface');
+});

@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useExplorerLocale } from './locale.ts';
 
 // 檔案只在選取時讀取；讀取失敗時清除先前設定以免意外沿用。
 export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
   id: string; label: string; disabled?: boolean; parse: (input: unknown) => T; onChange: (data?: T) => void;
 }) {
+  const { locale, text } = useExplorerLocale();
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
 
@@ -29,6 +31,8 @@ export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
         event.currentTarget.value = '';
         if (file) void read(file);
       }} /></label>
-    <p id={`${id}-error`} role="alert" className="error" hidden={!error}>{error}</p>
+    <p id={`${id}-error`} role="alert" className="error" hidden={!error}>
+      {error && locale === 'zh-TW' && `${text('Unable to read JSON.')} `}<span lang="en">{error}</span>
+    </p>
   </>;
 }

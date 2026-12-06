@@ -4,9 +4,11 @@ import type { CssMappingResult } from '@palettediverge/palette-export';
 import { ContractError, parseCssMapping } from '@palettediverge/palette-schema';
 import type { CssMapping, IntegrationProfile, Palette } from '@palettediverge/palette-schema';
 import { LocalJson } from './local-json.tsx';
+import { useExplorerLocale } from './locale.ts';
 
 // 顯示與下載相同的映射結果，任何檢查失敗時都沒有可下載的 CSS。
 export function ProjectMapping({ palette, integration }: { palette: Palette; integration?: IntegrationProfile }) {
+  const { locale, text } = useExplorerLocale();
   const [mapping, setMapping] = useState<CssMapping>();
   let result: CssMappingResult | undefined;
   let error = '';
@@ -30,15 +32,16 @@ export function ProjectMapping({ palette, integration }: { palette: Palette; int
   }
 
   return <details className="inspector">
-    <summary>Review CSS mapping</summary>
-    <LocalJson id="project-css" label="CSS mapping JSON" parse={parseCssMapping} onChange={setMapping} />
-    {mapping && <button type="button" onClick={() => setMapping(undefined)}>Remove CSS mapping</button>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {result && <div aria-label={`CSS mapping for ${palette.mode}`}>
-      <p>Mapped CSS for {palette.mode}</p>
-      <ul>{result.reviews[0].variables.map(({ name, role, hex }) => <li key={name}><code>{name}</code> ← {role ?? 'fixed'} · {hex}</li>)}</ul>
-      <p>Unmapped roles: {result.reviews[0].unmapped.join(', ') || 'None'}</p>
-      <button type="button" onClick={() => download(result.css)}>Download mapped CSS</button>
+    <summary>{text('Review CSS mapping')}</summary>
+    <p className="field-help">{text('Connect palette roles to project CSS variables. Review the mapping before downloading.')}</p>
+    <LocalJson id="project-css" label={text('CSS mapping JSON')} parse={parseCssMapping} onChange={setMapping} />
+    {mapping && <button type="button" onClick={() => setMapping(undefined)}>{text('Remove CSS mapping')}</button>}
+    {error && <p className="error" role="alert">{locale === 'zh-TW' && `${text('CSS mapping could not be applied.')} `}<span lang="en">{error}</span></p>}
+    {result && <div aria-labelledby="mapping-result-title">
+      <p id="mapping-result-title">{locale === 'zh-TW' ? `${text(palette.mode === 'dark' ? 'Dark' : 'Light')}・${text('Mapped CSS')}` : `Mapped CSS for ${palette.mode}`}</p>
+      <ul>{result.reviews[0].variables.map(({ name, role, hex }) => <li key={name}><code>{name}</code> ← {role ?? text('fixed')} · {hex}</li>)}</ul>
+      <p>{text('Unmapped roles:')} {result.reviews[0].unmapped.join(', ') || text('None')}</p>
+      <button type="button" onClick={() => download(result.css)}>{text('Download mapped CSS')}</button>
     </div>}
   </details>;
 }

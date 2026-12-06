@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { IMAGE_MAX_COLORS } from '@palettediverge/color-engine/image';
 import { extractImagePaletteBlob } from './image.ts';
+import { useExplorerLocale } from './locale.ts';
 
 // 圖片只交給本機解碼器；取色與套用分開，讓使用者先確認 anchors。
 export function Inspiration({ seed, onUse, available }: {
@@ -8,6 +9,7 @@ export function Inspiration({ seed, onUse, available }: {
   available: boolean;
   onUse: (anchors: string[]) => void;
 }) {
+  const { locale, text } = useExplorerLocale();
   const [file, setFile] = useState<File>();
   const [count, setCount] = useState(5);
   const [anchors, setAnchors] = useState<string[]>([]);
@@ -31,21 +33,21 @@ export function Inspiration({ seed, onUse, available }: {
   }
 
   return <section className="inspector" aria-labelledby="inspiration-title">
-    <div className="section-heading"><h2 id="inspiration-title">Inspiration</h2><p>PNG, JPEG or WebP. The image stays on this device.</p></div>
+    <div className="section-heading"><h2 id="inspiration-title">{text('Inspiration')}</h2><p>{text('PNG, JPEG or WebP. The image stays on this device.')}</p></div>
     <div className="actions">
-      <label>Color groups<input type="number" min="1" max={IMAGE_MAX_COLORS} value={count || ''} disabled={busy} onChange={(event) => setCount(event.currentTarget.valueAsNumber)} /></label>
-      <label>Inspiration image<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => {
+      <label>{text('Color groups')}<input type="number" min="1" max={IMAGE_MAX_COLORS} value={count || ''} disabled={busy} onChange={(event) => setCount(event.currentTarget.valueAsNumber)} /></label>
+      <label>{text('Inspiration image')}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => {
         const chosen = event.currentTarget.files?.[0];
         setFile(chosen);
         void extract(chosen);
       }} /></label>
-      <button type="button" disabled={!file || busy} onClick={() => void extract(file)}>Extract colors</button>
-      <button type="button" disabled={!anchors.length || !available} onClick={() => onUse(anchors)}>Use anchors</button>
+      <button type="button" disabled={!file || busy} onClick={() => void extract(file)}>{text('Extract colors')}</button>
+      <button type="button" disabled={!anchors.length || !available} onClick={() => onUse(anchors)}>{text('Use anchors')}</button>
     </div>
-    {busy && <p role="status">Extracting colors…</p>}
-    {error && <p role="alert" className="error">{error}</p>}
-    {!available && <p>Switch to a single mode or Brand paired to use shared anchors.</p>}
-    {anchors.length > 0 && <ul aria-label="Extracted anchors" className="anchor-swatches">
+    {busy && <p role="status">{text('Extracting colors…')}</p>}
+    {error && <p role="alert" className="error">{locale === 'zh-TW' && `${text('Could not extract colors.')} `}<span lang="en">{error}</span></p>}
+    {!available && <p>{text('Switch to a single mode or Brand paired to use shared anchors.')}</p>}
+    {anchors.length > 0 && <ul aria-label={text('Extracted anchors')} className="anchor-swatches">
       {anchors.map((anchor) => <li key={anchor}><span aria-hidden="true" style={{ backgroundColor: anchor }} />{anchor}</li>)}
     </ul>}
   </section>;

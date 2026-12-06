@@ -5,6 +5,7 @@ import { exportFormats, exportPalette, exportThemePair } from '@palettediverge/p
 import type { ExportFormat } from '@palettediverge/palette-export';
 import { hexSchema, tokenRoles } from '@palettediverge/palette-schema';
 import type { Palette, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import { useExplorerLocale } from './locale.ts';
 
 const controls = [
   { label: 'Lightness', key: 'l', max: 1, step: 0.01 },
@@ -28,10 +29,12 @@ export function Inspector({
   requestJson?: string;
   onEdit: (tokens: Palette['tokens']) => void;
 }) {
+  const { locale, text } = useExplorerLocale();
   const [role, setRole] = useState<TokenRole>('background');
   const [draft, setDraft] = useState(palette.tokens.background.hex);
   const [values, setValues] = useState(() => channels(palette.tokens.background.oklch));
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState<ExportFormat>();
   const [error, setError] = useState('');
   const [format, setFormat] = useState<ExportFormat>('json');
   const passed = palette.contrast.every((entry) => entry.pass);
@@ -78,11 +81,12 @@ export function Inspector({
       light: { ...pairReport.diagnostics.light, contrast: pairReport.light.contrast },
     })}\n` : pair ? exportThemePair(pair, format) : exportPalette(palette, format);
     setNotice('');
+    setCopied(undefined);
     setError('');
     try {
       if (method === 'copy') {
         await navigator.clipboard.writeText(data);
-        setNotice(`${format.toUpperCase()} copied.`);
+        setCopied(format);
       } else {
         const url = URL.createObjectURL(new Blob([data], { type: !pairReport && format === 'css' ? 'text/css' : 'application/json' }));
         const link = document.createElement('a');
@@ -100,23 +104,23 @@ export function Inspector({
   return (
     <section className="inspector" aria-labelledby="inspect-title">
       <div className="section-heading">
-        <h2 id="inspect-title">Inspect</h2>
-        <p className={passed ? 'pass' : 'error'}>{passed ? 'Required contrast passed' : 'Required contrast failed'}</p>
+        <h2 id="inspect-title">{text('Inspect')}</h2>
+        <p className={passed ? 'pass' : 'error'}>{text(passed ? 'Required contrast passed' : 'Required contrast failed')}</p>
       </div>
-      <p className="metadata">Seed <code>{palette.seed}</code> / Engine <code>{palette.engineVersion}</code> / {palette.harmony} harmony</p>
-      {project && <p role="status">{project.status === 'not-applicable' ? 'Project checks not applicable'
-        : project.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed'}</p>}
-      {requestJson && <details className="parameters"><summary>Generation parameters</summary><pre>{requestJson}</pre></details>}
+      <p className="metadata">{text('Seed')} <code>{palette.seed}</code> / {text('Engine')} <code>{palette.engineVersion}</code> / {text('Harmony')}: {text(palette.harmony)}</p>
+      {project && <p role="status">{text(project.status === 'not-applicable' ? 'Project checks not applicable'
+        : project.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed')}</p>}
+      {requestJson && <details className="parameters"><summary>{text('Generation parameters')}</summary><pre>{requestJson}</pre></details>}
       <div className="inspect-grid">
         <div>
           <form className="token-editor" onSubmit={applyHex}>
-            <label>Semantic role
+            <label>{text('Semantic role')}
               <select value={role} onChange={(event) => select(tokenRoles[event.currentTarget.selectedIndex])}>
                 {tokenRoles.map((token) => <option key={token}>{token}</option>)}
               </select>
             </label>
-            <label>Token HEX<input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} /></label>
-            <button type="submit">Apply HEX</button>
+            <label>{text('Token HEX')}<input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} /></label>
+            <button type="submit">{text('Apply HEX')}</button>
           </form>
           <div className="token-value">
             <span aria-hidden="true" style={{ '--swatch': palette.tokens[role].hex } as CSSProperties} />
@@ -124,34 +128,34 @@ export function Inspector({
           </div>
           <div className="sliders">
             {controls.map(({ label, key, max, step }) => (
-              <label key={key}>{label}
+              <label key={key}>{text(label)}
                 <input type="range" min="0" max={max} step={step} value={values[key]} onChange={(event) => adjust(key, event.currentTarget.valueAsNumber)} />
                 <output>{values[key].toFixed(key === 'h' ? 0 : 3)}</output>
               </label>
             ))}
           </div>
           <div className="export">
-            <label>Export format
+            <label>{text('Export format')}
               <select value={format} onChange={(event) => setFormat(exportFormats[event.currentTarget.selectedIndex])}>
                 {exportFormats.map((item) => <option key={item} value={item}>{item.toUpperCase()}</option>)}
               </select>
             </label>
-            <button type="button" onClick={() => void transfer('copy')}>Copy {format.toUpperCase()}</button>
-            <button type="button" onClick={() => void transfer('download')}>Download {format.toUpperCase()}</button>
-            {pair && <button type="button" onClick={() => void transfer('download', true)}>Download diagnostics</button>}
+            <button type="button" onClick={() => void transfer('copy')}>{text('Copy')} {format.toUpperCase()}</button>
+            <button type="button" onClick={() => void transfer('download')}>{text('Download')} {format.toUpperCase()}</button>
+            {pair && <button type="button" onClick={() => void transfer('download', true)}>{text('Download diagnostics')}</button>}
           </div>
-          <p role="status">{notice}</p>
-          {error && <p role="alert" className="error">{error}</p>}
+          <p role="status">{copied ? (locale === 'zh-TW' ? `已複製 ${copied.toUpperCase()}。` : `${copied.toUpperCase()} copied.`) : text(notice)}</p>
+          {error && <p role="alert" className="error">{text(error)}</p>}
         </div>
-        <div className="table-scroll" role="region" aria-label="Contrast matrix" tabIndex={0}>
+        <div className="table-scroll" role="region" aria-label={text('Contrast matrix')} tabIndex={0}>
           <table>
-            <caption>Contrast matrix</caption>
-            <thead><tr><th scope="col">Color pair</th><th scope="col">State</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead>
+            <caption>{text('Contrast matrix')}</caption>
+            <thead><tr>{['Color pair', 'State', 'Usage', 'Ratio', 'Required', 'Result'].map((column) => <th key={column} scope="col">{text(column)}</th>)}</tr></thead>
             <tbody>{palette.contrast.map((pair, index) => (
               <tr key={index}>
                 <th scope="row">{pair.foreground} / {pair.background}</th>
-                 <td>{pair.state}</td><td>{contrastUsage(pair)}</td><td>{pair.ratio.toFixed(2)}</td><td>{pair.required || '—'}</td>
-                <td>{pair.required === 0 ? 'Decorative' : pair.pass ? 'Pass' : <span className="error" title={pair.suggestion}>Fail</span>}</td>
+                 <td>{text(pair.state)}</td><td>{text(contrastUsage(pair))}</td><td>{pair.ratio.toFixed(2)}</td><td>{pair.required || '—'}</td>
+                <td>{pair.required === 0 ? text('Decorative') : pair.pass ? text('Pass') : <span className="error" title={pair.suggestion}>{text('Fail')}</span>}</td>
               </tr>
             ))}</tbody>
           </table>
