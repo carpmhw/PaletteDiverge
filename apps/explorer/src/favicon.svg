@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .rays { stroke: #202022; }
+    .seed { fill: #202022; }
+    .blue { fill: #3b6ea5; }
+    .orange { fill: #d9893b; }
+    .green { fill: #3f8f6b; }
+    @media (prefers-color-scheme: dark) {
+      .rays { stroke: #ececea; }
+      .seed { fill: #ececea; }
+      .blue { fill: #6f9fd4; }
+      .orange { fill: #eaa35c; }
+      .green { fill: #5fb38c; }
+    }
+  </style>
+  <g class="rays" stroke-width="2.2" stroke-linecap="round">
+    <line x1="8" y1="24" x2="8" y2="8"/>
+    <line x1="8" y1="24" x2="19.3" y2="12.7"/>
+    <line x1="8" y1="24" x2="24" y2="24"/>
+  </g>
+  <circle class="seed" cx="8" cy="24" r="2.6"/>
+  <circle class="blue" cx="8" cy="8" r="4.6"/>
+  <circle class="orange" cx="19.3" cy="12.7" r="4.6"/>
+  <circle class="green" cx="24" cy="24" r="4.6"/>
+</svg>

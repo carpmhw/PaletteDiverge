@@ -3,6 +3,61 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+test('色彩資料只在選檔後讀取，保留已套用的歸屬並明示缺項和格式錯誤', async ({ context, page }) => {
+  const external: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().startsWith(new URL(test.info().project.use.baseURL!).origin + '/')) external.push(request.url());
+  });
+  await page.goto('/');
+  const file = page.getByLabel('Import color dataset');
+  const dataset = page.getByRole('region', { name: 'Color dataset' });
+  const use = dataset.getByRole('button', { name: 'Use dataset anchors' });
+  await expect(use).toBeDisabled();
+  await context.setOffline(true);
+  await file.setInputFiles({
+    name: 'dataset.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ colors: ['#FF0000', '#0000ff', '#ff0000'], source: 'https://example.invalid/colors', license: 'CC0-1.0' })),
+  });
+  await expect(dataset.getByRole('listitem')).toHaveText(['#ff0000', '#0000ff']);
+  await expect(dataset).toContainText('License: CC0-1.0');
+  await use.click();
+  const applied = page.getByText('Applied dataset:', { exact: false });
+  await expect(applied).toContainText('https://example.invalid/colors');
+  await expect(applied).toContainText('CC0-1.0');
+
+  await file.setInputFiles({
+    name: 'missing.json', mimeType: 'application/json', buffer: Buffer.from('{"colors":["#abcabc"],"license":23}'),
+  });
+  await expect(dataset).toContainText('Source: Missing');
+  await expect(dataset).toContainText('License: Unrecognized');
+  await expect(applied).toContainText('CC0-1.0');
+
+  const full = Array.from({ length: 32 }, (_, index) => `#1234${index.toString(16).padStart(2, '0')}`);
+  await file.setInputFiles({
+    name: 'full.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ colors: full })),
+  });
+  await expect(dataset.getByRole('listitem')).toHaveText(full);
+
+  for (const [contents, error] of [
+    ['{"colors":["not-a-color"]}', /#RRGGBB/],
+    ['{"colors":["#f2bd737f"]}', /opaque #RRGGBB/],
+    [JSON.stringify({ colors: [...full, '#ff1234'] }), /1 to 32/],
+    ['{', /valid JSON/],
+    [' '.repeat(65_537), /64 KiB/],
+  ] as const) {
+    await file.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
+    await expect(dataset.getByRole('alert')).toContainText(error);
+    await expect(use).toBeDisabled();
+    await expect(dataset.getByRole('listitem')).toHaveCount(0);
+  }
+  expect(external).toEqual([]);
+  await context.setOffline(false);
+  await page.getByLabel('Results').fill('1');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText(/Accent distance to/)).toBeVisible();
+  expect(external).toEqual([]);
+});
+
 test('取色不外傳，CLI 與 Explorer 的 PNG anchors 一致且可用來生成', async ({ context, page }) => {
   await page.goto('/');
   const png = await page.evaluate(() => {

@@ -1,24 +1,57 @@
+<div align="center">
+
 # PaletteDiverge
 
-![Version](https://img.shields.io/badge/version-3.0.0-blue)
+**從可重現的深色、淺色或雙主題候選中，選出網站的配色主題。**
+
+[![CI](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml/badge.svg)](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-4.0.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8.4.1-646CFF?logo=vite&logoColor=white)
-![Zod](https://img.shields.io/badge/Zod-4.6.7-3E67B1?logo=zod&logoColor=white)
-![culori](https://img.shields.io/badge/culori-4.0.2-E34F26)
-![Vitest](https://img.shields.io/badge/Vitest-4.1.12-6E9F18?logo=vitest&logoColor=white)
-![Playwright](https://img.shields.io/badge/Playwright-1.65.1-2EAD33?logo=playwright&logoColor=white)
-![ESLint](https://img.shields.io/badge/ESLint-10.16.0-4B32C3?logo=eslint&logoColor=white)
 ![OpenSpec](https://img.shields.io/badge/spec-OpenSpec-black)
 
-從可重現的深色、淺色或雙主題候選選出網站主題。CLI 及 Explorer 使用同一套色彩運算與對比規則；工具的色彩檢查不代表網站已通過 WCAG。
+[功能](#功能) • [快速開始](#快速開始) • [CLI](#cli) • [Palette Explorer](#palette-explorer) • [Agent Skill](#agent-skill) • [部署](#部署) • [開發](#開發)
 
-## 開發與 CLI
+</div>
 
-使用 Node.js 24 LTS。以 `corepack pnpm install --frozen-lockfile` 安裝 workspace；若已啟用 pnpm，可省略 `corepack`。
+PaletteDiverge 用固定的 seed 產生大量配色候選，以對比規則篩選後，留下彼此夠不同的方案供比較、檢查與匯出。CLI、瀏覽器端的 Palette Explorer 和 Agent Skill 共用同一套色彩運算與對比規則，所以同一個 seed 在三者都會得到相同結果。
+
+> [!NOTE]
+> 工具內的色彩對比檢查只是挑選配色的依據，**不代表網站已通過 WCAG**。
+
+## 功能
+
+- **可重現的生成**：同一個 seed 會產生相同的候選；沒有指定 seed 時，工具會自動產生並記錄。
+- **深色、淺色與雙主題**：雙主題可選 `paired`（共用品牌方向）或 `independent`（分開取樣）。
+- **鎖色與參考色**：可以鎖定背景或主色，也能從圖片或外部色票 JSON 取得 anchors。
+- **比較與檢查**：最多並排比較四個候選，可在 Dashboard、管理後台、內容網站三種模板中預覽，也提供 protan、deutan、tritan 色覺模擬。
+- **歷史紀錄**：已拒絕的候選會在之後生成時排除。CLI 和 Explorer 可以交換歷史 JSON。
+- **多種匯出**：支援 CSS（依 `data-theme` 限定作用範圍）、JSON、DTCG 2025.10、`DESIGN.md`，以及可離線開啟的 `preview.html`。
+
+## 快速開始
+
+### 先決條件
+
+- [Node.js 24 LTS](https://nodejs.org/)
+- pnpm 10.34.9（透過 Corepack 使用；若已啟用 pnpm，可省略指令中的 `corepack`）
+
+### 安裝與第一次生成
+
+```sh
+git clone https://github.com/carpmhw/PaletteDiverge.git
+cd PaletteDiverge
+corepack pnpm install --frozen-lockfile
+
+node apps/cli/src/index.ts generate --mode dark --seed 20261205 --out ./palette-output
+node apps/cli/src/index.ts preview ./palette-output --out ./preview.html
+```
+
+用瀏覽器開啟 `preview.html`，就能比較產生的候選。
+
+## CLI
 
 ```sh
 node apps/cli/src/index.ts generate --mode dark --seed 20261205 --out ./palette-output
@@ -31,45 +64,213 @@ node apps/cli/src/index.ts generate --mode both --pairing paired --seed 20261205
 node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
 ```
 
-`generate` 預設 512 個候選、最多回傳請求的 12 組；可指定 `--candidates`、`--count`、`--harmony`、`--min-distance`、`--locks <角色至 HEX 的 JSON>`、`--anchors <HEX 陣列的 JSON>`，或 `--exclude <fingerprint 陣列的 JSON>`。未指定 seed 時，CLI 產生並記錄 seed。候選不足時仍可使用已產生的合格部分。
+### 生成選項
 
-退出碼：`0` 滿足請求、`1` 執行錯誤、`2` 無效輸入、`3` 對比驗證未通過、`4` 候選不足。`--json` 時 stdout 只含機器可讀輸出。`generate --force` 只替換本工具輸出且沒有自訂檔案的目錄。替換會先完整寫好新內容；切換期間目錄可能短暫不可讀。若切換中斷留下 `.palette-backup`，下一次 `generate` 會先恢復可驗證的舊輸出。
+| 選項 | 說明 |
+| --- | --- |
+| `--mode dark\|light\|both` | 預設為 `dark` |
+| `--pairing paired\|independent` | 雙主題的配對策略；`paired` 共用品牌方向，`independent` 分開取樣 |
+| `--candidates` / `--count` | 候選數量預設 512，最多回傳 12 組 |
+| `--harmony`、`--min-distance` | 色彩和諧方式與候選之間的最小差異 |
+| `--locks <JSON>` | 角色對應 HEX 的鎖色設定 |
+| `--anchors <JSON>` | HEX 陣列形式的參考色；雙主題時需搭配 `paired` |
+| `--exclude <JSON>` | 要排除的 fingerprint 陣列 |
+| `--history <file>` / `--ignore-history` | 排除歷史中同模式且已拒絕的樣本；`--ignore-history` 不讀取歷史檔，但 `--exclude` 仍然生效 |
+| `--force` | 只會替換由本工具輸出、且沒有自訂檔案的目錄 |
 
-預設為 `dark`。雙主題以完整組計數；`paired` 共享品牌方向，可指定 `--anchors`；`independent` 分開取樣。雙主題輸出含 `pairs/`、個別 palette JSON 與分模式診斷。
+候選不足時，仍會輸出已產生的合格部分。雙主題以「完整一組」計數，輸出包含 `pairs/`、各自的 palette JSON，以及依模式分開的診斷。
 
-`history add <palette-or-pair.json> --file history.json --status saved|accepted|rejected` 明確記錄選定候選。`history add <history.json>` 或 `history import <history.json>` 可將 Explorer 匯出的紀錄按 ID 合併並保留原狀態。`history list`、`delete <id>`、`clear --yes` 和 `export --out <copy.json>` 也都須指定 `--file`。`generate --history history.json` 只排除拒絕的同模式樣本；`--ignore-history` 不讀取歷史檔，既有 `--exclude` 仍生效。
+`--force` 會先完整寫好新內容再切換目錄，切換期間目錄可能短暫無法讀取。如果切換中斷而留下 `.palette-backup`，下一次執行 `generate` 時，會先恢復可驗證的舊輸出。
 
-若寫入歷史時另一個 CLI 正在使用同一檔案，該操作會回報鎖定並可重試。若寫入程序被強制終止，確認沒有程序在寫入後，移除錯誤訊息所列的 `.palette-history-lock` 再重試。
+### 退出碼
 
-本機取色：`extract inspiration.webp --seed 20261205 --count 5 --out anchors.json`；將輸出交給 `generate --anchors anchors.json`。生成時另輸出 `anchor-report.json`，列出主色與最接近的參考色之間的 OKLab 距離。
+| 代碼 | 意義 |
+| --- | --- |
+| `0` | 滿足請求 |
+| `1` | 執行錯誤 |
+| `2` | 無效輸入 |
+| `3` | 對比驗證未通過 |
+| `4` | 候選不足 |
 
-匯出支援 CSS、JSON 和 DTCG 2025.10。選定方案後可再使用 `export --format design --out ./DESIGN.md`。CSS 使用 `[data-theme="dark"]` 與 `[data-theme="light"]` 隔離作用範圍；可匯出合併的配對 CSS 或分別匯出兩個 palette。離線 `preview.html` 可切換系統偏好、手動模式或並排。
+使用 `--json` 時，stdout 只會輸出機器可讀的內容。
+
+### 歷史紀錄
+
+```sh
+node apps/cli/src/index.ts history add ./palette-output/palettes/001.json --file history.json --status accepted
+node apps/cli/src/index.ts generate --history history.json --seed 20261206 --out ./next
+```
+
+- `history add <palette-or-pair.json> --file history.json --status saved|accepted|rejected`：記錄選定的候選。
+- `history add <history.json>` 或 `history import <history.json>`：依 ID 合併從 Explorer 匯出的紀錄，並保留原本的狀態。
+- `history list`、`delete <id>`、`clear --yes`、`export --out <copy.json>` 也都必須指定 `--file`。
+
+> [!WARNING]
+> 如果另一個 CLI 正在寫入同一個歷史檔，操作會回報檔案已鎖定，可以稍後重試。若寫入程序被強制終止，請先確認沒有程序正在寫入，再刪除錯誤訊息列出的 `.palette-history-lock`。
+
+### 從圖片取色
+
+```sh
+node apps/cli/src/index.ts extract inspiration.webp --seed 20261205 --count 5 --out anchors.json
+node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out ./palette-output
+```
+
+取色只在本機進行。生成時還會輸出 `anchor-report.json`，列出每個主色與最接近的參考色之間的 OKLab 距離。
+
+### 匯出
+
+匯出格式有 CSS、JSON 和 DTCG 2025.10。選定方案後，可以再用 `export --format design --out ./DESIGN.md` 匯出設計文件。CSS 以 `[data-theme="dark"]` 與 `[data-theme="light"]` 限定作用範圍；雙主題可以匯出成一份合併的 CSS，也可以分別匯出兩個 palette。離線的 `preview.html` 可切換為跟隨系統偏好、手動選擇模式，或並排顯示。
 
 ## Palette Explorer
 
-啟動開發：`corepack pnpm --filter explorer dev`。建置：`corepack pnpm --filter explorer build`，產物位於 `apps/explorer/dist`，以靜態 HTTP 服務開啟。Explorer 可獨立使用，無需安裝 Skill。
+Explorer 是在瀏覽器執行的介面，所有運算都在本機完成，不需要安裝 Skill 也能使用。
 
-在 Explore 選擇深色、淺色或雙主題，再以 seed 生成配色，可鎖住背景及主色。Compare 最多比較四個候選，雙主題預覽能切換或並排，工具外框維持固定。Inspect 可選擇模式、編輯並重新驗證，或複製及下載 token。全部運算在瀏覽器執行。
+```sh
+corepack pnpm --filter explorer dev     # 開發伺服器
+corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透過靜態 HTTP 服務開啟
+```
 
-比較區可切換 Dashboard、管理後台與內容網站模板，並下載目前比較的離線 HTML。Protan、deutan、tritan 模擬會提示可能相似的圖表類別，不修改原始 tokens 或對比報告，也不是診斷工具。
+- **Explore**：選擇深色、淺色或雙主題，以 seed 生成配色，並可鎖定背景與主色。
+- **Compare**：最多比較四個候選。雙主題可以切換或並排顯示，外框維持固定以便比較；可切換 Dashboard、管理後台和內容網站模板，也可以下載目前比較內容的離線 HTML。
+- **Inspect**：選擇模式、編輯後重新驗證，或複製、下載 token。
+- **色覺模擬**：protan、deutan、tritan 模擬會標出圖表中可能難以分辨的類別。模擬不會修改原始 tokens 或對比報告，也不能當作診斷工具。
 
-## 安裝 Agent Skill
+### 匯入外部色彩
 
-已在本機驗證 Skills CLI `1.10.1`。從本 repo 開發目錄測試 discovery／安裝：
+在 **Color dataset** 選取本機 JSON，確認色票與來源資訊後，按 **Use dataset anchors**。這個功能支援單一主題和 Brand paired 模式。
+
+```json
+{
+  "colors": ["#284760", "#F2BD73"],
+  "source": "自製品牌色票，2026-12",
+  "license": "CC0-1.0"
+}
+```
+
+- 檔案上限為 64 KiB，需包含 1 至 32 個不透明的 `#RRGGBB` 色值。重複的顏色會合併；格式錯誤時不會套用。
+- `source` 和 `license` 可以是名稱、識別碼或 URL。空白或未提供時顯示 **Missing**，非文字值顯示 **Unrecognized**。
+- 檔案只會在選取後由瀏覽器讀取。來源與授權只是檔案內的聲明，工具不會連線查證，也不會把它們寫入匯出的色票檔。
+- 本期不包含框架 token 映射和專案截圖預覽。
+
+## Agent Skill
+
+`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下指令已在本機用 Skills CLI `1.10.1` 驗證：
 
 ```sh
 npx --yes skills@1.10.1 add /path/to/PaletteDiverge --list
 npx --yes skills@1.10.1 add /path/to/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
 ```
 
-預設裝到專案層；加 `-g` 裝到使用者層，`--copy` 要求複製。安裝完成後，請用 Node 24 LTS 執行 Skill 路徑下的 `scripts/color-explore.mjs`。不需要安裝 npm 套件、另取得 Explorer 或連外。
+- 預設安裝到專案層級；加上 `-g` 會安裝到使用者層級，加上 `--copy` 則會複製檔案而不是建立連結。
+- 安裝後，用 Node 24 LTS 執行 Skill 目錄內的 `scripts/color-explore.mjs`。不需要安裝 npm 套件、另外取得 Explorer，也不需要連網。
+- 可用 `list`、`check`、`update color-exploration`、`remove color-exploration` 檢視或管理 Skill，每個指令都要使用與安裝時相同的 scope。`check` 發現有更新時會回傳 1。
+- 啟用遠端來源後，可以用 `OWNER/REPO@<tag-or-sha>` 固定版本。要更新固定版本時，必須以相同 scope 明確重新安裝指定的新版本。
 
-使用 `npx --yes skills@1.10.1 list`、`check`、`update color-exploration`、`remove color-exploration` 檢視或調整，依命令保留相同 scope。`check` 找到更新時會回傳 1。遠端來源啟用後，可透過 `OWNER/REPO@<tag-or-sha>` 固定版本；固定版本須明確以同一 scope 重新安裝指定的新版本。
+> [!TIP]
+> `corepack pnpm skill:install-smoke --offline` 會使用受控的 Git refs、隔離的工作目錄和 Linux 網路命名空間，驗證安裝與執行流程。Agent 部分只驗證安裝和資源，不會執行真正的 Agent runtime。
 
-`corepack pnpm skill:install-smoke --offline` 使用受控 Git refs、隔離工作目錄與 Linux 網路命名空間驗證安裝及執行；Agent 部分驗證安裝與資源，未執行真實 Agent runtime。
+## 部署
+
+Explorer 是純靜態網站。GitHub Pages、任何靜態主機和 Docker 都使用同一份 dist，部署後都用 `tests/e2e/deployment.spec.ts` 驗收。
+
+### GitHub Pages
+
+1. 在儲存庫的 **Settings → Pages → Build and deployment** 選擇 **GitHub Actions**。
+2. 從預設分支執行 **Deploy Explorer to GitHub Pages**，並填入已公開的正式 Release tag。工作流程會驗證 `SHA256SUMS`、解開 `explorer-static.tar.gz`，並回報實際的 Pages URL。
+3. 用回報的 URL（結尾要有 `/`）執行驗收：
+
+```sh
+EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
+  EXPLORER_VERSION=4.0.0 \
+  corepack pnpm exec playwright test deployment.spec.ts
+```
+
+如需回退，用同一個工作流程指定上一個已驗收的 tag，再對 Pages URL 重新執行驗收，並將 `EXPLORER_VERSION` 改為對應版號（不含 `v`）。
+
+### 其他靜態主機
+
+把 dist 原樣解開到網站根目錄或子目錄即可，相對資源路徑會跟著所在目錄。入口必須透過 HTTP(S) 開啟。讓 `index.html` 每次重新驗證快取，檔名帶內容雜湊的 `assets/` 則可以長期快取。
+
+> [!NOTE]
+> IndexedDB 中的歷史紀錄會依瀏覽器 origin 隔離。換到其他網域或 port 時，可以用歷史 JSON 搬移紀錄。
+
+### Docker
+
+請從已驗收版本的原始碼建置：Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
+
+```sh
+docker build --tag palettediverge:4.0.0 .
+docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 palettediverge:4.0.0
+```
+
+在另一個終端設定 `EXPLORER_BASE_URL=http://127.0.0.1:8080/` 與 `EXPLORER_VERSION=4.0.0`，再執行同一個部署驗收測試。回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版 image，並以該版號重新執行驗收。
+
+<details>
+<summary>首次部署：從 v3.0.0 靜態包建立回退 image</summary>
+
+舊 tag 沒有 Dockerfile，因此要用正式發佈的 v3.0.0 靜態包另外建立 image：
+
+```bash
+set -euo pipefail
+docker build --target runtime --tag palettediverge:nginx-runtime .
+rollback=$(mktemp -d)
+release=https://github.com/carpmhw/PaletteDiverge/releases/download/v3.0.0
+curl -fsSL "$release/explorer-static.tar.gz" -o "$rollback/explorer-static.tar.gz"
+curl -fsSL "$release/SHA256SUMS" -o "$rollback/SHA256SUMS"
+(cd "$rollback" && grep -F '  explorer-static.tar.gz' SHA256SUMS | sha256sum --check)
+mkdir "$rollback/dist"
+tar -xzf "$rollback/explorer-static.tar.gz" -C "$rollback/dist"
+docker build --tag palettediverge:3.0.0 -f - "$rollback" <<'EOF'
+FROM palettediverge:nginx-runtime
+COPY dist/ /srv/explorer/
+EOF
+```
+
+</details>
+
+### 部署煙霧測試
+
+```sh
+corepack pnpm --filter explorer build
+bash scripts/explorer-deploy-smoke.sh
+```
+
+這個測試需要 Docker、Python 3、curl，以及用 `corepack pnpm exec playwright install chromium` 安裝的 Chromium。它會分別在專案子路徑和容器中驗證入口、靜態資源、深色與淺色生成、JSON 匯出，並逐檔比對兩種部署的 dist。
+
+## 開發
+
+### 專案結構
+
+```text
+apps/
+  cli/                  命令列工具
+  explorer/             Palette Explorer（React + Vite）
+packages/
+  color-engine/         共用的取樣、對比、雙主題配對、取色、色覺模擬與歷史邏輯
+  palette-schema/       palette 與歷史紀錄的 schema
+  palette-export/       CSS、JSON、DTCG、DESIGN.md 匯出
+  preview-components/   預覽模板元件
+skills/color-exploration/  Agent Skill（打包後的單檔腳本與參考文件）
+openspec/               規格與變更紀錄
+docs/                   實作規格與 ADR
+```
+
+### 常用指令
+
+| 指令 | 說明 |
+| --- | --- |
+| `corepack pnpm lint` | ESLint 檢查 |
+| `corepack pnpm typecheck` | TypeScript 型別檢查 |
+| `corepack pnpm test` | Vitest 單元與契約測試 |
+| `corepack pnpm check:coverage` | 覆蓋率檢查 |
+| `corepack pnpm test:e2e` | 建置 Explorer 後執行 Playwright 測試 |
+| `corepack pnpm build` | 建置所有套件與 Explorer |
+| `corepack pnpm skill:build` / `skill:check` | 重新打包 Skill，或檢查打包結果是否為最新版本 |
 
 ## 發佈
 
-待要發佈的 `main` 提交通過 CI，至 GitHub Actions 的 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml) 選擇 `main`，保留 `publish` 勾選、`tag` 留空，再按 **Run workflow**。流程從該提交的 `package.json` 取得版本、建立遠端 tag，並在遠端安裝驗收通過後發佈。若驗收失敗，可重跑原執行以沿用同一提交的 tag；流程不會移動既有 tag。
+1. 確認要發佈的 `main` 提交已通過 CI。
+2. 在 GitHub Actions 開啟 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml)，選擇 `main`，保持 `publish` 勾選、`tag` 留空，然後按 **Run workflow**。
+3. 工作流程會從該提交的 `package.json` 讀取版本並建立遠端 tag；遠端安裝驗收通過後，才會建立 Release。
 
-若只需驗收既有 tag，取消勾選 `publish` 並填入 tag。
+如果驗收失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。

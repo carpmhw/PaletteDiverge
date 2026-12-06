@@ -25,8 +25,8 @@ button, input, select { font: inherit; color: inherit; }
 ::selection { color: var(--white); background: var(--ink); }
 
 .shell { inline-size: min(100% - clamp(1.5rem, 7vw, 7rem), 96rem); margin-inline: auto; }
-.site-header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-block: 1.25rem; border-block-end: 1px solid var(--line); }
-.site-header strong { letter-spacing: -.025em; }
+.site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-block-end: 1px solid var(--line); }
+.site-header strong { display: inline-flex; align-items: center; gap: .5rem; letter-spacing: -.025em; }
 .site-header span, footer { color: var(--muted); font-size: .875rem; }
 .title-block { margin-block: clamp(1.75rem, 4.25vw, 4rem) 1.5rem; }
 .title-block p { max-inline-size: 52ch; margin-block-start: .65rem; color: var(--muted); }

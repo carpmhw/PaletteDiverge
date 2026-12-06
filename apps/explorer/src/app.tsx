@@ -9,6 +9,8 @@ import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
 import { accessHistory, HistoryPanel } from './history.tsx';
 import { Inspiration } from './inspiration.tsx';
+import { ColorDataset } from './color-dataset.tsx';
+import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 
 const defaultSettings = { seed: '20261205', candidates: 512, count: 12, harmony: 'any' };
@@ -37,7 +39,7 @@ export function App() {
   const [excludeRejected, setExcludeRejected] = useState(false);
   const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
   const [vision, setVision] = useState<VisionMode>('original');
-  const [anchors, setAnchors] = useState<string[]>([]);
+  const [{ colors: anchors, attribution }, setInspiration] = useState<{ colors: string[]; attribution?: Attribution }>({ colors: [] });
   const worker = useRef<Worker | null>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const previewState = useRef(defaultPreviewState);
@@ -147,7 +149,7 @@ export function App() {
     setExcludeRejected(false);
     setTemplate('dashboard');
     setVision('original');
-    setAnchors([]);
+    setInspiration({ colors: [] });
     setLocks({ background: '', accent: '' });
     setPalettes([]);
     setCompared([]);
@@ -199,7 +201,22 @@ export function App() {
 
   return (
     <div className="shell">
-      <header className="site-header"><strong>PaletteDiverge</strong><span>Engine {engineVersion}</span></header>
+      <header className="site-header">
+        {/* 介面固定淺色，頁首圖示只用淺色版；深淺切換只做在 favicon.svg。 */}
+        <strong>
+          <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false">
+            <g stroke="#202022" strokeWidth="2.2" strokeLinecap="round">
+              <line x1="8" y1="24" x2="8" y2="8" /><line x1="8" y1="24" x2="19.3" y2="12.7" /><line x1="8" y1="24" x2="24" y2="24" />
+            </g>
+            <circle cx="8" cy="24" r="2.6" fill="#202022" />
+            <circle cx="8" cy="8" r="4.6" fill="#3b6ea5" />
+            <circle cx="19.3" cy="12.7" r="4.6" fill="#d9893b" />
+            <circle cx="24" cy="24" r="4.6" fill="#3f8f6b" />
+          </svg>
+          PaletteDiverge
+        </strong>
+        <span>Engine {engineVersion}</span>
+      </header>
       <main>
         <div className="title-block">
           <h1>Palette Explorer</h1>
@@ -236,8 +253,9 @@ export function App() {
               <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> Exclude rejected history</label>
               {anchors.length > 0 && (mode !== 'both' || pairing === 'paired') && <div className="actions">
                 <span>{anchors.length} inspiration anchors</span>
-                <button type="button" onClick={() => setAnchors([])}>Remove anchors</button>
+                <button type="button" onClick={() => setInspiration({ colors: [] })}>Remove anchors</button>
               </div>}
+              {attribution && <p className="metadata">Applied dataset: Source: {attribution.source} · License: {attribution.license}</p>}
               <div className="actions">
                 <button type="submit" className="primary-button" disabled={busy}>Generate</button>
                 {busy && <button type="button" onClick={cancel}>Cancel</button>}
@@ -340,7 +358,10 @@ export function App() {
           setInspected(palettes.length);
           setCompared([palettes.length]);
         }} />
-        <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'} onUse={setAnchors} />
+        <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
+          onUse={(colors) => setInspiration({ colors })} />
+        <ColorDataset available={mode !== 'both' || pairing === 'paired'}
+          onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
       </main>
       <footer>Local color exploration. Contrast figures apply to tested color pairs, not the entire site.</footer>
     </div>
