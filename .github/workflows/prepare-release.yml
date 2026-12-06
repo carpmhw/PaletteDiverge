@@ -1,0 +1,42 @@
+name: Prepare release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional stable version override (for example 4.2.0)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release-main
+  queue: max
+
+jobs:
+  proposal:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Update the release proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION_OVERRIDE: ${{ inputs.version }}
+        run: node scripts/prepare-release.ts
