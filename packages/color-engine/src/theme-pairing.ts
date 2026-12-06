@@ -1,11 +1,12 @@
 import { ContractError, parseThemeRequest, themePairSchema } from '@palettediverge/palette-schema';
-import type { ExplorationResult, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import type { ExplorationResult, IntegrationReport, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { candidateDiagnostics, collectCandidates, engineVersion, exploreRequest, restorePalette, selectCandidates } from './exploration.ts';
 import { canonicalHash, seededRandom } from './reproducibility.ts';
+import { projectReport } from './project-integration.ts';
 
 const harmonies = ['mono', 'analogous', 'complementary', 'split', 'triadic'] as const;
 
-export type ThemeResult = ExplorationResult | { pairs: ThemePair[]; diagnostics: ThemePair['diagnostics'] };
+export type ThemeResult = ExplorationResult | { pairs: ThemePair[]; diagnostics: ThemePair['diagnostics']; integration?: IntegrationReport };
 
 // 配對身分包含兩個 palette、策略與品牌參考；手動調色後不沿用舊身分。
 export function updateThemePair(pair: Omit<ThemePair, 'pairId' | 'seeds' | 'dark' | 'light'>, dark: Palette, light: Palette): ThemePair {
@@ -52,16 +53,19 @@ export function exploreThemeRequest(request: ThemeRequest): ThemeResult {
       dark: candidateDiagnostics(darkRequest, dark, returned, selection.rejectedSimilarity, 'complete pairs'),
       light: candidateDiagnostics(lightRequest, light, returned, selection.rejectedSimilarity, 'complete pairs'),
     };
-    return {
-      pairs: selection.selected.map(({ dark, light }) =>
-        updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, light)),
-      diagnostics,
-    };
+    const pairs = selection.selected.map(({ dark, light }) =>
+      updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, light));
+    return { pairs, diagnostics, ...(settings.integration && { integration: projectReport(
+      settings.integration, pairs.flatMap(({ dark, light }) => [dark, light]), { dark: dark.project, light: light.project },
+    ) }) };
   }
   const darkResult = exploreRequest(darkRequest);
   const lightResult = exploreRequest(lightRequest);
   const diagnostics = { dark: darkResult.diagnostics, light: lightResult.diagnostics };
   const pairs = darkResult.palettes.slice(0, lightResult.palettes.length).map((dark, index) =>
     updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, lightResult.palettes[index]));
-  return { pairs, diagnostics };
+  return { pairs, diagnostics, ...(settings.integration && { integration: projectReport(
+    settings.integration, pairs.flatMap(({ dark, light }) => [dark, light]),
+    { dark: darkResult.integration?.diagnostics.dark, light: lightResult.integration?.diagnostics.light },
+  ) }) };
 }

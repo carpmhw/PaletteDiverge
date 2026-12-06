@@ -1,0 +1,34 @@
+import { useState } from 'react';
+
+// 檔案只在選取時讀取；讀取失敗時清除先前設定以免意外沿用。
+export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
+  id: string; label: string; disabled?: boolean; parse: (input: unknown) => T; onChange: (data?: T) => void;
+}) {
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+
+  // JSON 解析和檔案 I/O 都是在這個使用者輸入邊界處理。
+  async function read(file: File) {
+    setReading(true);
+    setError('');
+    try {
+      onChange(parse(JSON.parse(await file.text())));
+    } catch (failure) {
+      onChange();
+      setError(failure instanceof Error ? failure.message : 'Unable to read JSON.');
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return <>
+    <label>{label}<input type="file" accept=".json,application/json" disabled={disabled || reading}
+      aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
+      onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (file) void read(file);
+      }} /></label>
+    <p id={`${id}-error`} role="alert" className="error" hidden={!error}>{error}</p>
+  </>;
+}

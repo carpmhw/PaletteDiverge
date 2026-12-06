@@ -17,14 +17,20 @@ const toLinear = converter('lrgb');
 const toOklab = converter('oklab');
 const toRgb = converter('rgb');
 
+// 固定色和衍生角色採用相同矩陣，預覽中不混用原色與模擬色。
+export function simulateHex(hex: string, mode: VisionMode): string {
+  if (mode === 'original') return hex;
+  const { r, g, b, alpha } = toLinear(hex)!;
+  const [red, green, blue] = matrices[mode].map(([x, y, z]) => Math.min(1, Math.max(0, x * r + y * g + z * b)));
+  const color = { mode: 'lrgb' as const, r: red, g: green, b: blue, alpha };
+  return (alpha === undefined || alpha === 1 ? formatHex(color) : formatHex8(color))!;
+}
+
 // 模擬只供顯示，不替換來源 token；圖表提示用 OKLab 距離，與 WCAG 驗證相互獨立。
 export function simulateVision(tokens: Palette['tokens'], mode: VisionMode, paletteMode: Mode = 'dark') {
   if (mode === 'original') return { tokens, similar: [] };
   const simulated = Object.fromEntries(tokenRoles.map((role) => {
-    const { r, g, b, alpha } = toLinear(tokens[role].hex)!;
-    const [red, green, blue] = matrices[mode].map(([x, y, z]) => Math.min(1, Math.max(0, x * r + y * g + z * b)));
-    const color = { mode: 'lrgb' as const, r: red, g: green, b: blue, alpha };
-    return [role, tokenFromHex((alpha === undefined || alpha === 1 ? formatHex(color) : formatHex8(color))!)];
+    return [role, tokenFromHex(simulateHex(tokens[role].hex, mode))];
   })) as Palette['tokens'];
   // 比較實際畫出的色塊，透明的圖表色須依預覽的 surfaceRaised、surface 與背景合成。
   const chartColors = chartRoles.map((role) => {

@@ -1,8 +1,8 @@
 import { cssVariables } from '@palettediverge/palette-export';
-import { simulateVision } from '@palettediverge/color-engine';
-import type { VisionMode } from '@palettediverge/color-engine';
-import { lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { Palette, ThemePair } from '@palettediverge/palette-schema';
+import { contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import type { CandidateSummary, VisionMode } from '@palettediverge/color-engine';
+import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
+import type { Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -28,7 +28,7 @@ export const previewTemplates = {
   },
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[] };
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -93,6 +93,18 @@ const previewStyles = `
   .warning { color: var(--onWarning); background: var(--warning); }
   .danger { color: var(--onDanger); background: var(--danger); }
   .info { color: var(--onInfo); background: var(--info); }
+  [data-admin-roles] nav { background: var(--navBackground); color: var(--navTextMuted); padding: .35rem; }
+  [data-admin-roles] nav a { color: var(--navText); padding: .15em .45em; }
+  [data-admin-roles] nav a:hover { background: var(--navHover); }
+  [data-admin-roles] nav .selected { background: var(--navActive); color: var(--navText); }
+  [data-admin-roles] input, [data-admin-roles] thead { background-color: var(--surfaceSunken); }
+  [data-admin-roles] tbody tr:hover { background-color: var(--accentSubtle); }
+  [data-admin-roles] .badge { border: 1px solid; }
+  [data-admin-roles] .success { background: var(--successSubtle); color: var(--successText); border-color: var(--successBorder); }
+  [data-admin-roles] .warning { background: var(--warningSubtle); color: var(--warningText); border-color: var(--warningBorder); }
+  [data-admin-roles] .danger { background: var(--dangerSubtle); color: var(--dangerText); border-color: var(--dangerBorder); }
+  [data-admin-roles] .info { background: var(--infoSubtle); color: var(--infoText); border-color: var(--infoBorder); }
+  .project-swatch { display: inline-block; inline-size: 1em; block-size: 1em; border: 1px solid currentColor; }
   .sample dialog {
     background: linear-gradient(var(--surfaceRaised), var(--surfaceRaised)),
       linear-gradient(var(--surface), var(--surface)), linear-gradient(var(--background), var(--background)), var(--preview-canvas);
@@ -113,7 +125,7 @@ function escapeText(text: string): string {
 }
 
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
-function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode): string {
+function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette): string {
   const data = previewTemplates[template];
   const display = simulateVision(palette.tokens, vision, palette.mode);
   const sections = {
@@ -137,14 +149,18 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
   const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} simulation. `
     + 'It is not diagnostic, does not guarantee color recognition, and does not change the contrast report.'
     + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
-  return `${hint}<div class="sample" data-template="${template}" data-theme="${palette.mode}" style="${cssVariables(display.tokens)}">
+  const derived = template === 'admin' ? project?.derivedTokens : undefined;
+  const derivedCss = derived ? adminRoles.map((role) => `; --${role}: ${simulateHex(derived[role], vision)}`).join('') : '';
+  const fixed = template === 'admin' ? project?.checks.find(({ hex }) => hex) : undefined;
+  return `${hint}<div class="sample" data-template="${template}" data-theme="${palette.mode}"${derived ? ' data-admin-roles' : ''} style="${cssVariables(display.tokens)}${derivedCss}">
     <header><strong>${data.brand}</strong><span class="muted">${data.caption}</span></header>
     <div class="workspace">
       <nav aria-label="Sample navigation"><span class="selected">Overview</span><a href="#work-${index}">Activity</a></nav>
       <div class="card" id="work-${index}">
         <h3>${data.heading}</h3><p class="muted">${data.description}</p>
         ${data.order.map((section) => sections[section]).join('')}
-        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>
+        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>${fixed?.hex
+    ? `<span><span class="project-swatch" style="background-color:${simulateHex(fixed.hex, vision)}" aria-hidden="true"></span> ${escapeText(fixed.foreground)}</span>` : ''}
           <div class="help"><button type="button" aria-describedby="tip-${index}">Help</button>
             <span id="tip-${index}" role="tooltip">These rows are the same in every preview.</span></div>
         </div>
@@ -159,7 +175,7 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
 
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original' }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
@@ -167,20 +183,30 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   const panels = palettes.map(({ palette, title, group }, index) => {
-    const content = sample(palette, index, template, vision);
+    const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
+    const outcome = project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+    const status = outcome?.status === 'not-applicable' ? 'Project checks not applicable'
+      : !outcome ? 'Project checks unverified' : outcome.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed';
+    const projectRows = outcome?.checks.map((check) => `<li>${escapeText(check.foreground)}${check.background ? ` / ${escapeText(check.background)}` : ''}: `
+      + `${check.pass ? 'Pass' : 'Fail'}${check.usage ? ` (${escapeText(check.usage)})` : ''}`
+      + `${check.ratio === undefined ? '' : ` · ${check.ratio.toFixed(2)} / ${check.required}:1`}`
+      + `${check.reason ? ` · ${escapeText(check.reason)}` : ''}</li>`).join('');
+    const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
+      + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
+    const content = details + sample(palette, index, template, vision, outcome);
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
     const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${group + 1} · ${title}` : title;
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
-    const rows = palette.contrast.map(({ foreground, background, ratio, required, pass }) =>
-      `<tr><th scope="row">${foreground} / ${background}</th><td>${ratio.toFixed(2)}</td><td>${required}</td><td>${required === 0 ? 'Decorative' : pass ? 'Pass' : 'Fail'}</td></tr>`,
+    const rows = palette.contrast.map((check) =>
+      `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${check.ratio.toFixed(2)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
     ).join('');
     return `${article}
       <p class="meta">Seed: ${escapeText(palette.seed)} · Engine: ${escapeText(palette.engineVersion)}</p>
       ${content}
       <details class="report"><summary>Contrast report</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Contrast report">
-        <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
+        <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details></article>`;
   });
   let panelIndex = 0;

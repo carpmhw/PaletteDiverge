@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, rejectedFingerprints, restorePalette, updateThemePair, visionModes } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
-import { harmonySchema } from '@palettediverge/palette-schema';
-import type { History, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { harmonySchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
+import type { History, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
@@ -12,6 +12,8 @@ import { Inspiration } from './inspiration.tsx';
 import { ColorDataset } from './color-dataset.tsx';
 import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
+import { LocalJson } from './local-json.tsx';
+import { ProjectMapping } from './project-mapping.tsx';
 
 const defaultSettings = { seed: '20261205', candidates: 512, count: 12, harmony: 'any' };
 const specimenRoles = ['background', 'surface', 'text', 'accent', 'accentSecondary'] as const;
@@ -39,6 +41,7 @@ export function App() {
   const [excludeRejected, setExcludeRejected] = useState(false);
   const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
   const [vision, setVision] = useState<VisionMode>('original');
+  const [integration, setIntegration] = useState<IntegrationProfile>();
   const [{ colors: anchors, attribution }, setInspiration] = useState<{ colors: string[]; attribution?: Attribution }>({ colors: [] });
   const worker = useRef<Worker | null>(null);
   const preview = useRef<HTMLIFrameElement>(null);
@@ -94,6 +97,11 @@ export function App() {
       const warnings = dual
         ? modes.flatMap((mode) => result.diagnostics[mode].warnings.map((warning) => `${mode}: ${warning}`))
         : result.diagnostics.warnings;
+      for (const [side, findings] of Object.entries(result.integration?.diagnostics ?? {})) {
+        if (findings?.status === 'checked' && findings.failures.length) {
+          warnings.push(`${side} project rules: ${findings.failures.slice(0, 4).map(({ id, count }) => `${id} (${count})`).join(', ')}.`);
+        }
+      }
       setMessage(`${candidates.length} of ${used.count} ${dual ? 'theme pairs' : 'palettes'} found. ${warnings.join(' ')}`.trim());
     };
     active.onerror = () => {
@@ -125,6 +133,7 @@ export function App() {
       schemaVersion: 1, mode, ...settings, ...(mode === 'both' && { pairing }),
       ...(excluded && { exclude: excluded }),
       ...(anchors.length && (mode !== 'both' || pairing === 'paired') && { anchors }),
+      ...(integration && { integration }),
       locks: locks.background || locks.accent
         ? { ...(locks.background && { background: locks.background }), ...(locks.accent && { accent: locks.accent }) }
         : undefined,
@@ -149,6 +158,7 @@ export function App() {
     setExcludeRejected(false);
     setTemplate('dashboard');
     setVision('original');
+    setIntegration(undefined);
     setInspiration({ colors: [] });
     setLocks({ background: '', accent: '' });
     setPalettes([]);
@@ -183,7 +193,12 @@ export function App() {
   const anchorMatch = activePalette && request?.seed === activePalette.seed && request.anchors?.length
     ? closestAnchor(activePalette.tokens.accent.hex, request.anchors) : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
-  const previewOptions = { template, vision };
+  const summaries = useMemo(() => summarizeCandidates(palettes.slice(0, generation?.count ?? 0)
+    .flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette])), [palettes, generation?.count]);
+  const project = useMemo(() => integration && palettes.flatMap((candidate) => 'pairId' in candidate ? [candidate.dark, candidate.light] : [candidate])
+    .map((palette) => inspectProjectPalette(palette, integration)), [integration, palettes]);
+  const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
+  const previewOptions = { template, vision, summaries, project };
 
   // 分享檔固定目前比較項及視覺設定，不把歷史、圖片或引數放進網址。
   function downloadPreview() {
@@ -266,6 +281,9 @@ export function App() {
               void importPalette(event.currentTarget.files?.[0]);
               event.currentTarget.value = '';
             }} /></label>
+            <LocalJson id="project-settings" label="Project settings JSON" disabled={busy} parse={parseIntegrationProfile} onChange={setIntegration} />
+            <p className="metadata" role="status">{integration ? `Project settings loaded: ${Object.keys(integration.modes).join(', ')}.` : 'No project settings loaded.'}</p>
+            {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>Remove project settings</button>}
           </section>
           <section className="compare-section" aria-labelledby="compare-title">
             <div className="section-heading">
@@ -340,6 +358,7 @@ export function App() {
           key={`${runNumber}:${inspected}:${activePalette.mode}`}
           palette={activePalette}
           pair={activePair}
+          project={activeProject}
           requestJson={request && (request.seed === activePalette.seed || (activePair?.strategy === 'independent' && `${request.seed}:${editMode}` === activePalette.seed)) ? canonicalJson(request) : undefined}
           onEdit={(tokens) => {
             const edited = buildPalette({ ...activePalette, strategy: 'manual' }, tokens);
@@ -350,6 +369,7 @@ export function App() {
             }));
           }}
         />}
+        {activePalette && <ProjectMapping palette={activePalette} integration={integration} />}
         <HistoryPanel active={activeCandidate} history={history} busy={busy} onHistory={setHistory} onOpen={(theme) => {
           const restored = 'pairId' in theme
             ? updateThemePair(theme, restorePalette(theme.dark), restorePalette(theme.light))
