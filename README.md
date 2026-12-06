@@ -154,17 +154,18 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 
 ## Agent Skill
 
-`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下指令已在本機用 Skills CLI `1.10.1` 驗證：
+`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下指令已用 Skills CLI `1.10.1` 驗證，直接從 GitHub 安裝：
 
 ```sh
-npx --yes skills@1.10.1 add /path/to/PaletteDiverge --list
-npx --yes skills@1.10.1 add /path/to/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
+npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --list
+npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
 ```
 
+- 這樣會追蹤預設分支；要固定版本時，在來源後加上 `@<tag-or-sha>`，例如 `carpmhw/PaletteDiverge@v3.0.0`。已經 clone 儲存庫時，也可以把 `carpmhw/PaletteDiverge` 換成本機路徑。
 - 預設安裝到專案層級；加上 `-g` 會安裝到使用者層級，加上 `--copy` 則會複製檔案而不是建立連結。
 - 安裝後，用 Node 24 LTS 執行 Skill 目錄內的 `scripts/color-explore.mjs`。不需要安裝 npm 套件、另外取得 Explorer，也不需要連網。
 - 可用 `list`、`check`、`update color-exploration`、`remove color-exploration` 檢視或管理 Skill，每個指令都要使用與安裝時相同的 scope。`check` 發現有更新時會回傳 1。
-- 啟用遠端來源後，可以用 `OWNER/REPO@<tag-or-sha>` 固定版本。要更新固定版本時，必須以相同 scope 明確重新安裝指定的新版本。
+- 要更新固定版本時，必須以相同 scope 明確重新安裝指定的新版本。
 
 > [!TIP]
 > `corepack pnpm skill:install-smoke --offline` 會使用受控的 Git refs、隔離的工作目錄和 Linux 網路命名空間，驗證安裝與執行流程。Agent 部分只驗證安裝和資源，不會執行真正的 Agent runtime。
