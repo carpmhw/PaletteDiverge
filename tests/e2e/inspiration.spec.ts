@@ -9,6 +9,7 @@ test('色彩資料只在選檔後讀取，保留已套用的歸屬並明示缺�
     if (!request.url().startsWith(new URL(test.info().project.use.baseURL!).origin + '/')) external.push(request.url());
   });
   await page.goto('/');
+  await page.getByText('Dataset tools', { exact: true }).click();
   const file = page.getByLabel('Import color dataset');
   const dataset = page.getByRole('region', { name: 'Color dataset' });
   const use = dataset.getByRole('button', { name: 'Use dataset anchors' });
@@ -54,6 +55,7 @@ test('色彩資料只在選檔後讀取，保留已套用的歸屬並明示缺�
   await context.setOffline(false);
   await page.getByLabel('Results').fill('1');
   await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(page.getByText(/Accent distance to/)).toBeVisible();
   expect(external).toEqual([]);
 });
@@ -82,6 +84,7 @@ test('取色不外傳，CLI 與 Explorer 的 PNG anchors 一致且可用來生�
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   await context.setOffline(true);
+  await page.getByText('Image tools', { exact: true }).click();
   await page.getByLabel('Color groups').fill('2');
   await page.getByLabel('Inspiration image').setInputFiles(path);
   await expect(page.getByRole('list', { name: 'Extracted anchors' }).getByRole('listitem')).toHaveText(cliAnchors);
@@ -90,5 +93,6 @@ test('取色不外傳，CLI 與 Explorer 的 PNG anchors 一致且可用來生�
   await page.getByRole('button', { name: 'Use anchors' }).click();
   await page.getByLabel('Results').fill('1');
   await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(page.getByText(/Accent distance to/)).toBeVisible();
 });

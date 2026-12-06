@@ -30,7 +30,8 @@ test('靜態入口與資源可讀取，深色和淺色皆可生成及匯出', as
     await page.getByLabel('Theme mode').selectOption(mode);
     await generate.click();
     await expect(generate).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Inspect palette 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preview palette 1', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Inspect', exact: true }).click();
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download JSON' }).click();
     const path = await (await downloaded).path();

@@ -5,7 +5,7 @@
 **從可重現的深色、淺色或雙主題候選中，選出網站的配色主題。**
 
 [![CI](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml/badge.svg)](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-4.1.0-blue)
+![Version](https://img.shields.io/github/v/release/carpmhw/PaletteDiverge)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
@@ -270,8 +270,18 @@ docs/                   實作規格與 ADR
 
 ## 發佈
 
+### 準備版本
+
+合入 `main` 後，[Prepare release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/prepare-release.yml) 會依上次正式發佈以來的提交維護一張發佈 PR：`fix:` 升修訂版、`feat:` 升次版，`!` 或 `BREAKING CHANGE` footer 升主版；純文件與維護提交不單獨升版。例如 `v4.1.0` 後合入 `feat(explorer): …` 會建議 `4.2.0`。PR 會列出依據、同步套件版號並重建 Skill。日常提交不需要調版號。
+
+- 審閱並合併 PR 才算核准版本。若 `main` 剛更新，先等 **Prepare release** 跑完再審閱；若重算失敗，先處理該次錯誤。若要覆寫，在 **Prepare release** 選 `main`，填入未占用的正式 `version`（例如 `4.3.0`）；不可低於當前建議。重新執行時保留有效覆寫，請勿直接修改機器人分支 `release/next`。
+- 如 GitHub 阻擋建立 PR，請確認組織政策允許，且儲存庫 **Settings → Actions → General → Workflow permissions** 已允許 GitHub Actions 建立 PR。工作流不會替 PR 核准或合併。
+- 若 `main` 已核准新版但尚未建立正式 Release，準備流程會提示等待。正式發佈後可再次手動執行 **Prepare release**，或等下一次推送至 `main` 再計算。
+
+### 正式發佈
+
 1. 確認要發佈的 `main` 提交已通過 CI。
 2. 在 GitHub Actions 開啟 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml)，選擇 `main`，保持 `publish` 勾選、`tag` 留空，然後按 **Run workflow**。
 3. 工作流程會從該提交的 `package.json` 讀取版本並建立遠端 tag；遠端安裝驗收通過後，才會建立 Release。
 
-如果驗收失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。
+如果驗收失敗，重新執行原本那次 workflow，就會沿用同一個提交的 tag；工作流程不會移動已存在的 tag。若只想驗收既有的 tag，取消勾選 `publish` 並填入該 tag。GitHub Pages 仍由獨立工作流程選擇正式 Release 部署。

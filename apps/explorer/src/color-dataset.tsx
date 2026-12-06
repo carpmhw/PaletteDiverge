@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { hexSchema } from '@palettediverge/palette-schema';
+import { useExplorerLocale } from './locale.ts';
 
 export type Attribution = { source: string; license: string };
 type Dataset = Attribution & { colors: string[] };
@@ -16,6 +17,7 @@ export function ColorDataset({ available, onUse }: {
   available: boolean;
   onUse: (colors: string[], attribution: Attribution) => void;
 }) {
+  const { text } = useExplorerLocale();
   const [dataset, setDataset] = useState<Dataset>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -57,11 +59,11 @@ export function ColorDataset({ available, onUse }: {
 
   return <section className="inspector" aria-labelledby="color-dataset-title">
     <div className="section-heading">
-      <h2 id="color-dataset-title">Color dataset</h2>
-      <p>Import a local JSON file with colors, source and license. Source and license are shown as declared by the file.</p>
+      <h2 id="color-dataset-title">{text('Color dataset')}</h2>
+      <p>{text('Import a local JSON file with colors, source and license. Source and license are shown as declared by the file.')}</p>
     </div>
     <div className="actions">
-      <label>Import color dataset<input type="file" accept=".json,application/json" disabled={busy}
+      <label>{text('Import color dataset')}<input type="file" accept=".json,application/json" disabled={busy}
         aria-invalid={Boolean(error)} aria-describedby={error ? 'color-dataset-error' : undefined} onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -69,14 +71,14 @@ export function ColorDataset({ available, onUse }: {
         }} /></label>
       <button type="button" disabled={!dataset || !available}
         onClick={() => dataset && onUse(dataset.colors, { source: dataset.source, license: dataset.license })}>
-        Use dataset anchors
+        {text('Use dataset anchors')}
       </button>
     </div>
-    <p role="alert" id="color-dataset-error" className="error" hidden={!error}>{error}</p>
-    {!available && <p>Switch to a single mode or Brand paired to use dataset anchors.</p>}
+    <p role="alert" id="color-dataset-error" className="error" hidden={!error}>{text(error)}</p>
+    {!available && <p>{text('Switch to a single mode or Brand paired to use dataset anchors.')}</p>}
     {dataset && <>
-      <p className="metadata">Source: {dataset.source}<br />License: {dataset.license}</p>
-      <ul aria-label="Dataset anchors" className="anchor-swatches">
+      <p className="metadata">{text('Source:')} {dataset.source}<br />{text('License:')} {dataset.license}</p>
+      <ul aria-label={text('Dataset anchors')} className="anchor-swatches">
         {dataset.colors.map((color) => <li key={color}><span aria-hidden="true" style={{ backgroundColor: color }} />{color}</li>)}
       </ul>
     </>}

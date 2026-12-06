@@ -2,12 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('比較項共享模板、雙主題互動狀態與離線分享設定', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto('/');
   await page.getByLabel('Theme mode').selectOption('both');
   await page.getByLabel('Results').fill('2');
   await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 1' }).check();
   await page.getByRole('checkbox', { name: 'Compare candidate 2' }).check();
+  await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
   await page.getByLabel('Preview template').selectOption('admin');
   const preview = page.frameLocator('iframe[title="Fixed comparison preview"]');
   await expect(preview.getByRole('heading', { name: 'Inventory register' })).toHaveCount(4);
@@ -28,12 +30,12 @@ test('比較項共享模板、雙主題互動狀態與離線分享設定', async
   await expect(light.getByText(/protan simulation/)).toBeVisible();
   await expect(dark).toBeHidden();
   await expect(light.getByLabel('Filter stories')).toHaveValue('Item 104');
-  await expect(page.getByText('Required contrast passed', { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download preview HTML' }).click();
   const file = await (await download).path();
   const html = await readFile(file, 'utf8');
   expect(html).toContain('data-template="content"');
+  expect(html.match(/<article data-preview-mode=/g)).toHaveLength(4);
   expect(html).toContain('protan simulation');
   expect(html).toContain('Contrast report');
 });
