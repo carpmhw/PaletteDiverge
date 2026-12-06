@@ -1,5 +1,6 @@
 name: Deploy Explorer to GitHub Pages
 
+# 手動入口用於回退或重新部署；Publish release 成功後會以 workflow_call 部署同一個 Release。
 on:
   workflow_dispatch:
     inputs:
@@ -7,13 +8,19 @@ on:
         description: Published release tag to deploy (or redeploy for rollback)
         required: true
         type: string
+  workflow_call:
+    inputs:
+      tag:
+        description: Published release tag to deploy
+        required: true
+        type: string
+    outputs:
+      url:
+        description: Deployed GitHub Pages URL
+        value: ${{ jobs.deploy.outputs.url }}
 
 permissions:
   contents: read
-
-concurrency:
-  group: explorer-pages
-  cancel-in-progress: false
 
 jobs:
   prepare:
@@ -44,12 +51,68 @@ jobs:
   deploy:
     needs: prepare
     runs-on: ubuntu-latest
+    # 並行控制放在 job 層級，手動執行與被 Publish release 呼叫時都會依序部署。
+    concurrency:
+      group: explorer-pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
+    outputs:
+      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/deploy-pages@v4
         id: pages
+
+  # 以部署的 tag 版本的驗收測試核對實際網址；Pages 有傳播延遲，因此有上限地重試。
+  accept:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      PAGES_URL: ${{ needs.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Check for the deployment acceptance test
+        id: spec
+        shell: bash
+        run: |
+          if [[ -f tests/e2e/deployment.spec.ts ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "$RELEASE_TAG has no deployment acceptance test; acceptance skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.spec.outputs.present == 'true'
+        uses: pnpm/action-setup@v4
+      - if: steps.spec.outputs.present == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - if: steps.spec.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.spec.outputs.present == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.spec.outputs.present == 'true'
+        name: Accept the deployed Explorer
+        shell: bash
+        run: |
+          url="$PAGES_URL"
+          [[ "$url" == */ ]] || url="$url/"
+          for attempt in 1 2 3 4 5; do
+            if EXPLORER_BASE_URL="$url" EXPLORER_VERSION="${RELEASE_TAG#v}" pnpm exec playwright test deployment.spec.ts; then
+              echo "Deployment acceptance passed for $RELEASE_TAG at $url." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt failed; waiting for GitHub Pages to update."
+            sleep 30
+          done
+          echo "::error::Deployment acceptance failed for $RELEASE_TAG at $url."
+          exit 1
