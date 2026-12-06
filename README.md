@@ -221,11 +221,11 @@ node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format cs
 
 ## Agent Skill
 
-`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下指令已用 Skills CLI `1.10.1` 驗證，直接從 GitHub 安裝：
+`skills/color-exploration` 讓 AI Agent 依照固定流程使用這套工具：生成候選、提供預覽、等你選定後才匯出，並在取得明確同意後才修改網站。以下使用最新的 Skills CLI，直接從 GitHub 安裝：
 
 ```sh
-npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --list
-npx --yes skills@1.10.1 add carpmhw/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
+npx --yes skills@latest add carpmhw/PaletteDiverge --list
+npx --yes skills@latest add carpmhw/PaletteDiverge --skill color-exploration -a codex claude-code opencode -y
 ```
 
 - 這樣會追蹤預設分支；要固定版本時，在來源後加上 `@<tag-or-sha>`，例如 `carpmhw/PaletteDiverge@v3.0.0`。已經 clone 儲存庫時，也可以把 `carpmhw/PaletteDiverge` 換成本機路徑。
@@ -245,15 +245,17 @@ Explorer 是純靜態網站。GitHub Pages、任何靜態主機和 Docker 都使
 
 1. 在儲存庫的 **Settings → Pages → Build and deployment** 選擇 **GitHub Actions**。
 2. 從預設分支執行 **Deploy Explorer to GitHub Pages**，並填入已公開的正式 Release tag。工作流程會驗證 `SHA256SUMS`、解開 `explorer-static.tar.gz`，並回報實際的 Pages URL。
-3. 用回報的 URL（結尾要有 `/`）執行驗收：
+3. 將下列 URL 換成工作流程回報的 URL（結尾要有 `/`），並在提示時輸入這次部署使用的 tag：
 
 ```sh
-EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
-  EXPLORER_VERSION=4.1.0 \
+printf '輸入本次部署的 Release tag：'
+read -r DEPLOYED_TAG && [ -n "$DEPLOYED_TAG" ] &&
+  EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
+  EXPLORER_VERSION="${DEPLOYED_TAG#v}" \
   corepack pnpm exec playwright test deployment.spec.ts
 ```
 
-如需回退，用同一個工作流程指定上一個已驗收的 tag，再對 Pages URL 重新執行驗收，並將 `EXPLORER_VERSION` 改為對應版號（不含 `v`）。
+如需回退，用同一個工作流程指定上一個已驗收的 tag，重新驗收時輸入這次回退使用的 tag。
 
 ### 其他靜態主機
 
@@ -264,14 +266,24 @@ EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
 
 ### Docker
 
-請從已驗收版本的原始碼建置：Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
+請在已驗收版本的儲存庫根目錄建置，映像標籤取自該版本的 `package.json`。Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
 
 ```sh
-docker build --tag palettediverge:4.1.0 .
-docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 palettediverge:4.1.0
+VERSION=$(node -p 'require("./package.json").version') &&
+  docker build --tag "palettediverge:$VERSION" . &&
+  docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 "palettediverge:$VERSION"
 ```
 
-在另一個終端設定 `EXPLORER_BASE_URL=http://127.0.0.1:8080/` 與 `EXPLORER_VERSION=4.1.0`，再執行同一個部署驗收測試。回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版 image，並以該版號重新執行驗收。
+在另一個終端從儲存庫根目錄執行驗收，預期版號取自目前容器使用的映像標籤：
+
+```sh
+IMAGE=$(docker inspect --format '{{.Config.Image}}' palette-explorer) &&
+  EXPLORER_BASE_URL='http://127.0.0.1:8080/' \
+  EXPLORER_VERSION="${IMAGE##*:}" \
+  corepack pnpm exec playwright test deployment.spec.ts
+```
+
+回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版映像，並重新執行上述驗收。
 
 <details>
 <summary>首次部署：從 v3.0.0 靜態包建立回退 image</summary>

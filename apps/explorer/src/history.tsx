@@ -39,7 +39,7 @@ export async function accessHistory(update?: (current: History) => History): Pro
 }
 
 // getRandomValues 也支援一般 HTTP 的靜態站，仍以可交換的 UUID v4 保存 ID。
-function createEntryId() {
+export function createEntryId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -47,11 +47,10 @@ function createEntryId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-// 面板只保留使用者明確標記的候選；清空須獨立確認，不受探索重設影響。
+// 面板只負責瀏覽與管理紀錄；記錄目前色票的動作放在預覽旁。清空須獨立確認，不受探索重設影響。
 export function HistoryPanel({
-  active, history, busy, onHistory, onOpen,
+  history, busy, onHistory, onOpen,
 }: {
-  active?: Palette | ThemePair;
   history: History;
   busy: boolean;
   onHistory: (value: History) => void;
@@ -107,13 +106,6 @@ export function HistoryPanel({
 
   return <section className="inspector" aria-labelledby="history-title">
     <div className="section-heading"><h2 id="history-title">{text('History')}</h2><p>{text('Stored in this browser.')}</p></div>
-    {active && <div className="actions">
-      {historyStatusSchema.options.map((status) => <button type="button" key={status} onClick={() => {
-        void change((current) => ({
-          ...current, entries: [{ id: createEntryId(), createdAt: new Date().toISOString(), status, theme: active }, ...current.entries],
-        }));
-      }}>{text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}</button>)}
-    </div>}
     <p role="status">{text(notice)}</p>
     <div className="actions">
       <label>{text('Search seed')}<input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>

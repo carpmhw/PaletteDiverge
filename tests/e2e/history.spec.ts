@@ -65,3 +65,44 @@ test('排除拒絕歷史會讀取其他分頁剛寫入的紀錄', async ({ conte
   await page.getByText('Generation parameters', { exact: true }).click();
   await expect(page.locator('.parameters pre')).toContainText(/"exclude":\[\{"id":"dark-/);
 });
+
+test('在預覽旁直接記錄與匯出目前色票', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  const decisions = page.getByRole('group', { name: 'Actions for Palette 2' });
+  await decisions.getByRole('button', { name: 'Reject candidate' }).click();
+  await expect(decisions.getByRole('status')).toHaveText('Palette 2 recorded as rejected.');
+  await page.getByText('History tools', { exact: true }).click();
+  await expect(page.getByText(/dark · 20261205 · rejected/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveCount(1);
+  await decisions.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByLabel('Export format')).toBeFocused();
+  await expect(page.getByRole('group', { name: 'Actions for Palette 2' })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (1)', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Preview palette 1', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  const zh = page.getByRole('group', { name: '色票 1 的操作' });
+  await zh.getByRole('button', { name: '接受色票' }).click();
+  await expect(zh.getByRole('status')).toHaveText('已將色票 1 記錄為「已接受」。');
+  await expect(zh.getByRole('button', { name: '匯出', exact: true })).toBeVisible();
+});
+
+test('本機歷史無法寫入時保留目前預覽與勾選', async ({ page }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => { throw new DOMException('Storage unavailable', 'SecurityError'); };
+  });
+  await page.goto('/');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true }).check();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  const decisions = page.getByRole('group', { name: 'Actions for Palette 2' });
+  await decisions.getByRole('button', { name: 'Accept candidate' }).click();
+  await expect(decisions.getByRole('status')).toHaveText('Local history could not be saved.');
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toBeChecked();
+});

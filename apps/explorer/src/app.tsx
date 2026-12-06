@@ -3,11 +3,11 @@ import type { CSSProperties, FormEvent } from 'react';
 import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
-import type { History, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import type { History, HistoryStatus, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
-import { accessHistory, HistoryPanel } from './history.tsx';
+import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
 import { Inspiration } from './inspiration.tsx';
 import { ColorDataset } from './color-dataset.tsx';
 import type { Attribution } from './color-dataset.tsx';
@@ -34,6 +34,9 @@ export function App() {
   const [pairing, setPairing] = useState<ThemePair['strategy']>('paired');
   const [editMode, setEditMode] = useState<Mode>('dark');
   const [compared, setCompared] = useState<number[]>([]);
+  const [segment, setSegment] = useState(0);
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 48rem)').matches);
+  const [overflowing, setOverflowing] = useState(false);
   const [view, setView] = useState<WorkspaceView>('preview');
   const [runNumber, setRunNumber] = useState(0);
   const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number; warnings: string[] }>();
@@ -43,6 +46,8 @@ export function App() {
   const [errorDetails, setErrorDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<History>({ schemaVersion: 1, entries: [] });
+  // 記下結果屬於哪一批的哪一組，換色票後不再顯示舊的記錄訊息。
+  const [decision, setDecision] = useState<{ key: string; status?: HistoryStatus }>();
   const [excludeRejected, setExcludeRejected] = useState(false);
   const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
   const [vision, setVision] = useState<VisionMode>('original');
@@ -53,8 +58,12 @@ export function App() {
   const previewState = useRef(defaultPreviewState);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const specimens = useRef<HTMLDivElement>(null);
+  const previewsArea = useRef<HTMLDivElement>(null);
   const listOffset = useRef(0);
   const focusPreview = useRef(false);
+  const revealResults = useRef(false);
+  const focusExport = useRef(false);
+  const workspace = useRef<HTMLElement>(null);
   const importEpoch = useRef(0);
 
   // 以當前語言即時呈現，避免切換語言時重新產生色票。
@@ -74,6 +83,22 @@ export function App() {
   }, [view, inspected, palettes.length]);
 
   useEffect(() => {
+    // 新一批結果渲染後才捲動，讓工作區頂端對齊視窗；不收合表單，反覆調整 seed 時仍可直接回去修改。
+    if (!revealResults.current) return;
+    revealResults.current = false;
+    workspace.current?.scrollIntoView({ block: 'start' });
+    previewHeading.current?.focus({ preventScroll: true });
+  }, [runNumber]);
+
+  useEffect(() => {
+    // 匯出區在檢查檢視才渲染為可見，切換完成後再移交焦點。
+    if (view === 'inspect' && focusExport.current) {
+      focusExport.current = false;
+      document.getElementById('export-format')?.focus();
+    }
+  }, [view]);
+
+  useEffect(() => {
     // CSS 隱藏清單後，回到同一批色票再還原原先的位置。
     if (view === 'palettes' && specimens.current) specimens.current.scrollTop = listOffset.current;
   }, [view]);
@@ -91,6 +116,14 @@ export function App() {
     setCandidates((current) => ({ palettes: [...current.palettes, candidate], inspected: current.palettes.length }));
     setView('preview');
   }
+
+  useEffect(() => {
+    // 與 CSS 斷點一致：窄畫面的比較改為一次一組，旋轉或縮放視窗時即時切換。
+    const query = matchMedia('(max-width: 48rem)');
+    const update = () => setNarrow(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     // 離開頁面時終止計算，已取消的回覆無法覆蓋新的結果。
@@ -141,6 +174,7 @@ export function App() {
       listOffset.current = 0;
       if (specimens.current) specimens.current.scrollTop = 0;
       setView('preview');
+      revealResults.current = candidates.length > 0;
       setRunNumber((number) => number + 1);
       const warnings = dual
         ? modes.flatMap((mode) => result.diagnostics[mode].warnings.map((warning) => `${mode}: ${warning}`))
@@ -249,7 +283,10 @@ export function App() {
   const anchorMatch = activePalette && request?.seed === activePalette.seed && request.anchors?.length
     ? closestAnchor(activePalette.tokens.accent.hex, request.anchors) : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
-  const visiblePalettes = view === 'compare' ? selectedPalettes : activeCandidate ? [activeCandidate] : [];
+  const shownSegment = Math.min(segment, Math.max(compared.length - 1, 0));
+  const visibleNumbers = view !== 'compare' ? (activeCandidate ? [inspected] : [])
+    : narrow ? compared.slice(shownSegment, shownSegment + 1) : compared;
+  const visiblePalettes = visibleNumbers.map((index) => palettes[index]);
   const previewIncludesPair = visiblePalettes.some((candidate) => 'pairId' in candidate);
   const summaries = useMemo(() => summarizeCandidates(palettes.slice(0, generation?.count ?? 0)
     .flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), locale), [palettes, generation?.count, locale]);
@@ -262,15 +299,54 @@ export function App() {
     : `${generation.count} of ${generation.request.count} ${generation.request.mode === 'both' ? 'theme pairs' : 'palettes'} found.`);
   const status = message ? text(message) : error ? '' : [generatedMessage, locale === 'en' && generation?.warnings.join(' ')].filter(Boolean).join(' ');
 
-  // 分享檔與目前檢視使用相同候選集，避免誤匯出其他已勾選的色票。
+  const activeCaption = `${text(activePair ? 'Theme pair' : 'Palette')} ${inspected + 1}`;
+  const decisionKey = `${runNumber}:${inspected}:${palettes.length}`;
+
+  // 在使用者做判斷的地方直接寫入歷史；寫入失敗只顯示訊息，不影響預覽、勾選與檢視。
+  async function record(status: HistoryStatus) {
+    const theme = activeCandidate;
+    if (!theme) return;
+    try {
+      setHistory(await accessHistory((current) => ({
+        ...current, entries: [{ id: createEntryId(), createdAt: new Date().toISOString(), status, theme }, ...current.entries],
+      })));
+      setDecision({ key: decisionKey, status });
+    } catch {
+      setDecision({ key: decisionKey });
+    }
+  }
+
+  // 匯出沿用檢查檢視的格式與複製／下載流程，這裡只負責把使用者帶過去。
+  function openExport() {
+    if (view === 'inspect') {
+      document.getElementById('export-format')?.focus();
+      return;
+    }
+    focusExport.current = true;
+    setView('inspect');
+  }
+
+  // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣。
   function downloadPreview() {
-    const url = URL.createObjectURL(new Blob([renderPreview(visiblePalettes, false, undefined, { ...previewOptions, summaries })], { type: 'text/html' }));
+    const url = URL.createObjectURL(new Blob([renderPreview(view === 'compare' ? selectedPalettes : visiblePalettes, false, undefined, { ...previewOptions, summaries })], { type: 'text/html' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `palette-${template}.html`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  useEffect(() => {
+    // 比較區寬度會隨視窗與勾選數改變；只在真的需要橫向捲動時顯示提示。
+    const area = previewsArea.current;
+    if (!area) {
+      setOverflowing(false);
+      return;
+    }
+    const observer = new ResizeObserver(() => setOverflowing(area.scrollWidth > area.clientWidth + 1));
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [view, visiblePalettes.length]);
+
   const distances = modes.map((mode) => {
     const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
     return samples.flatMap((palette, index) => samples.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)));
@@ -375,7 +451,7 @@ export function App() {
              {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>{text('Remove project settings')}</button>}
              </details>
           </section>
-          <section className="compare-section" aria-labelledby="compare-title">
+          <section className="compare-section" aria-labelledby="compare-title" ref={workspace}>
             <div className="section-heading">
               <h2 id="compare-title">{text('Workspace')}</h2>
               {palettes.length > 0 && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
@@ -429,6 +505,19 @@ export function App() {
                   </div>
                 </div>
                 <div className="workspace-panel">
+                  {view !== 'compare' && activeCandidate && <div className="decision-bar" role="group"
+                    aria-label={locale === 'zh-TW' ? `${activeCaption} 的操作` : `Actions for ${activeCaption}`}>
+                    <strong>{activeCaption}</strong>
+                    <div className="actions">
+                      {(['accepted', 'rejected', 'saved'] as const).map((status) => <button type="button" key={status} onClick={() => void record(status)}>
+                        {text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}
+                      </button>)}
+                      <button type="button" onClick={openExport}>{text('Export')}</button>
+                    </div>
+                    <p role="status">{decision?.key === decisionKey && (!decision.status ? text('Local history could not be saved.')
+                      : locale === 'zh-TW' ? `已將${activeCaption} 記錄為「${text(decision.status)}」。`
+                        : `${activeCaption} recorded as ${decision.status}.`)}</p>
+                  </div>}
                   <div hidden={view === 'inspect'}>
                     <h3 ref={previewHeading} tabIndex={-1}>{text(view === 'compare' ? 'Comparison' : 'Preview')}</h3>
                     {view !== 'compare' && activeCandidate && <p className="metadata">{locale === 'zh-TW' ? '正在預覽' : 'Previewing'} {text(activePair ? 'Theme pair' : 'Palette')} {inspected + 1}</p>}
@@ -445,9 +534,14 @@ export function App() {
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
                     {view === 'compare' && distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">{text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
+                    {view === 'compare' && narrow && compared.length > 1 && <div className="segments actions" role="group" aria-label={text('Compared palettes')}>
+                      {compared.map((number, index) => <button type="button" key={number} aria-pressed={index === shownSegment} onClick={() => setSegment(index)}>
+                        {text('pairId' in palettes[number] ? 'Theme pair' : 'Palette')} {number + 1}
+                      </button>)}
+                    </div>}
                     {visiblePalettes.flatMap((candidate, index) => {
                       const pair = 'pairId' in candidate;
-                      const number = (view === 'compare' ? compared[index] : inspected) + 1;
+                      const number = visibleNumbers[index] + 1;
                       return (pair ? [candidate.dark, candidate.light] : [candidate]).map((palette) => {
                         const summary = summaries.find(({ id, mode }) => id === palette.id && mode === palette.mode);
                         return summary && <p className="metadata preview-summary" key={`${number}:${palette.mode}`}>
@@ -456,12 +550,17 @@ export function App() {
                         </p>;
                       });
                     })}
-                    {visiblePalettes.length > 0 ? <div className="previews"
+                    {view === 'compare' && overflowing && <p className="field-help">{text('Scroll sideways to see every compared palette.')}</p>}
+                    {view === 'compare' && !narrow && compared.length > 2 && <p className="field-help">{locale === 'zh-TW'
+                      ? `下方還有 ${compared.length - 2} 組比較中的色票，請在比較區內往下捲動。`
+                      : `${compared.length - 2} more compared ${compared.length === 3 ? 'palette' : 'palettes'} below. Scroll inside the comparison to see ${compared.length === 3 ? 'it' : 'them'}.`}</p>}
+                    {visiblePalettes.length > 0 ? <div className="previews" ref={previewsArea}
                       role={view === 'compare' ? 'region' : undefined}
                       aria-label={view === 'compare' ? text('Fixed comparison preview') : undefined}
                       tabIndex={view === 'compare' ? 0 : undefined}
+                      data-tall={view === 'compare' && (visiblePalettes.length > 2 || previewIncludesPair) ? '' : undefined}
                       style={view === 'compare' && visiblePalettes.length > 1
-                        ? { '--comparison-width': `${visiblePalettes.length * 30 + 1}rem` } as CSSProperties : undefined}>
+                        ? { '--comparison-width': `${Math.min(visiblePalettes.length, 2) * 30 + 1}rem` } as CSSProperties : undefined}>
                       <iframe ref={preview} data-paired={previewIncludesPair} onLoad={() => preview.current?.contentWindow?.postMessage({
                         type: 'palette-restore-preview', ...previewState.current,
                       }, '*')} title={view === 'compare' ? text('Fixed comparison preview')
@@ -504,7 +603,7 @@ export function App() {
         </div>
         <details className="disclosure">
           <summary>{text('History tools')}</summary>
-          <HistoryPanel active={activeCandidate} history={history} busy={busy} onHistory={setHistory} onOpen={(theme) => {
+          <HistoryPanel history={history} busy={busy} onHistory={setHistory} onOpen={(theme) => {
             const restored = 'pairId' in theme
               ? updateThemePair(theme, restorePalette(theme.dark), restorePalette(theme.light))
               : restorePalette(theme);
