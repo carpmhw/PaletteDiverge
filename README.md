@@ -5,7 +5,7 @@
 **從可重現的深色、淺色或雙主題候選中，選出網站的配色主題。**
 
 [![CI](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml/badge.svg)](https://github.com/carpmhw/PaletteDiverge/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-4.0.0-blue)
+![Version](https://img.shields.io/badge/version-4.1.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
@@ -182,7 +182,7 @@ Explorer 是純靜態網站。GitHub Pages、任何靜態主機和 Docker 都使
 
 ```sh
 EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
-  EXPLORER_VERSION=4.0.0 \
+  EXPLORER_VERSION=4.1.0 \
   corepack pnpm exec playwright test deployment.spec.ts
 ```
 
@@ -200,11 +200,11 @@ EXPLORER_BASE_URL='https://carpmhw.github.io/PaletteDiverge/' \
 請從已驗收版本的原始碼建置：Node/pnpm 建置階段會產生 Explorer dist，Nginx runtime 只負責提供靜態檔案。
 
 ```sh
-docker build --tag palettediverge:4.0.0 .
-docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 palettediverge:4.0.0
+docker build --tag palettediverge:4.1.0 .
+docker run --rm --name palette-explorer -p 127.0.0.1:8080:80 palettediverge:4.1.0
 ```
 
-在另一個終端設定 `EXPLORER_BASE_URL=http://127.0.0.1:8080/` 與 `EXPLORER_VERSION=4.0.0`，再執行同一個部署驗收測試。回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版 image，並以該版號重新執行驗收。
+在另一個終端設定 `EXPLORER_BASE_URL=http://127.0.0.1:8080/` 與 `EXPLORER_VERSION=4.1.0`，再執行同一個部署驗收測試。回退時，先執行 `docker stop palette-explorer`，再用相同參數啟動部署前保留的上一版 image，並以該版號重新執行驗收。
 
 <details>
 <summary>首次部署：從 v3.0.0 靜態包建立回退 image</summary>
