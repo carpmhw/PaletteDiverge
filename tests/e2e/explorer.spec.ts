@@ -14,9 +14,9 @@ test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ co
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: /Inspect palette/ })).toHaveCount(12);
   for (const index of [2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
-  await expect(page.locator('iframe')).toHaveCount(4);
+  await expect(page.frameLocator('iframe').locator('.sample')).toHaveCount(4);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 5', exact: true })).toBeDisabled();
-  await expect(page.frameLocator('iframe').first().getByRole('heading', { name: 'Sprint overview' })).toBeVisible();
+  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Sprint overview' })).toHaveCount(4);
   await page.getByRole('button', { name: 'Inspect palette 1', exact: true }).click();
   const request = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download JSON' }).click();

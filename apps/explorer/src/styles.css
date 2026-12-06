@@ -63,6 +63,11 @@ button:disabled { cursor: default; color: var(--muted); }
 .primary-button:disabled { background: #66666b; }
 :is(input[type="checkbox"], input[type="range"]) { accent-color: var(--ink); }
 input[type="file"] { font-size: .79rem; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.anchor-swatches { display: flex; flex-wrap: wrap; gap: .65rem; list-style: none; padding: 0; }
+.anchor-swatches li { display: flex; align-items: center; gap: .35rem; }
+.anchor-swatches span { inline-size: 1rem; block-size: 1rem; border: 1px solid currentColor; }
 
 .compare-section { padding: 1.2rem 0 1.25rem 1.25rem; min-inline-size: 0; }
 .empty { display: grid; align-content: center; min-block-size: 18rem; padding: 2rem; margin-block-start: .8rem; background: #e9e9e6; border-radius: .45rem; }

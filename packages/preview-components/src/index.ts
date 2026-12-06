@@ -1,6 +1,34 @@
 import { cssVariables } from '@palettediverge/palette-export';
+import { simulateVision } from '@palettediverge/color-engine';
+import type { VisionMode } from '@palettediverge/color-engine';
 import { lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { Palette, ThemePair } from '@palettediverge/palette-schema';
+
+export const previewTemplates = {
+  dashboard: {
+    label: 'Dashboard', brand: 'Fieldwork', caption: 'Workspace / Atlas', heading: 'Sprint overview',
+    description: '15 changes across four workstreams.', chart: 'Changes by workstream',
+    categories: ['Build 5', 'Design 4', 'Review 2', 'Ship 4'], rows: ['Interface', 'API review', 'Release'],
+    table: 'Recent work', item: 'Task', filter: 'Filter tasks', dialog: 'Review sprint',
+    order: ['chart', 'toolbar', 'table'],
+  },
+  admin: {
+    label: 'Administration', brand: 'Inventory', caption: 'Operations / Stock', heading: 'Inventory register',
+    description: '15 items across four warehouses.', chart: 'Items by warehouse',
+    categories: ['North 5', 'South 4', 'East 2', 'West 4'], rows: ['Item 104', 'Item 109', 'Item 128'],
+    table: 'Warehouse records', item: 'Item', filter: 'Filter items', dialog: 'Review inventory',
+    order: ['toolbar', 'table', 'chart'],
+  },
+  content: {
+    label: 'Content website', brand: 'The Bulletin', caption: 'Library / Issue 12', heading: 'Stories from the coast',
+    description: '15 stories across four sections.', chart: 'Stories by section',
+    categories: ['Field 5', 'People 4', 'Notes 2', 'Maps 4'], rows: ['The tide chart', 'Harbor notes', 'A path inland'],
+    table: 'Reading list', item: 'Story', filter: 'Filter stories', dialog: 'Review story',
+    order: ['table', 'chart', 'toolbar'],
+  },
+} as const;
+export type PreviewTemplate = keyof typeof previewTemplates;
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode };
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -9,8 +37,8 @@ const previewStyles = `
   body:has(.embedded) { background: ${previewCanvas}; }
   .page { padding: clamp(.75rem, 3vw, 2.5rem); }
   .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.25rem; }
-  .compare.dual { grid-template-columns: minmax(0, 1fr); }
-  .pair-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.25rem; }
+  .compare.dual { grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); }
+  .pair-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.25rem; }
   .compare article { min-inline-size: 0; }
   .compare h2 { font-size: 1.05rem; }
   .embedded.dual { padding: .65rem; background: #18181b; }
@@ -76,6 +104,7 @@ const previewStyles = `
   .help span { display: none; }
   .help:is(:focus-within, :hover) span { display: inline; }
   .report { margin-block: .75rem; }
+  .vision-hint { margin: .65rem 0; padding: .45rem; border: 1px solid currentColor; }
 `;
 
 // 種子、版本等自由文字只進入 HTML 文字節點，避免被解析為標記。
@@ -84,28 +113,37 @@ function escapeText(text: string): string {
 }
 
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
-function sample(palette: Palette, index: number): string {
-  return `<div class="sample" data-theme="${palette.mode}" style="${cssVariables(palette.tokens)}">
-    <header><strong>Fieldwork</strong><span class="muted">Workspace / Atlas</span></header>
+function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode): string {
+  const data = previewTemplates[template];
+  const display = simulateVision(palette.tokens, vision, palette.mode);
+  const sections = {
+    chart: `<figure class="raised"><figcaption>${data.chart}</figcaption>
+          <div class="bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <ul class="chart-key">${data.categories.map((name) => `<li>${name}</li>`).join('')}</ul>
+        </figure>`,
+    toolbar: `<div class="toolbar"><label>${data.filter} <input type="text" size="11"></label>
+          <button type="button" class="primary" data-open="detail-${index}">Review</button>
+          <button type="button" disabled>Archive</button>
+        </div>`,
+    table: `<div class="table-scroll" tabindex="0" role="region" aria-label="${data.table}">
+          <table><caption>${data.table}</caption><thead><tr><th scope="col">${data.item}</th><th scope="col">Status</th></tr></thead>
+            <tbody><tr><th scope="row">${data.rows[0]}</th><td><span class="badge success">✓ Ready</span></td></tr>
+            <tr><th scope="row">${data.rows[1]}</th><td><span class="badge warning">! Pending</span></td></tr>
+            <tr><th scope="row">${data.rows[2]}</th><td><span class="badge danger">× Blocked</span></td></tr></tbody>
+          </table>
+        </div>`,
+  };
+  const hints = display.similar.map((roles) => roles.map((role) => data.categories[Number(role.slice(-1)) - 1]).join(' / '));
+  const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} simulation. `
+    + 'It is not diagnostic, does not guarantee color recognition, and does not change the contrast report.'
+    + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
+  return `${hint}<div class="sample" data-template="${template}" data-theme="${palette.mode}" style="${cssVariables(display.tokens)}">
+    <header><strong>${data.brand}</strong><span class="muted">${data.caption}</span></header>
     <div class="workspace">
       <nav aria-label="Sample navigation"><span class="selected">Overview</span><a href="#work-${index}">Activity</a></nav>
       <div class="card" id="work-${index}">
-        <h3>Sprint overview</h3><p class="muted">15 changes across four workstreams.</p>
-        <figure class="raised"><figcaption>Changes by workstream</figcaption>
-          <div class="bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <ul class="chart-key"><li>Build 5</li><li>Design 4</li><li>Review 2</li><li>Ship 4</li></ul>
-        </figure>
-        <div class="toolbar"><label>Filter tasks <input type="text" size="11"></label>
-          <button type="button" class="primary" data-open="detail-${index}">Review</button>
-          <button type="button" disabled>Archive</button>
-        </div>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Example task table">
-          <table><caption>Recent work</caption><thead><tr><th scope="col">Task</th><th scope="col">Status</th></tr></thead>
-            <tbody><tr><th scope="row">Interface</th><td><span class="badge success">✓ Ready</span></td></tr>
-            <tr><th scope="row">API review</th><td><span class="badge warning">! Pending</span></td></tr>
-            <tr><th scope="row">Release</th><td><span class="badge danger">× Blocked</span></td></tr></tbody>
-          </table>
-        </div>
+        <h3>${data.heading}</h3><p class="muted">${data.description}</p>
+        ${data.order.map((section) => sections[section]).join('')}
         <div class="toolbar"><p class="badge info">ⓘ Sample data</p>
           <div class="help"><button type="button" aria-describedby="tip-${index}">Help</button>
             <span id="tip-${index}" role="tooltip">These rows are the same in every preview.</span></div>
@@ -113,31 +151,34 @@ function sample(palette: Palette, index: number): string {
       </div>
     </div>
     <dialog id="detail-${index}" aria-labelledby="title-${index}">
-      <h1 id="title-${index}">Review sprint</h1><p>Preview of the dialog surface and text.</p>
+      <h1 id="title-${index}">${data.dialog}</h1><p>Preview of the dialog surface and text.</p>
       <form method="dialog"><button autofocus>Close</button></form>
     </dialog>
   </div>`;
 }
 
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
-export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both'): string {
+export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
+  { template = 'dashboard', vision = 'original' }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
+  const bareSample = embedded && !dual && themes.length === 1;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
     : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   const panels = palettes.map(({ palette, title, group }, index) => {
-    if (embedded && !dual) return sample(palette, index);
+    const content = sample(palette, index, template, vision);
+    if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const heading = !embedded && group !== undefined ? `Theme pair ${group + 1} · ${title}` : title;
+    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${group + 1} · ${title}` : title;
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
-    if (embedded) return `${article}${sample(palette, index)}</article>`;
+    if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map(({ foreground, background, ratio, required, pass }) =>
       `<tr><th scope="row">${foreground} / ${background}</th><td>${ratio.toFixed(2)}</td><td>${required}</td><td>${required === 0 ? 'Decorative' : pass ? 'Pass' : 'Fail'}</td></tr>`,
     ).join('');
     return `${article}
       <p class="meta">Seed: ${escapeText(palette.seed)} · Engine: ${escapeText(palette.engineVersion)}</p>
-      ${sample(palette, index)}
+      ${content}
       <details class="report"><summary>Contrast report</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Contrast report">
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details></article>`;
@@ -155,39 +196,49 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><style>${previewStyles}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
-${embedded ? (dual ? views : groupedPanels) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${views}`}
+${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${views}`}
 </main><script>
   for (const button of document.querySelectorAll('[data-open]')) {
     button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
   }
+  // 同一比較只使用一個文件，所以單主題及雙主題都能共用範例欄位狀態。
+  const fields = [...document.querySelectorAll('.sample input')];
   const mode = document.getElementById('preview-mode');
+  // 嵌入頁在重繪前回報暫存狀態，離線分享檔維持可重現的預設範例。
+  const remember = () => {
+    if (window.parent !== window) window.parent.postMessage({
+      type: 'palette-preview-state', filter: fields[0]?.value ?? '', mode: mode?.value ?? 'both',
+    }, '*');
+  };
+  for (const field of fields) {
+    field.addEventListener('input', () => {
+      for (const other of fields) {
+        if (other !== field) other.value = field.value;
+      }
+      remember();
+    });
+  }
+  let update = () => {};
   if (mode) {
     const system = matchMedia('(prefers-color-scheme: dark)');
     const panels = [...document.querySelectorAll('[data-preview-mode]')];
-    // 共用示範欄位的值；即使只顯示其中一個模式，切換後仍保留同樣的內容。
-    const fields = new Map();
-    for (const panel of panels) {
-      const group = panel.dataset.previewGroup;
-      if (group === undefined) continue;
-      const field = panel.querySelector('input');
-      if (!fields.has(group)) fields.set(group, []);
-      fields.get(group).push(field);
-      field.addEventListener('input', () => {
-        for (const other of fields.get(group)) {
-          if (other !== field) other.value = field.value;
-        }
-      });
-    }
-    const update = () => {
+    update = () => {
       const current = mode.value === 'system' ? (system.matches ? 'dark' : 'light') : mode.value;
       for (const panel of panels) {
-        panel.hidden = current !== 'both' && panel.dataset.previewMode !== current;
+        panel.hidden = panel.dataset.previewGroup !== undefined && current !== 'both' && panel.dataset.previewMode !== current;
         if (panel.hidden) panel.querySelector('dialog[open]')?.close();
       }
     };
-    mode.addEventListener('change', update);
+    mode.addEventListener('change', () => { update(); remember(); });
     system.addEventListener('change', update);
     update();
   }
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+    if (event.source !== window.parent || data?.type !== 'palette-restore-preview'
+      || typeof data.filter !== 'string' || !['both', 'system', 'dark', 'light'].includes(data.mode)) return;
+    for (const field of fields) field.value = data.filter;
+    if (mode) { mode.value = data.mode; update(); }
+  });
 </script></body></html>`;
 }

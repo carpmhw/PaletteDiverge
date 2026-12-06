@@ -4,4 +4,8 @@ Run `node "/actual/skill/path/scripts/color-explore.mjs" --help`. Use `generate`
 
 `generate` defaults to `--mode dark`; use `--mode light` for a single light palette or `--mode both --pairing paired|independent` for dual themes. `--anchors` supplies a JSON array of brand HEX values for paired exploration. For `both`, `--count` counts complete pairs, `pairs/001.json` is the round-trip document, and `palettes/001-dark.json` and `palettes/001-light.json` are individual modes. A pair file is accepted by `validate`, `compare`, `export`, and `preview`. `preview` also accepts the generation directory.
 
+History is opt-in. `history add <theme.json> --file <history.json> --status rejected` records an explicitly chosen rejected palette or pair. `history list`, `delete <id>`, `clear --yes`, `import <file>`, and `export --out <file>` all require `--file <history.json>`. `generate --history <history.json>` applies rejected fingerprints only to their respective modes. `--ignore-history` skips that file but does not disable an explicit `--exclude`.
+
+`extract <image> --seed <seed> --count <groups> --out anchors.json` reads a local PNG, JPEG or WebP without uploading it. Use the array with `generate --anchors anchors.json`. Generated artifacts with anchors include `anchor-report.json` showing the final accent’s distance from the closest reference.
+
 Exit codes: 0 satisfied, 1 execution error, 2 invalid input, 3 validation failed, 4 insufficient candidates (with partial output). `--json` keeps stdout machine readable; check stderr for execution and input failures.

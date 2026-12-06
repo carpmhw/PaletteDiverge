@@ -104,6 +104,24 @@ export const themePairSchema = z.strictObject({
   diagnostics: pairDiagnosticsSchema,
 });
 
+export const historyStatusSchema = z.enum(['accepted', 'rejected', 'saved']);
+export const historyEntrySchema = z.strictObject({
+  id: z.uuid(),
+  createdAt: z.iso.datetime(),
+  status: historyStatusSchema,
+  theme: z.union([paletteSchema, themePairSchema]),
+});
+export const historySchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  entries: z.array(historyEntrySchema).refine(
+    (entries) => new Set(entries.map(({ id }) => id)).size === entries.length,
+    { message: 'History entry IDs must be unique.' },
+  ),
+});
+export type History = z.infer<typeof historySchema>;
+export type HistoryEntry = z.infer<typeof historyEntrySchema>;
+export type HistoryStatus = z.infer<typeof historyStatusSchema>;
+
 export type Mode = z.infer<typeof modeSchema>;
 export type Harmony = z.infer<typeof harmonySchema>;
 export type TokenRole = z.infer<typeof tokenRoleSchema>;

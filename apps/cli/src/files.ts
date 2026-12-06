@@ -28,7 +28,7 @@ async function expectGenerationDirectory(path: string) {
       || !('schemaVersion' in marker) || marker.schemaVersion !== 1) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
-  const files = ['manifest.json', 'contrast-report.json', 'preview.html'];
+  const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'preview.html'];
   const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (item.isFile() && files.includes(item.name)) continue;
@@ -41,12 +41,8 @@ async function expectGenerationDirectory(path: string) {
   }
 }
 
-// 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。
-export async function writeArtifacts(
-  destination: string,
-  artifacts: ReadonlyMap<string, string>,
-  { force, directory, paired = false, skillRoot }: { force: boolean; directory: boolean; paired?: boolean; skillRoot?: string },
-) {
+// 鎖定與寫入前都用同一實體路徑規則，防止透過別名改寫安裝中的 Skill。
+export async function assertWritableDestination(destination: string, skillRoot?: string, directory = false) {
   const target = resolve(destination);
   if (skillRoot) {
     const installed = await realpath(skillRoot);
@@ -60,6 +56,16 @@ export async function writeArtifacts(
       throw new Error('Output must be outside the installed Skill directory.');
     }
   }
+  return target;
+}
+
+// 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。
+export async function writeArtifacts(
+  destination: string,
+  artifacts: ReadonlyMap<string, string>,
+  { force, directory, paired = false, skillRoot }: { force: boolean; directory: boolean; paired?: boolean; skillRoot?: string },
+) {
+  const target = await assertWritableDestination(destination, skillRoot, directory);
   const backup = `${target}.palette-backup`;
   if (directory && !(await status(target)) && await status(backup)) {
     await expectGenerationDirectory(backup);

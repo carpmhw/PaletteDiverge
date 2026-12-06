@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, updateThemePair } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, rejectedFingerprints, restorePalette, updateThemePair, visionModes } from '@palettediverge/color-engine';
+import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema } from '@palettediverge/palette-schema';
-import type { Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
-import { renderPreview } from '@palettediverge/preview-components';
+import type { History, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
+import { accessHistory, HistoryPanel } from './history.tsx';
+import { Inspiration } from './inspiration.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 
 const defaultSettings = { seed: '20261205', candidates: 512, count: 12, harmony: 'any' };
 const specimenRoles = ['background', 'surface', 'text', 'accent', 'accentSecondary'] as const;
 const modes = ['dark', 'light'] as const;
 type Candidate = Palette | ThemePair;
+type PreviewState = { filter: string; mode: string };
+const defaultPreviewState: PreviewState = { filter: '', mode: 'both' };
 
 // 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
 export function App() {
@@ -23,19 +29,40 @@ export function App() {
   const [compared, setCompared] = useState<number[]>([]);
   const [inspected, setInspected] = useState(0);
   const [runNumber, setRunNumber] = useState(0);
-  const [request, setRequest] = useState<ThemeRequest>();
+  const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number }>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<History>({ schemaVersion: 1, entries: [] });
+  const [excludeRejected, setExcludeRejected] = useState(false);
+  const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
+  const [vision, setVision] = useState<VisionMode>('original');
+  const [anchors, setAnchors] = useState<string[]>([]);
   const worker = useRef<Worker | null>(null);
+  const preview = useRef<HTMLIFrameElement>(null);
+  const previewState = useRef(defaultPreviewState);
 
   useEffect(() => {
     // 離開頁面時終止計算，已取消的回覆無法覆蓋新的結果。
     return () => worker.current?.terminate();
   }, []);
 
+  useEffect(() => {
+    // 只接受本頁預覽 iframe 的狀態，色覺或模板重繪時可以還原範例欄位。
+    const rememberPreview = (event: MessageEvent<unknown>) => {
+      const data = event.data;
+      if (event.source !== preview.current?.contentWindow || !data || typeof data !== 'object'
+        || !('type' in data) || data.type !== 'palette-preview-state'
+        || !('filter' in data) || typeof data.filter !== 'string'
+        || !('mode' in data) || typeof data.mode !== 'string') return;
+      previewState.current = { filter: data.filter, mode: data.mode };
+    };
+    window.addEventListener('message', rememberPreview);
+    return () => window.removeEventListener('message', rememberPreview);
+  }, []);
+
   // 生成時保留上一輪結果，只有目前的 Worker 能替換正在看的候選。
-  function generate(event: FormEvent) {
+  async function generate(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setMessage('Generating palettes…');
@@ -54,9 +81,10 @@ export function App() {
         return;
       }
       const { request: used, result } = event.data;
-      setRequest(used);
       const dual = 'pairs' in result;
       const candidates = dual ? result.pairs : result.palettes;
+      previewState.current = defaultPreviewState;
+      setGeneration({ request: used, count: candidates.length });
       setPalettes(candidates);
       setInspected(0);
       setCompared(candidates.length ? [0] : []);
@@ -74,8 +102,27 @@ export function App() {
       setMessage('');
       setError('The generation worker could not run. Reload and try again.');
     };
+    let excluded;
+    if (excludeRejected) {
+      try {
+        const current = await accessHistory();
+        if (worker.current !== active) return;
+        setHistory(current);
+        excluded = rejectedFingerprints(current);
+      } catch {
+        if (worker.current !== active) return;
+        active.terminate();
+        worker.current = null;
+        setBusy(false);
+        setMessage('');
+        setError('Local history could not be read. Try again or turn off history exclusions.');
+        return;
+      }
+    }
     active.postMessage({
       schemaVersion: 1, mode, ...settings, ...(mode === 'both' && { pairing }),
+      ...(excluded && { exclude: excluded }),
+      ...(anchors.length && (mode !== 'both' || pairing === 'paired') && { anchors }),
       locks: locks.background || locks.accent
         ? { ...(locks.background && { background: locks.background }), ...(locks.accent && { accent: locks.accent }) }
         : undefined,
@@ -97,11 +144,16 @@ export function App() {
     setMode('dark');
     setPairing('paired');
     setEditMode('dark');
+    setExcludeRejected(false);
+    setTemplate('dashboard');
+    setVision('original');
+    setAnchors([]);
     setLocks({ background: '', accent: '' });
     setPalettes([]);
     setCompared([]);
     setInspected(0);
-    setRequest(undefined);
+    setGeneration(undefined);
+    previewState.current = defaultPreviewState;
     setMessage('');
     setError('');
   }
@@ -123,9 +175,23 @@ export function App() {
   }
 
   const activeCandidate = palettes[inspected];
+  const request = generation && inspected < generation.count ? generation.request : undefined;
   const activePair = activeCandidate && 'pairId' in activeCandidate ? activeCandidate : undefined;
   const activePalette = activeCandidate && ('pairId' in activeCandidate ? activeCandidate[editMode] : activeCandidate);
+  const anchorMatch = activePalette && request?.seed === activePalette.seed && request.anchors?.length
+    ? closestAnchor(activePalette.tokens.accent.hex, request.anchors) : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
+  const previewOptions = { template, vision };
+
+  // 分享檔固定目前比較項及視覺設定，不把歷史、圖片或引數放進網址。
+  function downloadPreview() {
+    const url = URL.createObjectURL(new Blob([renderPreview(selectedPalettes, false, undefined, previewOptions)], { type: 'text/html' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `palette-${template}.html`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const distances = modes.map((mode) => {
     const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
     return samples.flatMap((palette, index) => samples.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)));
@@ -167,6 +233,11 @@ export function App() {
                 <label>Background HEX<input value={locks.background} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => setLocks({ ...locks, background: event.currentTarget.value })} /></label>
                 <label>Accent HEX<input value={locks.accent} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => setLocks({ ...locks, accent: event.currentTarget.value })} /></label>
               </fieldset>
+              <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> Exclude rejected history</label>
+              {anchors.length > 0 && (mode !== 'both' || pairing === 'paired') && <div className="actions">
+                <span>{anchors.length} inspiration anchors</span>
+                <button type="button" onClick={() => setAnchors([])}>Remove anchors</button>
+              </div>}
               <div className="actions">
                 <button type="submit" className="primary-button" disabled={busy}>Generate</button>
                 {busy && <button type="button" onClick={cancel}>Cancel</button>}
@@ -188,6 +259,16 @@ export function App() {
               <div className="empty"><h3>No palettes to compare</h3><p>Generate a set or import a palette JSON file.</p></div>
             ) : (
               <>
+                <div className="actions">
+                  <label>Preview template<select value={template} onChange={(event) => setTemplate(event.currentTarget.value as PreviewTemplate)}>
+                    {Object.entries(previewTemplates).map(([id, data]) => <option key={id} value={id}>{data.label}</option>)}
+                  </select></label>
+                  <label>Color vision<select value={vision} onChange={(event) => setVision(event.currentTarget.value as VisionMode)}>
+                    {visionModes.map((mode) => <option key={mode} value={mode}>{mode === 'original' ? 'Original' : mode}</option>)}
+                  </select></label>
+                  <button type="button" onClick={downloadPreview} disabled={selectedPalettes.length === 0}>Download preview HTML</button>
+                </div>
+                {vision !== 'original' && <p>Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.</p>}
                 <div className="specimens">
                   {palettes.map((candidate, index) => {
                     const pair = 'pairId' in candidate;
@@ -219,19 +300,14 @@ export function App() {
                   })}
                 </div>
                 {distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">Minimum selected distance ({modes[index]}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
-                <div className="previews">
-                  {selectedPalettes.map((candidate, index) => 'pairId' in candidate ? (
-                    <section key={compared[index]}>
-                      <h3>Theme pair {compared[index] + 1}</h3>
-                      <iframe title={`Theme pair ${compared[index] + 1} fixed preview`} sandbox="allow-scripts allow-forms" srcDoc={renderPreview([candidate], true)} />
-                    </section>
-                  ) : (
-                    <section key={compared[index]}>
-                      <h3>Palette {compared[index] + 1}</h3>
-                      <iframe title={`Palette ${compared[index] + 1} fixed preview`} sandbox="allow-scripts allow-forms" srcDoc={renderPreview([candidate], true)} />
-                    </section>
-                  ))}
-                </div>
+                {selectedPalettes.length > 0 && <div className="previews">
+                  <iframe ref={preview} onLoad={() => preview.current?.contentWindow?.postMessage({
+                    type: 'palette-restore-preview', ...previewState.current,
+                  }, '*')} title={selectedPalettes.length === 1
+                    ? `${'pairId' in selectedPalettes[0] ? 'Theme pair' : 'Palette'} ${compared[0] + 1} fixed preview`
+                    : 'Fixed comparison preview'}
+                  sandbox="allow-scripts allow-forms" srcDoc={renderPreview(selectedPalettes, true, undefined, previewOptions)} />
+                </div>}
               </>
             )}
           </section>
@@ -241,6 +317,7 @@ export function App() {
             <option value="dark">Dark</option><option value="light">Light</option>
           </select>
         </label>}
+        {anchorMatch && <p>Accent distance to <code>{anchorMatch.anchor}</code>: {anchorMatch.distance.toFixed(3)} ΔOK</p>}
         {activePalette && <Inspector
           key={`${runNumber}:${inspected}:${activePalette.mode}`}
           palette={activePalette}
@@ -255,6 +332,15 @@ export function App() {
             }));
           }}
         />}
+        <HistoryPanel active={activeCandidate} history={history} busy={busy} onHistory={setHistory} onOpen={(theme) => {
+          const restored = 'pairId' in theme
+            ? updateThemePair(theme, restorePalette(theme.dark), restorePalette(theme.light))
+            : restorePalette(theme);
+          setPalettes([...palettes, restored]);
+          setInspected(palettes.length);
+          setCompared([palettes.length]);
+        }} />
+        <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'} onUse={setAnchors} />
       </main>
       <footer>Local color exploration. Contrast figures apply to tested color pairs, not the entire site.</footer>
     </div>

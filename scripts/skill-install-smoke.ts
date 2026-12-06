@@ -154,6 +154,11 @@ function verifyLocal() {
     `]);
     assert.deepEqual(JSON.parse(probe), runner === 'sudo' ? [uid, gid] : [0, 0]);
     assert.ok(!existsSync(join(project, 'node_modules')));
+    // 實際取色使用兩個實色像素的 PNG；來源在隔離後才建立，不讀回工作區 fixtures。
+    writeFileSync(join(project, '參考 圖片.png'), Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR4nGP4z8AAQv8BD/kD/YURmXYAAAAASUVORK5CYII=',
+      'base64',
+    ));
     const commands: [string[], number][] = [
       [['--version', '--json'], 0],
       [['generate', '--seed', '20261205', '--count', '2', '--out', '色彩 成果'], 0],
@@ -165,6 +170,8 @@ function verifyLocal() {
       [['validate', 'dual/pairs/001.json', '--json'], 0],
       [['preview', 'dual', '--out', 'dual.html'], 0],
       [['export', 'dual/pairs/001.json', '--format', 'design', '--out', 'DESIGN.md'], 0],
+      [['history', 'add', 'dual/pairs/001.json', '--file', '本機 歷史.json', '--status', 'rejected'], 0],
+      [['extract', '參考 圖片.png', '--seed', '20261205', '--count', '2', '--out', '參考色.json'], 0],
       [['generate', '--seed', '20261205', '--candidates', '1', '--out', 'partial'], 4],
       [['export', '色彩 成果/palettes/001.json', '--format', 'css', '--out', join(isolated.path, 'protected.css')], 1],
       [['generate', '--seed', '20261205', '--count', '1', '--force', '--out', project], 1],
@@ -174,6 +181,7 @@ function verifyLocal() {
     assert.match(readFileSync(join(project, '離線 比較.html'), 'utf8'), /Dark Palette Preview/);
     assert.match(readFileSync(join(project, 'dual.html'), 'utf8'), /Theme Pair Preview/);
     assert.match(readFileSync(join(project, 'DESIGN.md'), 'utf8'), /## Dark[\s\S]+## Light/);
+    assert.deepEqual(JSON.parse(readFileSync(join(project, '參考色.json'), 'utf8')).sort(), ['#0000ff', '#ff0000']);
     if (process.env.PALETTE_SMOKE_ARTIFACTS) {
       const artifacts = process.env.PALETTE_SMOKE_ARTIFACTS;
       mkdirSync(artifacts, { recursive: true });
