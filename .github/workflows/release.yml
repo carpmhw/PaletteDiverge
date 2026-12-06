@@ -1,44 +1,106 @@
-name: Verify or publish release
+name: Publish release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing remote version tag (e.g. v1.0.0)
-        required: true
+        description: Existing tag for verify-only; leave blank to publish the version on main
+        required: false
         type: string
       publish:
         description: Publish the GitHub Release after verification
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
 
 jobs:
-  verify:
+  prepare:
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      contents: read
+      contents: write
     env:
-      RELEASE_TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
+      REQUESTED_TAG: ${{ inputs.tag }}
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
+      - name: Check release inputs
+        shell: bash
+        run: |
+          if [[ "$PUBLISH" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Select the main branch to publish a release."
+            exit 1
+          fi
+          if [[ "$PUBLISH" == false || -n "$REQUESTED_TAG" ]]; then
+            if [[ ! "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Enter an existing version tag such as v2.0.0."
+              exit 1
+            fi
+          fi
       - uses: actions/checkout@v6
         with:
-          ref: refs/tags/${{ inputs.tag }}
-      - name: Require successful cross-platform CI for this commit
+          ref: ${{ inputs.publish && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: ${{ inputs.publish }}
+      - name: Check CI and prepare the remote tag
+        id: release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           commit="$(git rev-parse HEAD)"
+          if [[ "$PUBLISH" == true ]]; then
+            version="$(git show HEAD:package.json | jq -er '.version | strings')"
+            if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::package.json must contain a stable release version (major.minor.patch)."
+              exit 1
+            fi
+            tag="v$version"
+            if [[ -n "$REQUESTED_TAG" && "$REQUESTED_TAG" != "$tag" ]]; then
+              echo "::error::The requested tag must match $tag from package.json."
+              exit 1
+            fi
+          else
+            tag="$REQUESTED_TAG"
+          fi
           conclusion="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$commit" \
             --status success --limit 1 --json conclusion --jq '.[0].conclusion // ""')"
           if [ "$conclusion" != success ]; then
-            echo "Required CI has not succeeded for $commit." >&2
+            echo "::error::Required CI has not succeeded for $commit."
             exit 1
           fi
+
+          # 重跑可沿用同一提交的 tag；附註式 tag 必須比較它指向的提交。
+          ref="refs/tags/$tag"
+          remote_refs="$(git ls-remote origin "$ref" "$ref^{}")"
+          if [[ -n "$remote_refs" ]]; then
+            remote_commit="$(awk -v ref="$ref" '$2 == ref { tag = $1 } $2 == ref "^{}" { commit = $1 } END { print commit ? commit : tag }' <<< "$remote_refs")"
+            if [[ "$remote_commit" != "$commit" ]]; then
+              echo "::error::$tag points to $remote_commit instead of $commit."
+              exit 1
+            fi
+          elif [[ "$PUBLISH" == true ]]; then
+            git push origin "$commit:$ref"
+          else
+            echo "::error::Remote tag $tag does not exist."
+            exit 1
+          fi
+          printf 'tag=%s\ncommit=%s\n' "$tag" "$commit" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
@@ -69,14 +131,14 @@ jobs:
           path: release/
 
   publish:
-    needs: verify
+    needs: [prepare, verify]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v7
         with:
