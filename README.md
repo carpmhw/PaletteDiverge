@@ -1,6 +1,6 @@
 # PaletteDiverge
 
-![Version](https://img.shields.io/badge/version-2.0.0-blue)
+![Version](https://img.shields.io/badge/version-3.0.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
@@ -37,6 +37,12 @@ node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
 
 預設為 `dark`。雙主題以完整組計數；`paired` 共享品牌方向，可指定 `--anchors`；`independent` 分開取樣。雙主題輸出含 `pairs/`、個別 palette JSON 與分模式診斷。
 
+`history add <palette-or-pair.json> --file history.json --status saved|accepted|rejected` 明確記錄選定候選。`history add <history.json>` 或 `history import <history.json>` 可將 Explorer 匯出的紀錄按 ID 合併並保留原狀態。`history list`、`delete <id>`、`clear --yes` 和 `export --out <copy.json>` 也都須指定 `--file`。`generate --history history.json` 只排除拒絕的同模式樣本；`--ignore-history` 不讀取歷史檔，既有 `--exclude` 仍生效。
+
+若寫入歷史時另一個 CLI 正在使用同一檔案，該操作會回報鎖定並可重試。若寫入程序被強制終止，確認沒有程序在寫入後，移除錯誤訊息所列的 `.palette-history-lock` 再重試。
+
+本機取色：`extract inspiration.webp --seed 20261205 --count 5 --out anchors.json`；將輸出交給 `generate --anchors anchors.json`。生成時另輸出 `anchor-report.json`，列出主色與最接近的參考色之間的 OKLab 距離。
+
 匯出支援 CSS、JSON 和 DTCG 2025.10。選定方案後可再使用 `export --format design --out ./DESIGN.md`。CSS 使用 `[data-theme="dark"]` 與 `[data-theme="light"]` 隔離作用範圍；可匯出合併的配對 CSS 或分別匯出兩個 palette。離線 `preview.html` 可切換系統偏好、手動模式或並排。
 
 ## Palette Explorer
@@ -44,6 +50,8 @@ node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
 啟動開發：`corepack pnpm --filter explorer dev`。建置：`corepack pnpm --filter explorer build`，產物位於 `apps/explorer/dist`，以靜態 HTTP 服務開啟。Explorer 可獨立使用，無需安裝 Skill。
 
 在 Explore 選擇深色、淺色或雙主題，再以 seed 生成配色，可鎖住背景及主色。Compare 最多比較四個候選，雙主題預覽能切換或並排，工具外框維持固定。Inspect 可選擇模式、編輯並重新驗證，或複製及下載 token。全部運算在瀏覽器執行。
+
+比較區可切換 Dashboard、管理後台與內容網站模板，並下載目前比較的離線 HTML。Protan、deutan、tritan 模擬會提示可能相似的圖表類別，不修改原始 tokens 或對比報告，也不是診斷工具。
 
 ## 安裝 Agent Skill
 
@@ -58,7 +66,7 @@ npx --yes skills@1.10.1 add /path/to/PaletteDiverge --skill color-exploration -a
 
 使用 `npx --yes skills@1.10.1 list`、`check`、`update color-exploration`、`remove color-exploration` 檢視或調整，依命令保留相同 scope。`check` 找到更新時會回傳 1。遠端來源啟用後，可透過 `OWNER/REPO@<tag-or-sha>` 固定版本；固定版本須明確以同一 scope 重新安裝指定的新版本。
 
-`corepack pnpm skill:install-smoke --offline` 使用受控 Git refs、隔離工作目錄與 Linux 網路命名空間驗證安裝及執行；Agent 部分驗證安裝與資源，未執行真實 Agent runtime。v2.0.0 尚未正式發佈。
+`corepack pnpm skill:install-smoke --offline` 使用受控 Git refs、隔離工作目錄與 Linux 網路命名空間驗證安裝及執行；Agent 部分驗證安裝與資源，未執行真實 Agent runtime。
 
 ## 發佈
 

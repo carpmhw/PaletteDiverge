@@ -1,10 +1,13 @@
 {
   "name": "@palettediverge/cli",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "bin": { "color-explore": "./src/index.ts" },
   "dependencies": {
+    "@jsquash/jpeg": "1.6.0",
+    "@jsquash/png": "3.1.1",
+    "@jsquash/webp": "1.5.0",
     "@palettediverge/color-engine": "workspace:*",
     "@palettediverge/palette-export": "workspace:*",
     "@palettediverge/palette-schema": "workspace:*",

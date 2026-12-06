@@ -1,0 +1,54 @@
+import { spawnSync } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+
+test('IndexedDB 歷史可匯出給 CLI、匯回、查詢、刪除和確認清空', async ({ page }) => {
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  await page.goto('/');
+  await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByLabel('Results').fill('1');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Reject candidate' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
+  await page.getByLabel('Search seed').fill('unmatched');
+  await expect(page.getByText('No matching history entries.')).toBeVisible();
+  await page.getByLabel('Search seed').fill('');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download history JSON' }).click();
+  const path = await (await pending).path();
+  const before = JSON.parse(await readFile(path, 'utf8'));
+  const exchange = test.info().outputPath('history.json');
+  const run = spawnSync(process.execPath, [cli, 'history', 'add', path, '--file', exchange], { encoding: 'utf8' });
+  expect(run.status, run.stderr).toBe(0);
+  expect(JSON.parse(await readFile(exchange, 'utf8'))).toEqual(before);
+  const themePath = test.info().outputPath('theme-pair.json');
+  await writeFile(themePath, JSON.stringify(before.entries[0].theme));
+  const added = spawnSync(process.execPath, [cli, 'history', 'add', themePath, '--file', exchange, '--status', 'saved'], { encoding: 'utf8' });
+  expect(added.status, added.stderr).toBe(0);
+  await page.getByRole('button', { name: 'Delete entry' }).click();
+  await expect(page.getByText('No matching history entries.')).toBeVisible();
+  await page.getByLabel('Import history JSON').setInputFiles(exchange);
+  await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* saved/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear history' }).click();
+  await page.getByRole('button', { name: 'Clear all entries' }).click();
+  await expect(page.getByText('No matching history entries.')).toBeVisible();
+});
+
+test('排除拒絕歷史會讀取其他分頁剛寫入的紀錄', async ({ context, page }) => {
+  await page.goto('/');
+  const writer = await context.newPage();
+  await writer.goto('/');
+  await writer.getByLabel('Results').fill('1');
+  await writer.getByRole('button', { name: 'Generate' }).click();
+  await writer.getByRole('button', { name: 'Reject candidate' }).click();
+  await expect(writer.getByText(/dark · 20261205 · rejected/)).toBeVisible();
+  await page.getByLabel('Exclude rejected history').check();
+  await page.getByLabel('Results').fill('1');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByText('Generation parameters', { exact: true }).click();
+  await expect(page.locator('.parameters pre')).toContainText(/"exclude":\[\{"id":"dark-/);
+});

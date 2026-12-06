@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { IMAGE_MAX_COLORS } from '@palettediverge/color-engine/image';
+import { extractImagePaletteBlob } from './image.ts';
+
+// 圖片只交給本機解碼器；取色與套用分開，讓使用者先確認 anchors。
+export function Inspiration({ seed, onUse, available }: {
+  seed: string;
+  available: boolean;
+  onUse: (anchors: string[]) => void;
+}) {
+  const [file, setFile] = useState<File>();
+  const [count, setCount] = useState(5);
+  const [anchors, setAnchors] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  // 解碼失敗時不保留上一張圖的結果，避免誤用舊 anchors。
+  async function extract(source?: File) {
+    if (!source) return;
+    setAnchors([]);
+    setError('');
+    setBusy(true);
+    try {
+      const result = await extractImagePaletteBlob(source, { count, seed });
+      setAnchors(result.anchors);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not extract colors.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="inspector" aria-labelledby="inspiration-title">
+    <div className="section-heading"><h2 id="inspiration-title">Inspiration</h2><p>PNG, JPEG or WebP. The image stays on this device.</p></div>
+    <div className="actions">
+      <label>Color groups<input type="number" min="1" max={IMAGE_MAX_COLORS} value={count || ''} disabled={busy} onChange={(event) => setCount(event.currentTarget.valueAsNumber)} /></label>
+      <label>Inspiration image<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => {
+        const chosen = event.currentTarget.files?.[0];
+        setFile(chosen);
+        void extract(chosen);
+      }} /></label>
+      <button type="button" disabled={!file || busy} onClick={() => void extract(file)}>Extract colors</button>
+      <button type="button" disabled={!anchors.length || !available} onClick={() => onUse(anchors)}>Use anchors</button>
+    </div>
+    {busy && <p role="status">Extracting colors…</p>}
+    {error && <p role="alert" className="error">{error}</p>}
+    {!available && <p>Switch to a single mode or Brand paired to use shared anchors.</p>}
+    {anchors.length > 0 && <ul aria-label="Extracted anchors" className="anchor-swatches">
+      {anchors.map((anchor) => <li key={anchor}><span aria-hidden="true" style={{ backgroundColor: anchor }} />{anchor}</li>)}
+    </ul>}
+  </section>;
+}

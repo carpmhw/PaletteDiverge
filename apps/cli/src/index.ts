@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
-  canonicalJson, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
+  canonicalJson, closestAnchor, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair, rejectedFingerprints,
 } from '@palettediverge/color-engine';
 import { exportFormats, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
@@ -15,12 +15,15 @@ import {
 } from '@palettediverge/palette-schema';
 import type { Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { generationFormat, readJson, writeArtifacts } from './files.ts';
+import { registerHistory, readHistory } from './history.ts';
+import { extractImagePaletteFile } from './image.ts';
 import manifest from '../package.json' with { type: 'json' };
 
 type OutputOptions = { json?: boolean; force?: boolean; out: string };
 type GenerateOptions = OutputOptions & {
   mode: string; pairing?: string; seed?: string; candidates?: string; count?: string; harmony?: string;
   exclude?: string; minDistance?: string; locks?: string; anchors?: string;
+  history?: string; ignoreHistory?: boolean;
 };
 
 const entry = fileURLToPath(import.meta.url);
@@ -39,10 +42,14 @@ function report(json: boolean | undefined, value: unknown, message: string) {
   console.log(json ? canonicalJson(value) : message);
 }
 
-// 將 CLI 使用者的檔案輸入驗證一次，並對實際色碼重算對比而不採信舊報告。
-async function readTheme(path: string) {
-  const value: unknown = await readJson(path);
+// 從實際色碼重算對比而不採信舊報告；歷史可將已讀取的單一候選交給同一入口。
+function parseTheme(value: unknown) {
   return value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : importPalette(value);
+}
+
+// 延續原有的單一檔案入口，所有命令都使用相同的候選資料契約。
+async function readTheme(path: string) {
+  return parseTheme(await readJson(path));
 }
 
 program.command('generate')
@@ -54,6 +61,8 @@ program.command('generate')
   .option('--count <number>')
   .option('--harmony <harmony>')
   .option('--exclude <path>', 'JSON array of fingerprints')
+  .option('--history <path>', 'Exclude rejected entries from an explicitly named history file')
+  .option('--ignore-history', 'Do not read the history file; --exclude still applies')
   .option('--locks <path>', 'JSON role to HEX object')
   .option('--anchors <path>', 'JSON array of HEX values')
   .option('--min-distance <number>')
@@ -73,6 +82,9 @@ program.command('generate')
       anchors: options.anchors === undefined ? undefined : await readJson(options.anchors),
       ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });
+    if (options.history && !options.ignoreHistory) {
+      request.exclude = [...(request.exclude ?? []), ...rejectedFingerprints(await readHistory(options.history))];
+    }
     const result = exploreThemeRequest(request);
     const themes = 'pairs' in result ? result.pairs : result.palettes;
     const artifacts = new Map<string, string>();
@@ -94,13 +106,43 @@ program.command('generate')
       : { id: theme.id, contrast: theme.contrast });
     artifacts.set('contrast-report.json', `${canonicalJson(contrasts)}\n`);
     artifacts.set('preview.html', renderPreview(themes, false, request.mode));
+    const anchors = request.anchors;
+    const anchorReport = anchors?.length ? themes.flatMap((theme) => {
+      const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
+      return palettes.map((palette) => ({
+        id: palette.id, mode: palette.mode, accent: palette.tokens.accent.hex,
+        ...closestAnchor(palette.tokens.accent.hex, anchors),
+      }));
+    }) : undefined;
+    if (anchorReport) artifacts.set('anchor-report.json', `${canonicalJson(anchorReport)}\n`);
     await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, paired: 'pairs' in result, skillRoot });
     if (themes.length < request.count) process.exitCode = 4;
     const warnings = 'pairs' in result
       ? [...result.diagnostics.dark.warnings.map((warning) => `Dark: ${warning}`),
         ...result.diagnostics.light.warnings.map((warning) => `Light: ${warning}`)]
       : result.diagnostics.warnings;
-    report(options.json, { ...versions, request, ...result }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
+    report(options.json, { ...versions, request, ...result, anchorReport }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
+  });
+
+registerHistory(program, parseTheme, skillRoot);
+
+program.command('extract <image>')
+  .description('Extract reusable anchors from a local PNG, JPEG or WebP image')
+  .option('--seed <seed>')
+  .option('--count <number>', 'Number of color groups', '5')
+  .option('--out <file>', 'Write the anchor array for use with generate --anchors')
+  .option('--force')
+  .option('--json')
+  // 檔案輸出保持與 --anchors 相容；診斷獨立保留在 CLI 回應。
+  .action(async (path: string, options: { seed?: string; count: string; out?: string; force?: boolean; json?: boolean }) => {
+    const seed = options.seed ?? randomBytes(12).toString('hex');
+    const result = await extractImagePaletteFile(path, { count: Number(options.count), seed });
+    if (options.out) {
+      await writeArtifacts(options.out, new Map([['output', `${canonicalJson(result.anchors)}\n`]]), {
+        force: options.force === true, directory: false, skillRoot,
+      });
+    }
+    report(options.json || !options.out, { ...result, seed }, `${result.anchors.length} anchors · seed ${seed} · wrote ${options.out}`);
   });
 
 program.command('validate <palette>')

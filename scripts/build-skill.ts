@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { engineVersion, explore, previewPairs } from '../packages/color-engine/src/index.ts';
 import { renderPreview } from '../packages/preview-components/src/index.ts';
+import { imageDecoderAssets } from '../apps/cli/src/image.ts';
 import cli from '../apps/cli/package.json' with { type: 'json' };
 import explorer from '../apps/explorer/package.json' with { type: 'json' };
 import workspace from '../package.json' with { type: 'json' };
@@ -28,6 +30,14 @@ async function emit(path: string, data: string) {
 if (new Set([workspace.version, engineVersion, cli.version, explorer.version]).size !== 1) {
   throw new Error('Skill, CLI, Explorer and engine release versions must match.');
 }
+// 依 CLI 的依賴樹解析解碼器，將 WASM 和 JavaScript 組成同一份離線發佈檔。
+const resolveFromCli = createRequire(new URL('../apps/cli/package.json', import.meta.url)).resolve;
+const imageWasm = Object.fromEntries(await Promise.all(
+  Object.entries(imageDecoderAssets).map(async ([format, path]) => [
+    format,
+    (await readFile(resolveFromCli(path))).toString('base64'),
+  ]),
+));
 const buildResult = await build({
   absWorkingDir: repo,
   entryPoints: ['apps/cli/src/index.ts'],
@@ -41,6 +51,7 @@ const buildResult = await build({
   charset: 'utf8',
   legalComments: 'none',
   minify: true,
+  define: { __PALETTE_IMAGE_WASM__: JSON.stringify(imageWasm) },
 });
 
 const bytes = buildResult.outputFiles[0].text.replaceAll('\r\n', '\n');
@@ -63,6 +74,8 @@ for (const directory of [...packages].sort()) {
   }
   const files = (await readdir(directory)).filter((file) => /^(licen[sc]e|notice)(?:\.|$)/i.test(file)).sort();
   if (!files.some((file) => /^licen[sc]e/i.test(file))) throw new Error(`License file not found for ${metadata.name}`);
+  // jSquash 套件的 Apache 授權之外，WASM 內的 codec 也附有獨立授權。
+  if (metadata.name.startsWith('@jsquash/')) files.push('codec/LICENSE.codec.md');
   notices.push(`\n## ${metadata.name}@${metadata.version} (${metadata.license})\n`);
   for (const file of files) notices.push((await readFile(join(directory, file), 'utf8')).replaceAll('\r\n', '\n').trimEnd() + '\n');
 }

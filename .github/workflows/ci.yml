@@ -1,6 +1,16 @@
 name: CI
 
-on: [push, pull_request]
+# 只在 dev 與 main 的 push 執行：PR 會直接顯示 head 提交的 push 結果，不再為同一提交重跑一次。
+# main 的 push 必須保留，release.yml 以同一提交的成功 CI 作為發佈前提。
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+# dev 連續推送時取消過時的執行；main 每個提交都可能被發佈，不取消。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

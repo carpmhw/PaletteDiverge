@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
 const entry = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+// 每個測試會循序啟動十多個 CLI 子程序；CI runner 核心少、Windows 啟動慢，預設 5 秒會間歇逾時。
+// 只放寬這類整合測試，單元測試仍保留預設上限以察覺效能退化。
+const cliTimeout = 30_000;
 
 test('CLI 以 JSON 輸出處理跨平台路徑、明確排除與覆寫', () => {
   const directory = mkdtempSync(join(tmpdir(), 'palette 測試 '));
@@ -36,7 +39,7 @@ test('CLI 以 JSON 輸出處理跨平台路徑、明確排除與覆寫', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, cliTimeout);
 
 test('CLI 對無效模式、部分結果與實際驗證失敗採不同退出碼', () => {
   const directory = mkdtempSync(join(tmpdir(), 'palette-errors-'));
@@ -72,7 +75,7 @@ test('CLI 對無效模式、部分結果與實際驗證失敗採不同退出碼'
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, cliTimeout);
 
 test('CLI 產出雙主題及 scoped 匯出，並保留各模式的不足診斷', () => {
   const directory = mkdtempSync(join(tmpdir(), 'palette-dual-'));
@@ -113,7 +116,7 @@ test('CLI 產出雙主題及 scoped 匯出，並保留各模式的不足診斷',
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, cliTimeout);
 
 test('--force 只替換 PaletteDiverge 輸出，並可復原未完整切換的輸出', () => {
   const directory = mkdtempSync(join(tmpdir(), 'palette-recovery-'));
@@ -137,4 +140,4 @@ test('--force 只替換 PaletteDiverge 輸出，並可復原未完整切換的�
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, cliTimeout);
