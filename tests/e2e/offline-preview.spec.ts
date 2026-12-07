@@ -50,6 +50,19 @@ test('透明預覽採對比報告使用的黑色底層', async ({ page }) => {
   }
 });
 
+test('CLI 預覽不需展開即可看到元件對照', async ({ context, page }) => {
+  const output = test.info().outputPath('checks');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'dark', '--seed', '20261205', '--count', '2', '--out', output]);
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(join(output, 'preview.html')).href);
+  await expect(page.locator('details[open]')).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Component checks' }).first()).toBeVisible();
+  // 窄螢幕由表格容器捲動，整頁不得橫向溢出。
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('CLI 雙主題 HTML 離線支援系統偏好、手動覆寫與並排', async ({ context, page }) => {
   const output = test.info().outputPath('dual');
   const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));

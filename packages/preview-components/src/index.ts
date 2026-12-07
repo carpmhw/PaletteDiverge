@@ -1,6 +1,6 @@
 import { cssVariables } from '@palettediverge/palette-export';
-import { contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
-import type { CandidateSummary, VisionMode } from '@palettediverge/color-engine';
+import { componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
@@ -119,6 +119,10 @@ const previewStyles = `
   .vision-hint { margin: .65rem 0; padding: .45rem; border: 1px solid currentColor; }
 `;
 
+const componentLabels: Record<Exclude<ComponentCheck['component'], 'fixedColor'>, string> = {
+  link: 'Link text', primaryButton: 'Primary button text', accentAsText: 'Accent as text', statusBadge: 'Status badge',
+};
+
 // 種子、版本等自由文字只進入 HTML 文字節點，避免被解析為標記。
 function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -174,6 +178,7 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
 }
 
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
+// 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
   { template = 'dashboard', vision = 'original', summaries, project }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
@@ -191,7 +196,29 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + `${check.pass ? 'Pass' : 'Fail'}${check.usage ? ` (${escapeText(check.usage)})` : ''}`
       + `${check.ratio === undefined ? '' : ` · ${check.ratio.toFixed(2)} / ${check.required}:1`}`
       + `${check.reason ? ` · ${escapeText(check.reason)}` : ''}</li>`).join('');
+    const checks = componentChecks(palette, outcome);
+    // 同一元件有多個底色時，任一列未達標就不能標示通過。
+    const mark = (component: ComponentCheck['component']) =>
+      checks.every((check) => check.component !== component || check.pass) ? '✓' : '✗';
+    const accentText = checks.filter(({ component }) => component === 'accentAsText');
+    const lowest = Math.min(...accentText.map(({ ratio }) => ratio)).toFixed(2);
+    // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
+    const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · text `
+      + (accentText[0].source === 'project'
+        ? `checked on ${accentText.map(({ background }) => background).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
+        : `${lowest}:1 ${mark('accentAsText')} (reference, not checked)`)
+      + ` · links use link ${mark('link')}</p>`;
+    // 固定色 id 是使用者自由文字，寫入前須跳脫；窄螢幕沿用可聚焦的捲動容器。
+    const checkTable = embedded ? '' : '<div class="report table-scroll" tabindex="0" role="region" aria-label="Component check results">'
+      + '<table class="component-checks"><caption>Component checks</caption><thead><tr><th scope="col">Component</th><th scope="col">Pair</th>'
+      + '<th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>'
+      + checks.map(({ component, foreground, background, ratio, required, source, pass }) =>
+        `<tr><th scope="row">${component === 'fixedColor' ? `Fixed color · ${escapeText(foreground)}` : componentLabels[component]}</th>`
+        + `<td>${escapeText(foreground)} / ${background}</td><td>${ratio.toFixed(2)}</td><td>${required}:1</td>`
+        + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
+      + '</tbody></table></div>';
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
+      + accentUsage + checkTable
       + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
     const content = details + sample(palette, index, template, vision, outcome);
     if (bareSample) return content;
@@ -220,7 +247,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   const views = `${selector}<div class="${dual ? 'compare dual' : 'compare'}">${groupedPanels || '<p>No qualifying palettes.</p>'}</div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><style>${previewStyles}</style></head>
+<title>${title}</title><style>${previewStyles}${embedded ? '' : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
 ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${views}`}
 </main><script>
