@@ -197,20 +197,35 @@ test('CLI 生成獨立報告及摘要，並拒絕使用不適用或不匹配的�
     const admin = join(cwd, 'admin.json');
     writeFileSync(admin, JSON.stringify({ schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } }));
     const args = ['--format', 'css', '--map', map, '--out', 'mapped.css'];
-    expect(run('export', '工作 目錄/palettes/001.json', ...args).status).toBe(2);
+    // 沒有專案設定時即時推導後台角色；另寫一份避免佔用後續案例的輸出路徑。
+    const onDemand = run('export', '工作 目錄/palettes/001.json', '--format', 'css', '--map', map, '--out', 'derived.css');
+    expect(onDemand.status, onDemand.stderr).toBe(0);
+    expect(readFileSync(join(cwd, 'derived.css'), 'utf8')).toMatch(/--sidebar: #[0-9a-f]{6};/);
+    const black = JSON.parse(readFileSync(join(cwd, '工作 目錄/palettes/001.json'), 'utf8'));
+    black.tokens.background.hex = '#000000';
+    writeFileSync(join(cwd, 'black.json'), JSON.stringify(black));
+    const rejected = run('export', 'black.json', ...args);
+    expect(rejected.status).toBe(3);
+    expect(rejected.stderr).toContain('Admin role checks failed for dark; CSS was not exported.');
     expect(run('export', 'failed.json', ...args, '--integration', admin).status).toBe(3);
     expect(run('export', '工作 目錄/palettes/001.json', ...args, '--integration', admin).status).toBe(0);
     expect(readFileSync(join(cwd, 'mapped.css'), 'utf8')).toMatch(/--sidebar: #[0-9a-f]{6};/);
     expect(run('preview', '工作 目錄', '--template', 'admin', '--out', 'admin.html').status).toBe(0);
     expect(readFileSync(join(cwd, 'admin.html'), 'utf8')).toContain('Inventory register');
-    // 舊版目錄沒有摘要與整合報告，仍能產出後台版型，只在 stderr 提醒。
+    // 舊版目錄沒有摘要與整合報告，後台角色即時推導；全部通過時不提醒。
     expect(run('generate', '--seed', '20261205', '--count', '1', '--out', '舊版 目錄').status).toBe(0);
-    const notice = run('preview', '舊版 目錄', '--template', 'admin', '--out', 'base.html');
+    const clean = run('preview', '舊版 目錄', '--template', 'admin', '--out', 'base.html');
+    expect(clean.status).toBe(0);
+    expect(clean.stderr).not.toContain('admin role checks');
+    expect(readFileSync(join(cwd, 'base.html'), 'utf8')).toContain('Admin layout · 19 admin roles derived on demand</p>');
+    // 推導檢查失敗只提醒不視為失敗，--json 的 stdout 仍是單一文件。
+    const notice = run('preview', 'black.json', '--template', 'admin', '--out', 'black.html', '--json');
     expect(notice.status).toBe(0);
-    expect(notice.stderr).toContain('Admin layout uses base roles only. Generate with --integration and roleSet "admin" to apply admin roles.');
-    expect(run('preview', '舊版 目錄', '--out', 'dashboard.html').stderr).not.toContain('Admin layout');
+    expect(notice.stderr).toContain('1 palettes have failing admin role checks; see Component checks.');
+    expect(JSON.parse(notice.stdout)).toMatchObject({ count: 1 });
+    expect(run('preview', 'black.json', '--out', 'dashboard.html').stderr).not.toContain('admin role checks');
     expect(run('generate', '--integration', admin, '--seed', '20261205', '--count', '1', '--out', 'roles').status).toBe(0);
-    expect(run('preview', 'roles', '--template', 'admin', '--out', 'roles.html').stderr).not.toContain('Admin layout');
+    expect(run('preview', 'roles', '--template', 'admin', '--out', 'roles.html').stderr).not.toContain('admin role checks');
   } finally {
     rmSync(cwd, { recursive: true });
   }
@@ -237,9 +252,17 @@ test('Admin 角色只存在於專案報告，可映射至所選作用域', () =>
   const nav = report?.derivedTokens?.navBackground;
   expect(output.css).toContain(`:root[data-theme="dark"] {\n  --sidebar: ${nav};\n  --nav: ${nav};\n  --tag: #f6e27a;`);
   expect(output.reviews[0].unmapped).toContain('link');
-  expect(() => exportMappedCss(pair.dark, mapping)).toThrow(/profile/);
+  expect(output.reviews[0].adminSource).toBe('profile');
+  const derived = exportMappedCss(pair.dark, mapping);
+  expect(derived.css).toContain(`--sidebar: ${nav};`);
+  expect(derived.reviews[0].adminSource).toBe('derived');
+  expect(derived.reviews[0].unmapped).toContain('navHover');
+  const baseOnly = parseCssMapping({ schemaVersion: 1, modes: { dark: { variables: [{ name: '--panel', role: 'surface' }] } } });
+  expect(exportMappedCss(pair.dark, baseOnly).reviews[0].adminSource).toBeUndefined();
+  expect(pair.dark.tokens).not.toHaveProperty('navBackground');
   const black = importPalette({ ...pair.dark, tokens: { ...pair.dark.tokens, background: { ...pair.dark.tokens.background, hex: '#000000' } } });
   expect(inspectProjectPalette(black, withAdmin).checks).toContainEqual(expect.objectContaining({ id: 'admin.navBackground', pass: false }));
+  expect(() => exportMappedCss(black, mapping)).toThrow(/Admin role checks failed for dark; CSS was not exported\./);
   expect(() => exportMappedCss(black, mapping, withAdmin)).toThrow(/checks failed/);
 });
 

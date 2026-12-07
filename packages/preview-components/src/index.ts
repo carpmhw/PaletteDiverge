@@ -1,5 +1,5 @@
 import { cssVariables } from '@palettediverge/palette-export';
-import { componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import { adminRolesFor, componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
@@ -128,13 +128,24 @@ function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-// 只認同一候選、模式與色值的專案結果；CLI 提示與頁面狀態共用，避免兩邊判斷不一致。
-export function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
+// 只認同一候選、模式與色值的專案結果。
+function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
   return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
 }
 
+// 後台角色以專案衍生結果優先，否則即時推導；失敗數只計推導檢查，專案檢查另有狀態列。
+// 版型、頁首狀態與 CLI 提示共用此判斷。
+export function adminOutcome(palette: Palette, project?: readonly ProjectPalette[]) {
+  const profiled = projectOutcome(palette, project)?.derivedTokens;
+  if (profiled) return { source: 'profile' as const, derivedTokens: profiled, checks: undefined, failed: 0 };
+  const { derivedTokens, checks } = adminRolesFor(palette);
+  return { source: 'derived' as const, derivedTokens, checks, failed: checks.filter(({ pass }) => !pass).length };
+}
+
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
-function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette): string {
+// derived 只在後台版型提供，其他版型維持基礎角色。
+function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette,
+  derived?: ReturnType<typeof adminRolesFor>['derivedTokens']): string {
   const data = previewTemplates[template];
   const display = simulateVision(palette.tokens, vision, palette.mode);
   const sections = {
@@ -158,7 +169,6 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
   const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} simulation. `
     + 'It is not diagnostic, does not guarantee color recognition, and does not change the contrast report.'
     + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
-  const derived = template === 'admin' ? project?.derivedTokens : undefined;
   const derivedCss = derived ? adminRoles.map((role) => `; --${role}: ${simulateHex(derived[role], vision)}`).join('') : '';
   // 同一固定色在每個底色各有一列檢查；以名稱去重，Map 保留設定順序。
   const fixed = new Map(template === 'admin' ? project?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
@@ -193,6 +203,8 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
     : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
+  // 配對的兩側各算一組；其他版型不推導。
+  const admin = template === 'admin' ? palettes.map(({ palette }) => adminOutcome(palette, project)) : [];
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
     const outcome = projectOutcome(palette, project);
@@ -202,7 +214,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + `${check.pass ? 'Pass' : 'Fail'}${check.usage ? ` (${escapeText(check.usage)})` : ''}`
       + `${check.ratio === undefined ? '' : ` · ${check.ratio.toFixed(2)} / ${check.required}:1`}`
       + `${check.reason ? ` · ${escapeText(check.reason)}` : ''}</li>`).join('');
-    const checks = componentChecks(palette, outcome);
+    const checks = componentChecks(palette, outcome, admin[index]?.checks);
     // 同一元件有多個底色時，任一列未達標就不能標示通過。
     const mark = (component: ComponentCheck['component']) =>
       checks.every((check) => check.component !== component || check.pass) ? '✓' : '✗';
@@ -226,7 +238,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
       + accentUsage + checkTable
       + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
-    const content = details + sample(palette, index, template, vision, outcome);
+    const content = details + sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
     const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${group + 1} · ${title}` : title;
@@ -242,11 +254,13 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details></article>`;
   });
-  // 後台版型在沒有衍生角色時外觀仍完整，須在頁首明說實際套用範圍；配對的兩側各算一組。
-  const applied = palettes.filter(({ palette }) => projectOutcome(palette, project)?.derivedTokens).length;
-  const roleStatus = template !== 'admin' ? '' : `<p class="role-status">Admin layout · ${applied === 0 ? 'base roles only'
-    : applied === palettes.length ? `${adminRoles.length} admin roles applied (project profile)`
-      : `admin roles applied to ${applied} of ${palettes.length} palettes`}</p>`;
+  // 專案設定與即時推導的畫面外觀相同，須在頁首明說角色來源與推導檢查結果。
+  const profiled = admin.filter(({ source }) => source === 'profile').length;
+  const failed = admin.reduce((total, outcome) => total + outcome.failed, 0);
+  const roleStatus = admin.length === 0 ? '' : `<p class="role-status">Admin layout · ${adminRoles.length} admin roles ${
+    profiled === 0 ? 'derived on demand' : profiled === admin.length ? 'applied (project profile)'
+      : `applied (project profile for ${profiled} of ${admin.length} palettes, derived for the rest)`
+  }${failed ? ` · ${failed} checks failed` : ''}</p>`;
   let panelIndex = 0;
   const groupedPanels = themes.map((theme) => {
     if (!('pairId' in theme)) return panels[panelIndex++];

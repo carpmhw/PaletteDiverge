@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { explore, exploreThemes } from '../../packages/color-engine/src/index.ts';
+import { explore, exploreThemes, importPalette } from '../../packages/color-engine/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -49,12 +49,16 @@ test('匯入報告的底色名稱是自由文字，主色行與配對欄都須�
   }
 });
 
-test('admin 版型標明後台角色是否套用，並畫出所有固定色', () => {
+test('admin 版型標明後台角色來源，並畫出所有固定色', () => {
   const plain = explore(request).palettes[0];
-  expect(renderPreview([plain], false, undefined, { template: 'admin' }))
-    .toContain('<p>Same layout and content in every palette.</p><p class="role-status">Admin layout · base roles only</p>');
+  const onDemand = renderPreview([plain], false, undefined, { template: 'admin' });
+  expect(onDemand).toContain('<p>Same layout and content in every palette.</p><p class="role-status">Admin layout · 19 admin roles derived on demand</p>');
+  expect(onDemand).toMatch(/data-admin-roles style="[^"]*; --navBackground: #[0-9a-f]{6}/);
   expect(renderPreview([plain])).not.toContain('role-status');
-  expect(renderPreview([plain], true, undefined, { template: 'admin' })).not.toContain('Admin layout');
+  const embedded = renderPreview([plain], true, undefined, { template: 'admin' });
+  expect(embedded).toContain('data-admin-roles style=');
+  expect(embedded).not.toContain('Admin layout');
+  expect(renderPreview([], false, 'dark', { template: 'admin' })).not.toContain('class="role-status"');
 
   const profile = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
   const result = explore({ ...request, integration: profile });
@@ -65,10 +69,24 @@ test('admin 版型標明後台角色是否套用，並畫出所有固定色', ()
     .map(([, hex, name]) => [hex, name])).toEqual([['#f6e27a', 'address-tape'], ['#f4d3d0', 'address-tape-private']]);
 });
 
-test('只有部分面板有後台角色時列出套用數量，主題配對兩側分開計算', () => {
+test('只有部分面板來自專案設定時列出數量，主題配對兩側分開計算', () => {
   const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 2,
     integration: { schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } } });
   if (!('pairs' in result)) throw new Error('Expected dual themes.');
   expect(renderPreview(result.pairs, false, undefined, { template: 'admin', project: result.integration!.palettes }))
-    .toContain('Admin layout · admin roles applied to 2 of 4 palettes');
+    .toContain('Admin layout · 19 admin roles applied (project profile for 2 of 4 palettes, derived for the rest)</p>');
+});
+
+test('推導檢查失敗時頁首累計所有面板的失敗數', () => {
+  const [source] = explore(request).palettes;
+  const black = importPalette({ ...source, tokens: { ...source.tokens, background: { ...source.tokens.background, hex: '#000000' } } });
+  expect(renderPreview([black, black], false, undefined, { template: 'admin' }))
+    .toContain('<p class="role-status">Admin layout · 19 admin roles derived on demand · 2 checks failed</p>');
+});
+
+test('即時推導時狀態徽章改列淡底配對，其他版型仍列實色結果', () => {
+  const [palette] = explore(request).palettes;
+  expect(renderPreview([palette], false, undefined, { template: 'admin' }))
+    .toMatch(/<th scope="row">Status badge<\/th><td>successText \/ successSubtle<\/td><td>\d+\.\d\d<\/td><td>4\.5:1<\/td><td>Pass<\/td>/);
+  expect(renderPreview([palette])).toContain('<th scope="row">Status badge</th><td>onSuccess / success</td>');
 });

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { componentChecks, explore, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { adminRolesFor, componentChecks, explore, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
 
 const fixture = fileURLToPath(new URL('../fixtures/project-integration-admin.json', import.meta.url));
@@ -47,6 +47,18 @@ test('required 與 project 列的數字與原報告逐值相同', () => {
   expect(summarize(project).filter((row) => !row.startsWith('fixedColor'))).toEqual([...required,
     ...['background', 'surface', 'surfaceRaised'].map((on) => `accentAsText:accent/${on}:project`),
     ...['success', 'warning', 'danger', 'info'].map((status) => `statusBadge:${status}Text/${status}Subtle:project`)]);
+});
+
+test('傳入即時推導的檢查時狀態徽章標為 derived，專案衍生角色仍優先', () => {
+  const palette = baseline();
+  const derived = adminRolesFor(palette).checks;
+  const rows = componentChecks(palette, undefined, derived).filter(({ component }) => component === 'statusBadge');
+  expect(rows.map(({ foreground, background, source }) => `${foreground}/${background}:${source}`))
+    .toEqual(['success', 'warning', 'danger', 'info'].map((status) => `${status}Text/${status}Subtle:derived`));
+  expect(rows[0].ratio).toBe(derived.find(({ id }) => id === 'admin.successText.successSubtle')!.ratio);
+  const { palette: checked, project } = integrated();
+  expect(componentChecks(checked, project, adminRolesFor(checked).checks).filter(({ component }) => component === 'statusBadge')
+    .every(({ source }) => source === 'project')).toBe(true);
 });
 
 test('兩個固定色在各自底色各一列', () => {

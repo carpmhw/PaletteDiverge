@@ -1,4 +1,4 @@
-import { canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
+import { adminRolesFor, canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, tokenRoles } from '@palettediverge/palette-schema';
 import type { AdminRole, CssMapping, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
@@ -58,21 +58,25 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
     const settings = mapping.modes[mode];
     if (!settings) throw new ContractError('INVALID_INPUT', `CSS mapping does not cover ${mode}.`);
     const needsAdmin = settings.variables.some(({ role }) => role && !Object.hasOwn(palette.tokens, role));
-    if (needsAdmin && profile?.modes[mode]?.roleSet !== 'admin') {
-      throw new ContractError('INVALID_INPUT', `Admin roles require an applicable project profile for ${mode}.`);
-    }
     const project = profile?.modes[mode] ? inspectProjectPalette(palette, profile) : undefined;
     if (project?.checks.some(({ pass }) => !pass) || (project && palette.contrast.some(({ pass }) => !pass))) {
       throw new ContractError('VALIDATION_FAILED', `Project checks failed for ${mode}; CSS was not exported.`);
     }
+    // 映射用到後台角色但設定未提供時即時推導；推導值不寫回色票，檢查未過就不匯出。
+    const derived = needsAdmin && !project?.derivedTokens ? adminRolesFor(palette) : undefined;
+    if (derived?.checks.some(({ pass }) => !pass)) {
+      throw new ContractError('VALIDATION_FAILED', `Admin role checks failed for ${mode}; CSS was not exported.`);
+    }
+    const adminTokens = project?.derivedTokens ?? derived?.derivedTokens;
+    const adminSource = project?.derivedTokens ? 'profile' as const : derived ? 'derived' as const : undefined;
     const variables = settings.variables.map(({ name, role, hex }) => {
-      const color = role ? palette.tokens[role as TokenRole]?.hex ?? project?.derivedTokens?.[role as AdminRole] : hex;
+      const color = role ? palette.tokens[role as TokenRole]?.hex ?? adminTokens?.[role as AdminRole] : hex;
       if (!color) throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} is unavailable in ${mode}.`);
       return { name, role, hex: color };
     });
     const used = new Set(variables.map(({ role }) => role));
-    const available = project?.derivedTokens ? [...tokenRoles, ...adminRoles] : [...tokenRoles];
-    return { mode, variables, unmapped: available.filter((role) => !used.has(role)) };
+    const available = adminTokens ? [...tokenRoles, ...adminRoles] : [...tokenRoles];
+    return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
   });
   const css = reviews.map(({ mode, variables }) => {
     const prefix = mapping.selector === 'root-data-theme' ? ':root' : '';
