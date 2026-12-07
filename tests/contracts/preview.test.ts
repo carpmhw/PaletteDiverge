@@ -142,3 +142,32 @@ test('review 候選項以跳脫後的摘要標籤命名，配對取深色側', (
   expect(html).not.toContain('</span>&lt;light&gt;</button>');
   expect(renderPreview(result.pairs, false, undefined, { layout: 'review' })).toContain('</span>Theme pair 2</button>');
 });
+
+test('帶映射時每個面板列出變數來源與未映射角色，無法匯出的組只換成原因', () => {
+  const [source] = explore(request).palettes;
+  const black = importPalette({ ...source, tokens: { ...source.tokens, background: { ...source.tokens.background, hex: '#000000' } } });
+  // 映射通常已由 schema 驗證；直接傳入帶標記的名稱，確認寫入前仍會跳脫。
+  const mapping = { schemaVersion: 1 as const, selector: 'data-theme' as const, modes: { dark: { variables: [
+    { name: '--<b>', role: 'navBackground' as const }, { name: '--tape', hex: '#f6e27a' },
+  ] } } };
+  const html = renderPreview([source, black], false, undefined, { mapping });
+  const [passed, failed] = html.split('<article ').slice(1);
+  expect(passed).toContain('<table class="mapped-variables"><caption>Mapped variables</caption><thead><tr>'
+    + '<th scope="col">Variable</th><th scope="col">HEX</th><th scope="col">Source</th></tr></thead>');
+  expect(passed).toMatch(/<th scope="row">--&lt;b&gt;<\/th><td>#[0-9a-f]{6}<\/td><td>navBackground<\/td>/);
+  expect(passed).toContain('<tr><th scope="row">--tape</th><td>#f6e27a</td><td>fixed</td></tr></tbody></table></div><p class="meta">Unmapped: background, ');
+  expect(html).not.toContain('<b>');
+  expect(failed).toContain('<p class="meta">Cannot export: Admin role checks failed for dark; CSS was not exported.</p>');
+  expect(failed).not.toContain('mapped-variables');
+  expect(renderPreview([source], true, undefined, { mapping })).toBe(renderPreview([source], true));
+});
+
+test('配對以整組判定可否匯出，專案設定一併套用', () => {
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 1 });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  const variables = [{ name: '--accent-text', role: 'accentText' as const }];
+  const darkOnly = { schemaVersion: 1 as const, selector: 'data-theme' as const, modes: { dark: { variables } } };
+  expect(renderPreview(result.pairs, false, undefined, { mapping: darkOnly, profile: {
+    schemaVersion: 1, modes: { dark: { textUsage: { accent: ['surface'] }, accentUsage: 'split' } },
+  } }).match(/Cannot export: CSS mapping does not cover light\./g)).toHaveLength(2);
+});

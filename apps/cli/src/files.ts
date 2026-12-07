@@ -42,6 +42,14 @@ async function expectGenerationDirectory(path: string) {
   }
 }
 
+// 批次 CSS 匯出沒有 manifest，只認內容全為 NNN.css 的目錄，--force 才不會清掉候選目錄或使用者檔案。
+async function expectCssDirectory(path: string) {
+  if (!(await status(path))?.isDirectory()
+      || !(await readdir(path, { withFileTypes: true })).every((entry) => entry.isFile() && /^\d{3}\.css$/.test(entry.name))) {
+    throw new Error(`Not a PaletteDiverge CSS export directory: ${path}`);
+  }
+}
+
 // 鎖定與寫入前都用同一實體路徑規則，防止透過別名改寫安裝中的 Skill。
 export async function assertWritableDestination(destination: string, skillRoot?: string, directory = false) {
   const target = resolve(destination);
@@ -61,15 +69,18 @@ export async function assertWritableDestination(destination: string, skillRoot?:
 }
 
 // 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。
+// cssOnly 為扁平的批次匯出目錄：不建立候選子目錄，也只替換同類目錄。
 export async function writeArtifacts(
   destination: string,
   artifacts: ReadonlyMap<string, string>,
-  { force, directory, paired = false, skillRoot }: { force: boolean; directory: boolean; paired?: boolean; skillRoot?: string },
+  { force, directory, paired = false, cssOnly = false, skillRoot }:
+    { force: boolean; directory: boolean; paired?: boolean; cssOnly?: boolean; skillRoot?: string },
 ) {
+  const expectReplaceable = cssOnly ? expectCssDirectory : expectGenerationDirectory;
   const target = await assertWritableDestination(destination, skillRoot, directory);
   const backup = `${target}.palette-backup`;
   if (directory && !(await status(target)) && await status(backup)) {
-    await expectGenerationDirectory(backup);
+    await expectReplaceable(backup);
     await rename(backup, target);
   }
   const existing = await status(target);
@@ -78,9 +89,9 @@ export async function writeArtifacts(
     throw new Error(`Output type does not match: ${target}`);
   }
   if (existing && directory) {
-    await expectGenerationDirectory(target);
+    await expectReplaceable(target);
     if (await status(backup)) {
-      await expectGenerationDirectory(backup);
+      await expectReplaceable(backup);
       await rm(backup, { recursive: true });
     }
   }
@@ -97,8 +108,10 @@ export async function writeArtifacts(
       return;
     }
     await mkdir(payload);
-    await mkdir(join(payload, 'palettes'));
-    await mkdir(join(payload, 'tokens'));
+    if (!cssOnly) {
+      await mkdir(join(payload, 'palettes'));
+      await mkdir(join(payload, 'tokens'));
+    }
     if (paired) await mkdir(join(payload, 'pairs'));
     for (const [name, contents] of artifacts) {
       const path = join(payload, name);

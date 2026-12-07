@@ -18,6 +18,10 @@ node color-explore.mjs generate --mode dark --seed 20261205 --integration projec
 node color-explore.mjs validate palette-output/palettes/001.json --integration project.json --json
 node color-explore.mjs preview palette-output --template admin --out review.html
 node color-explore.mjs export palette-output/palettes/001.json --format css --map map.json --integration project.json --out tokens.css --json
+node color-explore.mjs preview palette-output --layout review --map map.json --out review.html
+node color-explore.mjs export palette-output --format css --map map.json --out css-output --json
 ```
+
+`preview --map` lists each candidate's variables, sources (role or `fixed`) and unmapped roles, or `Cannot export:` with the reason. `export <generation-directory>` needs `--format css --map` and writes one `NNN.css` per candidate (a pair file holds both modes). If any candidate fails, it writes nothing, returns 3 and names the failing ids. `--force` replaces only a directory holding nothing but `NNN.css` files. Both commands accept `--integration` only with `--map`; pass the same value to both so the reviewed values match the export.
 
 `generate` writes `integration-report.json` and, with `--summary`, `candidate-summary.json`, independently from palette JSON. An invalid profile or mapping returns 2, validation failure returns 3, and generation shortfall returns 4 with partial results and the leading rejection reasons when available. `--json` keeps stdout machine-readable. Omit `--integration` to use ordinary exploration.

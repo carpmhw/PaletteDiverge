@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -362,3 +362,136 @@ test('專案報告的後台角色只接受整組或全無', () => {
   const partial = { ...integration, palettes: [{ ...integration.palettes[0], derivedTokens: { navBackground: '#000000' } }] };
   expect(integrationReportSchema.safeParse(partial).success).toBe(false);
 });
+
+// 審閱頁與批次匯出的驗收都走 CLI 正式入口，工作目錄與輸出名稱刻意含空白及中文。
+const reviewWorkspace = () => {
+  const cwd = mkdtempSync(join(tmpdir(), '整合 測試 '));
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  return {
+    cwd,
+    run: (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' }),
+    read: (...path: string[]) => readFileSync(join(cwd, ...path), 'utf8'),
+    profile: fileURLToPath(new URL('../fixtures/project-integration-admin.json', import.meta.url)),
+    map: fileURLToPath(new URL('../fixtures/css-mapping-admin.json', import.meta.url)),
+  };
+};
+const cssNames = (count: number) => Array.from({ length: count }, (_, index) => `${String(index + 1).padStart(3, '0')}.css`);
+
+test('不寫組頁腳本即可重現 verifyTest C 的示範', () => {
+  const { cwd, run, read, profile, map } = reviewWorkspace();
+  try {
+    const generated = run('generate', '--seed', '20261205', '--candidates', '512', '--count', '12', '--integration', profile,
+      '--summary', '--lang', 'zh-TW', '--out', '工作 目錄');
+    expect(generated.status, generated.stderr).toBe(0);
+    const previewed = run('preview', '工作 目錄', '--layout', 'review', '--map', map, '--out', '審閱 頁.html');
+    expect(previewed.status, previewed.stderr).toBe(0);
+    const exported = run('export', '工作 目錄', '--format', 'css', '--map', map, '--out', '匯出 目錄');
+    expect(exported.status, exported.stderr).toBe(0);
+    expect(readdirSync(join(cwd, '匯出 目錄')).sort()).toEqual(cssNames(12));
+
+    const articles = read('審閱 頁.html').split('<article ').slice(1);
+    expect(articles).toHaveLength(12);
+    const integration = JSON.parse(read('工作 目錄', 'integration-report.json'));
+    const contrast = JSON.parse(read('工作 目錄', 'contrast-report.json'));
+    for (const [index, article] of articles.entries()) {
+      const name = String(index + 1).padStart(3, '0');
+      const css = [...read('匯出 目錄', `${name}.css`).matchAll(/^ {2}(--[\w-]+): (#[0-9a-f]+);$/gm)].map(([, variable, hex]) => [variable, hex]);
+      const table = article.match(/<table class="mapped-variables">.*?<\/table>/)![0];
+      expect([...table.matchAll(/<th scope="row">([^<]+)<\/th><td>(#[0-9a-f]+)<\/td>/g)].map(([, variable, hex]) => [variable, hex])).toEqual(css);
+      expect(css).toHaveLength(36);
+      expect(table).toMatch(/<th scope="row">--paper<\/th><td>#[0-9a-f]{6}<\/td><td>background<\/td>/);
+      expect(table).toContain('<th scope="row">--tape</th><td>#f6e27a</td><td>fixed</td>');
+
+      const { id } = JSON.parse(read('工作 目錄', 'palettes', `${name}.json`));
+      const projectChecks = integration.palettes.find((entry: { id: string }) => entry.id === id).checks;
+      const requiredChecks = contrast.find((entry: { id: string }) => entry.id === id).contrast;
+      const rows = [...article.match(/<table class="component-checks">.*?<\/table>/)![0]
+        .matchAll(/<tr><th scope="row">([^<]+)<\/th><td>(\S+) \/ (\S+)<\/td><td>([\d.]+)<\/td><td>[\d.]+:1<\/td><td>([^<]+)<\/td><\/tr>/g)];
+      expect(rows.length).toBeGreaterThan(8);
+      for (const [, component, foreground, background, ratio, result] of rows) {
+        if (result.startsWith('Reference')) continue;
+        // 連結與主要按鈕取自必要色對，其餘元件在此設定下都來自專案報告。
+        const source = component === 'Link text' || component === 'Primary button text' ? requiredChecks : projectChecks;
+        const check = source.find((entry: { foreground: string; background?: string; state?: string }) =>
+          entry.foreground === foreground && entry.background === background && (entry.state ?? 'default') === 'default');
+        expect(ratio, `${name} ${foreground} / ${background}`).toBe(check.ratio.toFixed(2));
+      }
+    }
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 30_000);
+
+test('批次匯出任一組失敗就不寫任何檔', () => {
+  const { cwd, run, read, map } = reviewWorkspace();
+  try {
+    expect(run('generate', '--seed', '20261205', '--count', '3', '--out', '工作 目錄').status).toBe(0);
+    for (const name of ['002', '003']) {
+      const path = join(cwd, '工作 目錄', 'palettes', `${name}.json`);
+      const palette = JSON.parse(readFileSync(path, 'utf8'));
+      palette.tokens.background.hex = '#000000';
+      writeFileSync(path, JSON.stringify(palette));
+    }
+    const rejected = run('export', '工作 目錄', '--format', 'css', '--map', map, '--out', '匯出 目錄', '--json');
+    expect(rejected.status).toBe(3);
+    expect(rejected.stdout).toBe('');
+    expect(rejected.stderr).toContain('Mapped export failed for 002: Admin role checks failed for dark; CSS was not exported.');
+    expect(rejected.stderr).toContain('Mapped export failed for 003:');
+    expect(rejected.stderr).not.toContain('001');
+    expect(existsSync(join(cwd, '匯出 目錄'))).toBe(false);
+    const review = run('preview', '工作 目錄', '--map', map, '--out', 'review.html');
+    expect(review.status, review.stderr).toBe(0);
+    expect(read('review.html').match(/Cannot export: Admin role checks failed for dark/g)).toHaveLength(2);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 15_000);
+
+test('批次匯出支援配對與 --force，只覆蓋純 CSS 匯出目錄', () => {
+  const { cwd, run, read } = reviewWorkspace();
+  try {
+    const profile = join(cwd, 'admin.json');
+    writeFileSync(profile, JSON.stringify({ schemaVersion: 1, modes: { dark: { roleSet: 'admin' }, light: { roleSet: 'admin' } } }));
+    expect(run('generate', '--mode', 'both', '--seed', '20261205', '--count', '2', '--out', 'dual').status).toBe(0);
+    const map = join(cwd, 'map.json');
+    const variables = [{ name: '--sidebar', role: 'navBackground' }];
+    writeFileSync(map, JSON.stringify({ schemaVersion: 1, modes: { dark: { variables }, light: { variables } } }));
+    const args = ['export', 'dual', '--format', 'css', '--map', map, '--out', 'css'];
+    const first = run(...args, '--json');
+    expect(first.status, first.stderr).toBe(0);
+    expect(readdirSync(join(cwd, 'css')).sort()).toEqual(cssNames(2));
+    expect(read('css', '001.css')).toMatch(/^\[data-theme="dark"\] \{[^}]*\}\n\n\[data-theme="light"\] \{[^}]*\}\n$/);
+    expect(JSON.parse(first.stdout)).toMatchObject({ path: 'css', format: 'css', exports: [
+      { file: '001.css', reviews: [{ mode: 'dark', adminSource: 'derived' }, { mode: 'light' }] }, { file: '002.css' },
+    ] });
+    const existing = run(...args);
+    expect(existing.status).toBe(1);
+    expect(existing.stderr).toContain('Use --force');
+    // --integration 與單檔匯出相同：以設定檔提供後台角色。
+    const forced = run(...args, '--integration', profile, '--force', '--json');
+    expect(forced.status, forced.stderr).toBe(0);
+    expect(JSON.parse(forced.stdout).exports[0].reviews[0].adminSource).toBe('profile');
+    writeFileSync(join(cwd, 'css', 'notes.txt'), 'keep');
+    expect(run(...args, '--force').status).toBe(1);
+    expect(read('css', 'notes.txt')).toBe('keep');
+    const overInput = run('export', 'dual', '--format', 'css', '--map', map, '--out', 'dual', '--force');
+    expect(overInput.status).toBe(1);
+    expect(existsSync(join(cwd, 'dual', 'manifest.json'))).toBe(true);
+    for (const invalid of [
+      ['export', 'dual', '--format', 'css', '--out', 'bad'],
+      ['export', 'dual', '--format', 'json', '--out', 'bad'],
+      ['export', 'dual', '--format', 'json', '--map', map, '--out', 'bad'],
+      ['preview', 'dual', '--integration', profile, '--out', 'bad'],
+    ]) {
+      const result = run(...invalid);
+      expect(result.status, invalid.join(' ')).toBe(2);
+      expect(result.stderr).toContain('INVALID_INPUT');
+    }
+    expect(existsSync(join(cwd, 'bad'))).toBe(false);
+    const review = run('preview', 'dual', '--map', map, '--integration', profile, '--out', 'dual.html');
+    expect(review.status, review.stderr).toBe(0);
+    expect(read('dual.html').match(/<caption>Mapped variables<\/caption>/g)).toHaveLength(4);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 30_000);

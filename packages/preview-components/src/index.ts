@@ -1,8 +1,8 @@
-import { cssVariables } from '@palettediverge/palette-export';
+import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
 import { adminRolesFor, componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
-import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { AdminRole, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
+import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
+import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -28,7 +28,7 @@ export const previewTemplates = {
   },
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review' };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile };
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -238,11 +238,30 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
   </div>`;
 }
 
+// 以整個主題（配對含兩側）呼叫匯出器，審閱頁的可否匯出與 CLI export 一致；回傳順序與面板相同。
+// 只在這個逐組邊界接住 ContractError，讓其他候選照常顯示。profile 只影響映射值，不改變頁面上的專案檢查。
+function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile): string[] {
+  try {
+    // 專案資料在預覽中視為不可信，名稱與角色一律跳脫。
+    return exportMappedCss(theme, mapping, profile).reviews.map(({ variables, unmapped }) =>
+      '<div class="report table-scroll" tabindex="0" role="region" aria-label="Mapped variable results">'
+      + '<table class="mapped-variables"><caption>Mapped variables</caption><thead><tr><th scope="col">Variable</th>'
+      + '<th scope="col">HEX</th><th scope="col">Source</th></tr></thead><tbody>'
+      + variables.map(({ name, role, hex }) =>
+        `<tr><th scope="row">${escapeText(name)}</th><td>${hex}</td><td>${escapeText(role ?? 'fixed')}</td></tr>`).join('')
+      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p>`);
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    const failure = `<p class="meta">Cannot export: ${escapeText(error.message)}</p>`;
+    return 'pairId' in theme ? [failure, failure] : [failure];
+  }
+}
+
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
 // 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid' }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
@@ -252,6 +271,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   // 配對的兩側各算一組；其他版型不推導。
   const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);
+  const mapped = mapping && !embedded ? themes.flatMap((theme) => mappedVariables(theme, mapping, profile)) : [];
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
     const outcome = projectOutcome(palette, project);
@@ -285,7 +305,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
       + '</tbody></table></div>';
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
-      + accentUsage + checkTable
+      + accentUsage + checkTable + (mapped[index] ?? '')
       + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
     const view = sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
