@@ -11,7 +11,7 @@ import {
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
-import { previewTemplates, adminOutcome, renderPreview } from '@palettediverge/preview-components';
+import { previewTemplates, adminSummary, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
   ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
@@ -288,8 +288,8 @@ program.command('preview <input>')
     const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
     await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
     // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
-    const failing = options.template === 'admin' ? sides.filter((side) => adminOutcome(side, project).failed).length : 0;
-    if (failing) console.error(`${failing} palettes have failing admin role checks; see Component checks.`);
+    const { failedPalettes, failedIds } = adminSummary(options.template === 'admin' ? sides : [], project);
+    if (failedPalettes) console.error(`${failedPalettes} palettes have failing admin role checks: ${failedIds}.`);
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
 

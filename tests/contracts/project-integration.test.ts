@@ -221,7 +221,8 @@ test('CLI 生成獨立報告及摘要，並拒絕使用不適用或不匹配的�
     // 推導檢查失敗只提醒不視為失敗，--json 的 stdout 仍是單一文件。
     const notice = run('preview', 'black.json', '--template', 'admin', '--out', 'black.html', '--json');
     expect(notice.status).toBe(0);
-    expect(notice.stderr).toContain('1 palettes have failing admin role checks; see Component checks.');
+    expect(notice.stderr).toContain('1 palettes have failing admin role checks: admin.navBackground.');
+    expect(readFileSync(join(cwd, 'black.html'), 'utf8')).toContain('1 checks failed: admin.navBackground</p>');
     expect(JSON.parse(notice.stdout)).toMatchObject({ count: 1 });
     expect(run('preview', 'black.json', '--out', 'dashboard.html').stderr).not.toContain('admin role checks');
     expect(run('generate', '--integration', admin, '--seed', '20261205', '--count', '1', '--out', 'roles').status).toBe(0);

@@ -77,11 +77,15 @@ test('只有部分面板來自專案設定時列出數量，主題配對兩側�
     .toContain('Admin layout · 19 admin roles applied (project profile for 2 of 4 palettes, derived for the rest)</p>');
 });
 
-test('推導檢查失敗時頁首累計所有面板的失敗數', () => {
+test('推導檢查失敗時頁首累計失敗數，檢查名稱去重並排序', () => {
   const [source] = explore(request).palettes;
   const black = importPalette({ ...source, tokens: { ...source.tokens, background: { ...source.tokens.background, hex: '#000000' } } });
   expect(renderPreview([black, black], false, undefined, { template: 'admin' }))
-    .toContain('<p class="role-status">Admin layout · 19 admin roles derived on demand · 2 checks failed</p>');
+    .toContain('<p class="role-status">Admin layout · 19 admin roles derived on demand · 2 checks failed: admin.navBackground</p>');
+  // 背景與表面同色時沒有中間層；刻意排在前面，確認名稱依字母而非面板順序。
+  const flat = importPalette({ ...source, tokens: { ...source.tokens, surface: { ...source.tokens.surface, hex: source.tokens.background.hex } } });
+  expect(renderPreview([flat, black], false, undefined, { template: 'admin' }))
+    .toMatch(/checks failed: admin\.navBackground, admin\.surfaceSunken[^<]*<\/p>/);
 });
 
 test('即時推導時狀態徽章改列淡底配對，其他版型仍列實色結果', () => {

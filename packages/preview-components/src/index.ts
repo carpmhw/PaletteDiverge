@@ -133,13 +133,21 @@ function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): 
   return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
 }
 
-// 後台角色以專案衍生結果優先，否則即時推導；失敗數只計推導檢查，專案檢查另有狀態列。
-// 版型、頁首狀態與 CLI 提示共用此判斷。
-export function adminOutcome(palette: Palette, project?: readonly ProjectPalette[]) {
-  const profiled = projectOutcome(palette, project)?.derivedTokens;
-  if (profiled) return { source: 'profile' as const, derivedTokens: profiled, checks: undefined, failed: 0 };
-  const { derivedTokens, checks } = adminRolesFor(palette);
-  return { source: 'derived' as const, derivedTokens, checks, failed: checks.filter(({ pass }) => !pass).length };
+// 後台角色以專案衍生結果優先，否則即時推導；失敗只計推導檢查，專案檢查另有狀態列。
+// 版型、頁首狀態與 CLI 提示共用同一份統計；檢查名稱跨面板去重排序，因部分失敗項目不在元件對照表內。
+export function adminSummary(palettes: readonly Palette[], project?: readonly ProjectPalette[]) {
+  const outcomes = palettes.map((palette) => {
+    const profiled = projectOutcome(palette, project)?.derivedTokens;
+    if (profiled) return { source: 'profile' as const, derivedTokens: profiled, checks: undefined };
+    return { source: 'derived' as const, ...adminRolesFor(palette) };
+  });
+  const failures = outcomes.map(({ checks }) => checks?.filter(({ pass }) => !pass).map(({ id }) => id) ?? []);
+  return {
+    outcomes,
+    failedPalettes: failures.filter((ids) => ids.length).length,
+    failedChecks: failures.flat().length,
+    failedIds: [...new Set(failures.flat())].sort().join(', '),
+  };
 }
 
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
@@ -204,7 +212,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   // 配對的兩側各算一組；其他版型不推導。
-  const admin = template === 'admin' ? palettes.map(({ palette }) => adminOutcome(palette, project)) : [];
+  const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
     const outcome = projectOutcome(palette, project);
@@ -256,11 +264,10 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   });
   // 專案設定與即時推導的畫面外觀相同，須在頁首明說角色來源與推導檢查結果。
   const profiled = admin.filter(({ source }) => source === 'profile').length;
-  const failed = admin.reduce((total, outcome) => total + outcome.failed, 0);
   const roleStatus = admin.length === 0 ? '' : `<p class="role-status">Admin layout · ${adminRoles.length} admin roles ${
     profiled === 0 ? 'derived on demand' : profiled === admin.length ? 'applied (project profile)'
       : `applied (project profile for ${profiled} of ${admin.length} palettes, derived for the rest)`
-  }${failed ? ` · ${failed} checks failed` : ''}</p>`;
+  }${failedChecks ? ` · ${failedChecks} checks failed: ${escapeText(failedIds)}` : ''}</p>`;
   let panelIndex = 0;
   const groupedPanels = themes.map((theme) => {
     if (!('pairId' in theme)) return panels[panelIndex++];
