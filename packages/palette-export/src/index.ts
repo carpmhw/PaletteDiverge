@@ -1,6 +1,6 @@
-import { canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
-import { ContractError, adminRoles, tokenRoles } from '@palettediverge/palette-schema';
-import type { AdminRole, CssMapping, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import { adminRolesFor, canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
+import { ContractError, adminRoles, derivedRoles, tokenRoles } from '@palettediverge/palette-schema';
+import type { CssMapping, DerivedRole, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -51,33 +51,46 @@ export function exportThemePair(pair: ThemePair, format: ExportFormat): string {
 }
 
 // 匯出前完整驗證所選模式，讓 CLI 和 Explorer 都能先從同一份結果審閱。
+// 未對應角色以註解留在每個模式區塊之後，複製貼上單一 CSS 檔時仍看得到缺漏；全數對應時不輸出註解。
 export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile) {
   const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
   const reviews = palettes.map((palette) => {
     const mode = palette.mode;
     const settings = mapping.modes[mode];
     if (!settings) throw new ContractError('INVALID_INPUT', `CSS mapping does not cover ${mode}.`);
-    const needsAdmin = settings.variables.some(({ role }) => role && !Object.hasOwn(palette.tokens, role));
-    if (needsAdmin && profile?.modes[mode]?.roleSet !== 'admin') {
-      throw new ContractError('INVALID_INPUT', `Admin roles require an applicable project profile for ${mode}.`);
-    }
+    const needsAdmin = settings.variables.some(({ role }) => (adminRoles as readonly (string | undefined)[]).includes(role));
     const project = profile?.modes[mode] ? inspectProjectPalette(palette, profile) : undefined;
     if (project?.checks.some(({ pass }) => !pass) || (project && palette.contrast.some(({ pass }) => !pass))) {
       throw new ContractError('VALIDATION_FAILED', `Project checks failed for ${mode}; CSS was not exported.`);
     }
+    // 映射用到後台角色但設定未提供時即時推導；推導值不寫回色票，檢查未過就不匯出。
+    // accentText 與 inkOn* 只來自專案設定（split、onText），不即時推導。
+    const profiled = Boolean(project?.derivedTokens?.navBackground);
+    const derived = needsAdmin && !profiled ? adminRolesFor(palette) : undefined;
+    if (derived?.checks.some(({ pass }) => !pass)) {
+      throw new ContractError('VALIDATION_FAILED', `Admin role checks failed for ${mode}; CSS was not exported.`);
+    }
+    const derivedTokens = { ...derived?.derivedTokens, ...project?.derivedTokens };
+    const adminSource = profiled ? 'profile' as const : derived ? 'derived' as const : undefined;
     const variables = settings.variables.map(({ name, role, hex }) => {
-      const color = role ? palette.tokens[role as TokenRole]?.hex ?? project?.derivedTokens?.[role as AdminRole] : hex;
-      if (!color) throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} is unavailable in ${mode}.`);
+      const color = role ? palette.tokens[role as TokenRole]?.hex ?? derivedTokens[role as DerivedRole] : hex;
+      // 色票與後台角色此時必定有值，缺的只可能是需由專案設定啟用的角色。
+      if (!color) {
+        const setting = role === 'accentText' ? 'accentUsage split' : 'onText';
+        throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} requires ${setting} in ${mode}.`);
+      }
       return { name, role, hex: color };
     });
     const used = new Set(variables.map(({ role }) => role));
-    const available = project?.derivedTokens ? [...tokenRoles, ...adminRoles] : [...tokenRoles];
-    return { mode, variables, unmapped: available.filter((role) => !used.has(role)) };
+    const optional = derivedRoles.filter((role) => !(adminRoles as readonly DerivedRole[]).includes(role) && derivedTokens[role]);
+    const available = [...tokenRoles, ...(adminSource ? adminRoles : []), ...optional];
+    return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
   });
-  const css = reviews.map(({ mode, variables }) => {
+  const css = reviews.map(({ mode, variables, unmapped }) => {
     const prefix = mapping.selector === 'root-data-theme' ? ':root' : '';
     const declarations = variables.map(({ name, hex }) => `  ${name}: ${hex};`).join('\n');
-    return `${prefix}[data-theme="${mode}"] {\n${declarations}\n}\n`;
+    const block = `${prefix}[data-theme="${mode}"] {\n${declarations}\n}\n`;
+    return unmapped.length > 0 ? `${block}/* Unmapped ${mode}: ${unmapped.join(', ')} */\n` : block;
   }).join('\n');
   return { css, reviews };
 }

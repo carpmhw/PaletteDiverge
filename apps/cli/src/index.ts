@@ -11,7 +11,7 @@ import {
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
-import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import { previewTemplates, adminSummary, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
   ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
@@ -54,6 +54,24 @@ function parseTheme(value: unknown) {
 // 延續原有的單一檔案入口，所有命令都使用相同的候選資料契約。
 async function readTheme(path: string) {
   return parseTheme(await readJson(path));
+}
+
+// preview 與批次匯出共用目錄判斷與排序，兩邊的第 N 組才對得上。
+async function readThemeDirectory(input: string) {
+  const entries = await readdir(input);
+  const dual = entries.includes('pairs');
+  const dir = join(input, dual ? 'pairs' : 'palettes');
+  const names = (await readdir(dir)).filter((name) => /^\d{3}\.json$/.test(name)).sort();
+  return { entries, dual, names, themes: await Promise.all(names.map((name) => readTheme(join(dir, name)))) };
+}
+
+// export 與 preview 對映射選項採相同限制與讀取方式，審閱值才等於匯出值。
+async function readMapping({ map, integration }: { map?: string; integration?: string }) {
+  if (integration && !map) throw new ContractError('INVALID_INPUT', 'Use --integration only with --map.');
+  return {
+    mapping: map === undefined ? undefined : parseCssMapping(await readJson(map)),
+    profile: integration === undefined ? undefined : parseIntegrationProfile(await readJson(integration)),
+  };
 }
 
 program.command('generate')
@@ -109,7 +127,7 @@ program.command('generate')
       }
     }
     const summaries = options.summary ? summarizeCandidates(
-      themes.flatMap((theme) => 'pairId' in theme ? [theme.dark, theme.light] : [theme]), options.lang,
+      themes.flatMap((theme) => 'pairId' in theme ? [theme.dark, theme.light] : [theme]), options.lang, result.integration?.palettes,
     ) : undefined;
     artifacts.set('manifest.json', `${canonicalJson({
       format: generationFormat, ...versions, request, diagnostics: result.diagnostics, ...(summaries && { summaryLanguage: options.lang }),
@@ -211,32 +229,61 @@ program.command('compare <left> <right>')
     report(options.json, { distance: value, left: a.id, right: b.id }, `Distance: ${value}`);
   });
 
-program.command('export <palette>')
-  .description('Export selected tokens or record the chosen palette as DESIGN.md')
+program.command('export <input>')
+  .description('Export selected tokens, record DESIGN.md, or map every candidate of a generation directory to CSS')
   .addOption(new Option('--format <format>').choices([...exportFormats, 'design']).makeOptionMandatory())
   .requiredOption('--out <path>')
   .option('--force')
   .option('--json')
   .option('--map <file>', 'Apply an explicit local CSS variable mapping')
   .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
-  // 只有使用者指定單一方案輸出時才製作選定摘要。
+  // 單一檔案代表使用者的選定方案；目錄僅供映射後的批次 CSS，任一組不合格就整批不寫。
   .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design'; map?: string; integration?: string }) => {
-    const theme = await readTheme(input);
-    if ((options.map && options.format !== 'css') || (options.integration && !options.map)) {
-      throw new ContractError('INVALID_INPUT', 'Provide --map with --format css and use --integration only with a mapping.');
+    const bulk = (await stat(input)).isDirectory();
+    if ((options.map && options.format !== 'css') || (bulk && !options.map)) {
+      throw new ContractError('INVALID_INPUT', bulk
+        ? 'A generation directory requires --format css with --map.' : 'Provide --map with --format css.');
     }
-    const mapped = options.map ? exportMappedCss(
-      theme, parseCssMapping(await readJson(options.map)),
-      options.integration ? parseIntegrationProfile(await readJson(options.integration)) : undefined,
-    ) : undefined;
+    const { mapping, profile } = await readMapping(options);
+    // 單檔與批次共用同一段摘要，未對應的角色在兩種路徑都看得到。
+    const describe = (reviews: ReturnType<typeof exportMappedCss>['reviews']) => reviews.map(({ mode, variables, unmapped }) =>
+      `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
+    if (bulk) {
+      const { names, themes } = await readThemeDirectory(input);
+      if (!themes.length) throw new ContractError('INVALID_INPUT', 'No palettes or pairs to export.');
+      const artifacts = new Map<string, string>();
+      const exports: { file: string; id: string; reviews: ReturnType<typeof exportMappedCss>['reviews'] }[] = [];
+      const failures: string[] = [];
+      for (const [index, theme] of themes.entries()) {
+        const name = names[index].slice(0, 3);
+        try {
+          const { css, reviews } = exportMappedCss(theme, mapping!, profile);
+          artifacts.set(`${name}.css`, css);
+          exports.push({ file: `${name}.css`, id: 'pairId' in theme ? theme.pairId : theme.id, reviews });
+        } catch (error) {
+          // 收齊所有失敗編號再回報，使用者不必逐次重跑。
+          if (!(error instanceof ContractError)) throw error;
+          failures.push(`Mapped export failed for ${name}: ${error.message}`);
+        }
+      }
+      if (failures.length) {
+        console.error(failures.join('\n'));
+        process.exitCode = 3;
+        return;
+      }
+      await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, cssOnly: true, skillRoot });
+      report(options.json, { path: options.out, format: options.format, exports },
+        [`Wrote ${exports.length} files to ${options.out}`, ...exports.flatMap(({ file, reviews }) => [file, ...describe(reviews)])].join('\n'));
+      return;
+    }
+    const theme = await readTheme(input);
+    const mapped = mapping ? exportMappedCss(theme, mapping, profile) : undefined;
     const data = mapped?.css ?? ('pairId' in theme
       ? (options.format === 'design' ? renderPairDesign(theme) : exportThemePair(theme, options.format))
       : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format)));
     await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
-    const reviews = mapped?.reviews.map(({ mode, variables, unmapped }) =>
-      `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
     report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
-      [`Wrote ${options.out}`, ...(reviews ?? [])].join('\n'));
+      [`Wrote ${options.out}`, ...describe(mapped?.reviews ?? [])].join('\n'));
   });
 
 program.command('preview <input>')
@@ -245,19 +292,20 @@ program.command('preview <input>')
   .option('--force')
   .option('--json')
   .addOption(new Option('--template <template>').choices(Object.keys(previewTemplates)))
+  .addOption(new Option('--layout <layout>').choices(['grid', 'review']).default('grid'))
+  .option('--map <file>', 'List the mapped CSS variables for each candidate')
+  .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
-  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate }) => {
+  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate; layout: 'grid' | 'review'; map?: string; integration?: string }) => {
+    const { mapping, profile: mappingProfile } = await readMapping(options);
     let palettes: (Palette | ThemePair)[];
     let emptyMode: ThemeRequest['mode'] | undefined;
     let project: ProjectPalette[] | undefined;
     let summaryLanguage: SummaryLanguage | undefined;
     if ((await stat(input)).isDirectory()) {
-      const entries = await readdir(input);
-      const dual = entries.includes('pairs');
-      const dir = join(input, dual ? 'pairs' : 'palettes');
+      const { entries, dual, themes } = await readThemeDirectory(input);
       if (dual) emptyMode = 'both';
-      const names = await readdir(dir);
-      palettes = await Promise.all(names.filter((name) => /^\d{3}\.json$/.test(name)).sort().map((name) => readTheme(join(dir, name))));
+      palettes = themes;
       if (entries.includes('manifest.json')) {
         const manifest = await readJson(join(input, 'manifest.json'));
         if (manifest && typeof manifest === 'object' && 'format' in manifest && manifest.format === generationFormat && 'request' in manifest) {
@@ -284,8 +332,12 @@ program.command('preview <input>')
     } else {
       palettes = [await readTheme(input)];
     }
-    const summaries = summaryLanguage && summarizeCandidates(palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), summaryLanguage);
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
+    const sides = palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]);
+    const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project, layout: options.layout, mapping, profile: mappingProfile })]]), { force: options.force === true, directory: false, skillRoot });
+    // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
+    const { failedPalettes, failedIds } = adminSummary(options.template === 'admin' ? sides : [], project);
+    if (failedPalettes) console.error(`${failedPalettes} palettes have failing admin role checks: ${failedIds}.`);
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
 

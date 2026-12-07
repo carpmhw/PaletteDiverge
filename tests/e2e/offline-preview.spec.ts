@@ -50,6 +50,19 @@ test('透明預覽採對比報告使用的黑色底層', async ({ page }) => {
   }
 });
 
+test('CLI 預覽不需展開即可看到元件對照', async ({ context, page }) => {
+  const output = test.info().outputPath('checks');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'dark', '--seed', '20261205', '--count', '2', '--out', output]);
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(join(output, 'preview.html')).href);
+  await expect(page.locator('details[open]')).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Component checks' }).first()).toBeVisible();
+  // 窄螢幕由表格容器捲動，整頁不得橫向溢出。
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('CLI 雙主題 HTML 離線支援系統偏好、手動覆寫與並排', async ({ context, page }) => {
   const output = test.info().outputPath('dual');
   const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
@@ -72,4 +85,158 @@ test('CLI 雙主題 HTML 離線支援系統偏好、手動覆寫與並排', asyn
   const close = page.getByRole('button', { name: 'Close', exact: true });
   await close.hover();
   await expect(close).toHaveCSS('background-clip', 'padding-box');
+});
+
+test('窄螢幕切換候選不需捲動', async ({ context, page }) => {
+  const output = test.info().outputPath('review');
+  const file = test.info().outputPath('審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '12', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  const external: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pathToFileURL(file).href);
+  const position = page.locator('output.position');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await expect(position).toHaveText('Palette 1 of 12');
+  await expect(page.locator('.sample:visible')).toHaveCount(1);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await next.click();
+  await expect(position).toHaveText('Palette 2 of 12');
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  const box = (await next.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  // 範例緊接在切換列下方，首屏即可看到。
+  expect((await page.locator('.sample:visible').boundingBox())!.y).toBeLessThan(844 / 2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  // 清單內方向鍵切換並帶著焦點走；超出視野的目前項目只捲動清單本身。
+  const list = page.getByRole('navigation', { name: 'Candidates' });
+  const item = (n: number) => list.getByRole('button', { name: `Palette ${n}`, exact: true });
+  await item(2).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText('Palette 3 of 12');
+  await expect(item(3)).toBeFocused();
+  await expect(item(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(list.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(position).toHaveText('Palette 2 of 12');
+  await item(1).click();
+  // 以 Tab 移到別的項目後，方向鍵從焦點所在項目起算。
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(item(3)).toBeFocused();
+  await expect(position).toHaveText('Palette 1 of 12');
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText('Palette 4 of 12');
+  await expect(item(4)).toBeFocused();
+  await item(1).click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(position).toHaveText('Palette 12 of 12');
+  await expect(item(12)).toBeInViewport({ ratio: 0.9 });
+  await next.click();
+  await expect(position).toHaveText('Palette 1 of 12');
+
+  // 往下看範例時清單固定在頂端，仍可直接換組。
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect(list).toBeInViewport({ ratio: 1 });
+
+  // 寬螢幕時範例與元件對照左右並排。
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = (await page.locator('.sample:visible').boundingBox())!;
+  const checks = (await page.getByRole('table', { name: 'Component checks' }).boundingBox())!;
+  expect(checks.x).toBeGreaterThanOrEqual(sample.x + sample.width);
+  expect(external).toEqual([]);
+});
+
+test('雙主題審閱每步移動一組配對', async ({ context, page }) => {
+  const output = test.info().outputPath('review-dual');
+  const file = test.info().outputPath('配對審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'both', '--seed', '20261205', '--count', '2', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  const position = page.locator('output.position');
+  const visible = page.locator('[data-preview-mode]:visible');
+  await expect(position).toHaveText('Theme pair 1 of 2');
+  await expect(visible).toHaveCount(2);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(position).toHaveText('Theme pair 2 of 2');
+  await expect(visible).toHaveCount(2);
+  await expect(visible.first()).toHaveAttribute('data-preview-group', '1');
+  await expect(page.locator('[data-preview-mode="dark"]:visible')).toHaveCount(1);
+  await expect(page.locator('[data-preview-mode="light"]:visible')).toHaveCount(1);
+  // 模式選擇仍作用於目前配對，換組後維持。
+  await page.getByLabel('Preview mode').selectOption('light');
+  await expect(visible).toHaveCount(1);
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toHaveAttribute('data-preview-mode', 'light');
+  await expect(visible).toHaveAttribute('data-preview-group', '0');
+});
+
+test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => {
+  const output = test.info().outputPath('review-pin');
+  const file = test.info().outputPath('釘選審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  const samples = page.locator('.sample:visible');
+  const headings = page.locator('.review h2:visible');
+  const list = page.getByRole('navigation', { name: 'Candidates' });
+
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  const unpin = page.getByRole('button', { name: 'Unpin', exact: true });
+  await expect(unpin).toBeVisible();
+  await expect(samples).toHaveCount(1);
+  await expect(list.getByRole('button', { name: 'Palette 1 (pinned)', exact: true })).toHaveAttribute('data-pinned', '');
+  await next.click();
+  await expect(samples).toHaveCount(2);
+  await expect(headings).toHaveText(['Palette 1', 'Palette 2']);
+  const badges = page.locator('.badge.success:visible');
+  const left = (await badges.nth(0).boundingBox())!;
+  const right = (await badges.nth(1).boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x);
+  expect(right.y).toBe(left.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+
+  // 範例欄位仍跨組同步。
+  await page.getByLabel('Filter tasks').first().fill('Release');
+  await expect(page.getByLabel('Filter tasks').nth(1)).toHaveValue('Release');
+
+  // 較窄時上下排列，釘選的一組在上。
+  await page.setViewportSize({ width: 900, height: 900 });
+  const top = (await samples.nth(0).boundingBox())!;
+  const bottom = (await samples.nth(1).boundingBox())!;
+  expect(bottom.x).toBe(top.x);
+  expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // 目前組即釘選組時只顯示一份。
+  await previous.click();
+  await expect(headings).toHaveText(['Palette 1']);
+  await unpin.click();
+  await expect(list.locator('[data-pinned]')).toHaveCount(0);
+  await expect(list.getByRole('button', { name: 'Palette 1', exact: true })).toBeVisible();
+
+  // 釘選較後面的組，切到較前面的組時釘選組仍在左側。
+  await previous.click();
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await next.click();
+  await expect(headings).toHaveText(['Palette 3', 'Palette 1']);
+  await next.click();
+  await expect(headings).toHaveText(['Palette 3', 'Palette 2']);
+  await unpin.click();
+  await expect(headings).toHaveText(['Palette 2']);
+  await expect(page.getByRole('button', { name: 'Pin for comparison', exact: true })).toBeVisible();
 });

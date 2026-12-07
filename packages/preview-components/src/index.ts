@@ -1,8 +1,8 @@
-import { cssVariables } from '@palettediverge/palette-export';
-import { contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
-import type { CandidateSummary, VisionMode } from '@palettediverge/color-engine';
-import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
+import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
+import { adminRolesFor, componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
+import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
+import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -28,7 +28,7 @@ export const previewTemplates = {
   },
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[] };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile };
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -119,13 +119,78 @@ const previewStyles = `
   .vision-hint { margin: .65rem 0; padding: .45rem; border: 1px solid currentColor; }
 `;
 
+// 只附加於 review 版面，grid 與嵌入版的輸出不受影響。
+const reviewStyles = `
+  .review { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+  /* .pair-views 自帶 display: grid，會蓋掉 hidden 的預設樣式。 */
+  .review [hidden] { display: none; }
+  .candidate-list { position: sticky; inset-block-start: 0; display: flex; flex-direction: column; gap: .35rem; max-block-size: 100vh; overflow: auto; padding: .25rem; background: #18181b; }
+  :is(.candidate-list, .stepper) button { font: inherit; padding: .35em .65em; min-block-size: 2.25rem; cursor: pointer; }
+  .candidate-list button { position: relative; display: flex; align-items: center; gap: .5rem; flex-shrink: 0; text-align: start; background: transparent; color: inherit; border: 1px solid #707076; border-radius: .25rem; }
+  .candidate-list button[aria-pressed="true"] { background: #3f3f46; border-color: #f3f3f5; box-shadow: inset 0 0 0 1px #f3f3f5; }
+  .candidate-list button[data-pinned] { border-style: dashed; }
+  .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .swatches { display: flex; flex-shrink: 0; }
+  .swatches span { inline-size: .75rem; block-size: 1.25rem; }
+  .review-main { min-inline-size: 0; }
+  .stepper { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .position { font-variant-numeric: tabular-nums; }
+  .review .compare { grid-template-columns: minmax(0, 1fr); }
+  .review h2 { margin-block: .5rem; }
+  .review .component-checks { font-size: .9em; }
+  .review-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+  @media (min-width: 64rem) {
+    .review .compare.two-up { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  @media (min-width: 72rem) {
+    /* 配對或兩組並排時單側寬度不足以再分欄；只剩一側顯示時才分。 */
+    .review :is(.compare:not(.two-up) > article, .compare:not(.two-up) > .pair-views:has(> [hidden]) > article) > .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  @media (width < 40rem) {
+    /* 改為區塊排版，sticky 清單的可停留範圍才涵蓋整個審閱區。 */
+    .review { display: block; }
+    .candidate-list { z-index: 1; flex-direction: row; }
+  }
+`;
+
+const componentLabels: Record<Exclude<ComponentCheck['component'], 'fixedColor'>, string> = {
+  link: 'Link text', primaryButton: 'Primary button text', accentAsText: 'Accent as text', statusBadge: 'Status badge',
+};
+
 // 種子、版本等自由文字只進入 HTML 文字節點，避免被解析為標記。
 function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+// 只認同一候選、模式與色值的專案結果。
+function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
+  return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+}
+
+// 後台角色以專案衍生結果優先，否則即時推導；失敗只計推導檢查，專案檢查另有狀態列。
+// 版型、頁首狀態與 CLI 提示共用同一份統計；檢查名稱跨面板去重排序，因部分失敗項目不在元件對照表內。
+export function adminSummary(palettes: readonly Palette[], project?: readonly ProjectPalette[]) {
+  const outcomes = palettes.map((palette) => {
+    const profiled = projectOutcome(palette, project)?.derivedTokens;
+    // 衍生角色可能只有 accentText；後台角色由報告契約保證整組出現。
+    if (profiled?.navBackground) {
+      return { source: 'profile' as const, derivedTokens: profiled as Record<AdminRole, string>, checks: undefined };
+    }
+    return { source: 'derived' as const, ...adminRolesFor(palette) };
+  });
+  const failures = outcomes.map(({ checks }) => checks?.filter(({ pass }) => !pass).map(({ id }) => id) ?? []);
+  return {
+    outcomes,
+    failedPalettes: failures.filter((ids) => ids.length).length,
+    failedChecks: failures.flat().length,
+    failedIds: [...new Set(failures.flat())].sort().join(', '),
+  };
+}
+
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
-function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette): string {
+// derived 只在後台版型提供，其他版型維持基礎角色。
+function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette,
+  derived?: ReturnType<typeof adminRolesFor>['derivedTokens']): string {
   const data = previewTemplates[template];
   const display = simulateVision(palette.tokens, vision, palette.mode);
   const sections = {
@@ -149,9 +214,9 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
   const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} simulation. `
     + 'It is not diagnostic, does not guarantee color recognition, and does not change the contrast report.'
     + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
-  const derived = template === 'admin' ? project?.derivedTokens : undefined;
   const derivedCss = derived ? adminRoles.map((role) => `; --${role}: ${simulateHex(derived[role], vision)}`).join('') : '';
-  const fixed = template === 'admin' ? project?.checks.find(({ hex }) => hex) : undefined;
+  // 同一固定色在每個底色各有一列檢查；以名稱去重，Map 保留設定順序。
+  const fixed = new Map(template === 'admin' ? project?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
   return `${hint}<div class="sample" data-template="${template}" data-theme="${palette.mode}"${derived ? ' data-admin-roles' : ''} style="${cssVariables(display.tokens)}${derivedCss}">
     <header><strong>${data.brand}</strong><span class="muted">${data.caption}</span></header>
     <div class="workspace">
@@ -159,8 +224,8 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
       <div class="card" id="work-${index}">
         <h3>${data.heading}</h3><p class="muted">${data.description}</p>
         ${data.order.map((section) => sections[section]).join('')}
-        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>${fixed?.hex
-    ? `<span><span class="project-swatch" style="background-color:${simulateHex(fixed.hex, vision)}" aria-hidden="true"></span> ${escapeText(fixed.foreground)}</span>` : ''}
+        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>${Array.from(fixed, ([name, hex]) =>
+    `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join('')}
           <div class="help"><button type="button" aria-describedby="tip-${index}">Help</button>
             <span id="tip-${index}" role="tooltip">These rows are the same in every preview.</span></div>
         </div>
@@ -173,27 +238,78 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
   </div>`;
 }
 
+// 以整個主題（配對含兩側）呼叫匯出器，審閱頁的可否匯出與 CLI export 一致；回傳順序與面板相同。
+// 只在這個逐組邊界接住 ContractError，讓其他候選照常顯示。profile 只影響映射值，不改變頁面上的專案檢查。
+function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile): string[] {
+  try {
+    // 專案資料在預覽中視為不可信，名稱與角色一律跳脫。清單很長，預設收合以免把範例推出視野。
+    return exportMappedCss(theme, mapping, profile).reviews.map(({ variables, unmapped }) =>
+      `<details class="mapped-variables-details"><summary>Mapped variables (${variables.length}; ${unmapped.length} unmapped)</summary>`
+      + '<div class="report table-scroll" tabindex="0" role="region" aria-label="Mapped variable results">'
+      + '<table class="mapped-variables"><caption>Mapped variables</caption><thead><tr><th scope="col">Variable</th>'
+      + '<th scope="col">HEX</th><th scope="col">Source</th></tr></thead><tbody>'
+      + variables.map(({ name, role, hex }) =>
+        `<tr><th scope="row">${escapeText(name)}</th><td>${hex}</td><td>${escapeText(role ?? 'fixed')}</td></tr>`).join('')
+      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p></details>`);
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    const failure = `<p class="meta">Cannot export: ${escapeText(error.message)}</p>`;
+    return 'pairId' in theme ? [failure, failure] : [failure];
+  }
+}
+
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
+// 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
+// review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
+  const review = layout === 'review' && !embedded && themes.length > 0;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
     : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
+  // 配對的兩側各算一組；其他版型不推導。
+  const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);
+  const mapped = mapping && !embedded ? themes.flatMap((theme) => mappedVariables(theme, mapping, profile)) : [];
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
-    const outcome = project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+    const outcome = projectOutcome(palette, project);
     const status = outcome?.status === 'not-applicable' ? 'Project checks not applicable'
       : !outcome ? 'Project checks unverified' : outcome.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed';
     const projectRows = outcome?.checks.map((check) => `<li>${escapeText(check.foreground)}${check.background ? ` / ${escapeText(check.background)}` : ''}: `
       + `${check.pass ? 'Pass' : 'Fail'}${check.usage ? ` (${escapeText(check.usage)})` : ''}`
       + `${check.ratio === undefined ? '' : ` · ${check.ratio.toFixed(2)} / ${check.required}:1`}`
       + `${check.reason ? ` · ${escapeText(check.reason)}` : ''}</li>`).join('');
+    const checks = componentChecks(palette, outcome, admin[index]?.checks);
+    // 同一元件有多個底色時，任一列未達標就不能標示通過。
+    const mark = (component: ComponentCheck['component']) =>
+      checks.every((check) => check.component !== component || check.pass) ? '✓' : '✗';
+    const accentText = checks.filter(({ component }) => component === 'accentAsText');
+    const lowest = Math.min(...accentText.map(({ ratio }) => ratio)).toFixed(2);
+    // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
+    const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
+      + (accentText[0].foreground === 'accentText'
+        ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
+        : accentText[0].source === 'project'
+          ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
+          : `text ${lowest}:1 ${mark('accentAsText')} (reference, not checked)`)
+      + ` · links use link ${mark('link')}</p>`;
+    // 固定色 id 與匯入報告的色對名稱是自由文字，寫入前須跳脫；窄螢幕沿用可聚焦的捲動容器。
+    const checkTable = embedded ? '' : '<div class="report table-scroll" tabindex="0" role="region" aria-label="Component check results">'
+      + '<table class="component-checks"><caption>Component checks</caption><thead><tr><th scope="col">Component</th><th scope="col">Pair</th>'
+      + '<th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>'
+      + checks.map(({ component, foreground, background, ratio, required, source, pass }) =>
+        `<tr><th scope="row">${component === 'fixedColor' ? `Fixed color · ${escapeText(foreground)}` : componentLabels[component]}</th>`
+        + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${ratio.toFixed(2)}</td><td>${required}:1</td>`
+        + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
+      + '</tbody></table></div>';
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
+      + accentUsage + checkTable + (mapped[index] ?? '')
       + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
-    const content = details + sample(palette, index, template, vision, outcome);
+    const view = sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
+    const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
     const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${group + 1} · ${title}` : title;
@@ -202,13 +318,23 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const rows = palette.contrast.map((check) =>
       `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${check.ratio.toFixed(2)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
     ).join('');
-    return `${article}
-      <p class="meta">Seed: ${escapeText(palette.seed)} · Engine: ${escapeText(palette.engineVersion)}</p>
-      ${content}
-      <details class="report"><summary>Contrast report</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Contrast report">
+    const origin = `<p class="meta">Seed: ${escapeText(palette.seed)} · Engine: ${escapeText(palette.engineVersion)}</p>`;
+    const contrastReport = `<details class="report"><summary>Contrast report</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Contrast report">
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
-      </div></details></article>`;
+      </div></details>`;
+    // 審閱時範例排最前，切換後不必捲過數字就能看到畫面。
+    if (review) return `${article}<div class="review-panel"><div>${view}</div><div>${origin}${details}${contrastReport}</div></div></article>`;
+    return `${article}
+      ${origin}
+      ${content}
+      ${contrastReport}</article>`;
   });
+  // 專案設定與即時推導的畫面外觀相同，須在頁首明說角色來源與推導檢查結果。
+  const profiled = admin.filter(({ source }) => source === 'profile').length;
+  const roleStatus = admin.length === 0 ? '' : `<p class="role-status">Admin layout · ${adminRoles.length} admin roles ${
+    profiled === 0 ? 'derived on demand' : profiled === admin.length ? 'applied (project profile)'
+      : `applied (project profile for ${profiled} of ${admin.length} palettes, derived for the rest)`
+  }${failedChecks ? ` · ${failedChecks} checks failed: ${escapeText(failedIds)}` : ''}</p>`;
   let panelIndex = 0;
   const groupedPanels = themes.map((theme) => {
     if (!('pairId' in theme)) return panels[panelIndex++];
@@ -217,12 +343,24 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     return `<div class="pair-views">${members}</div>`;
   }).join('');
   const selector = dual ? '<label class="preview-layout">Preview mode <select id="preview-mode"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option><option value="both" selected>Side by side</option></select></label>' : '';
-  const views = `${selector}<div class="${dual ? 'compare dual' : 'compare'}">${groupedPanels || '<p>No qualifying palettes.</p>'}</div>`;
+  const compare = `<div class="${dual ? 'compare dual' : 'compare'}">${groupedPanels || '<p>No qualifying palettes.</p>'}</div>`;
+  // 色條與標籤取配對的深色側；色條跟範例一樣套用色覺模擬。
+  const candidates = review ? themes.map((theme, index) => {
+    const palette = 'pairId' in theme ? theme.dark : theme;
+    const kind = 'pairId' in theme ? 'Theme pair' : 'Palette';
+    const label = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode)?.label ?? `${kind} ${index + 1}`;
+    const swatches = (['background', 'surface', 'accent', 'link', 'warning'] as const)
+      .map((role) => `<span style="background-color:${simulateHex(palette.tokens[role].hex, vision)}"></span>`).join('');
+    return { position: `${kind} ${index + 1} of ${themes.length}`, content: `<span class="swatches" aria-hidden="true">${swatches}</span>${escapeText(label)}` };
+  }) : [];
+  const views = !review ? `${selector}${compare}` : `${selector}<div class="review"><nav class="candidate-list" aria-label="Candidates">${
+    candidates.map(({ position, content }, index) => `<button type="button" aria-pressed="${index === 0}" data-position="${position}">${content}</button>`).join('')
+  }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><style>${previewStyles}</style></head>
+<title>${title}</title><style>${previewStyles}${embedded ? '' : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
-${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${views}`}
+${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${roleStatus}${views}`}
 </main><script>
   for (const button of document.querySelectorAll('[data-open]')) {
     button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());
@@ -265,6 +403,60 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       || typeof data.filter !== 'string' || !['both', 'system', 'dark', 'light'].includes(data.mode)) return;
     for (const field of fields) field.value = data.filter;
     if (mode) { mode.value = data.mode; update(); }
+  });${review ? `
+  const list = document.querySelector('.candidate-list');
+  const items = [...list.children];
+  const compare = document.querySelector('.review .compare');
+  const units = [...compare.children];
+  const position = document.querySelector('.position');
+  const pin = document.querySelector('.pin');
+  // 只有一個標記節點，跟著唯一的釘選項目移動，讓輔助名稱也帶有狀態。
+  const note = document.createElement('span');
+  note.className = 'visually-hidden';
+  note.textContent = ' (pinned)';
+  let current = 0;
+  let pinned;
+  // 首尾相接，按鈕不需停用而丟失焦點；只捲動清單本身，避免整頁位置跳動。
+  const show = (index) => {
+    current = (index + units.length) % units.length;
+    units.forEach((unit, i) => {
+      unit.hidden = i !== current && i !== pinned;
+      items[i].setAttribute('aria-pressed', String(i === current));
+      if (unit.hidden) unit.querySelector('dialog[open]')?.close();
+    });
+    compare.classList.toggle('two-up', pinned !== undefined && pinned !== current);
+    position.textContent = items[current].dataset.position;
+    const box = list.getBoundingClientRect();
+    const item = items[current].getBoundingClientRect();
+    list.scrollBy(Math.min(0, item.left - box.left) + Math.max(0, item.right - box.right),
+      Math.min(0, item.top - box.top) + Math.max(0, item.bottom - box.bottom));
+  };
+  items.forEach((item, i) => item.addEventListener('click', () => show(i)));
+  for (const button of document.querySelectorAll('[data-step]')) {
+    button.addEventListener('click', () => show(current + Number(button.dataset.step)));
+  }
+  // 最多釘選一組，已有釘選時一律取消；釘選的面板移到最前，讓閱讀順序與左右位置一致。
+  pin.addEventListener('click', () => {
+    if (pinned === undefined) {
+      pinned = current;
+      items[pinned].setAttribute('data-pinned', '');
+      items[pinned].append(note);
+      compare.prepend(units[pinned]);
+    } else {
+      items[pinned].removeAttribute('data-pinned');
+      note.remove();
+      pinned = undefined;
+    }
+    pin.textContent = pinned === undefined ? 'Pin for comparison' : 'Unpin';
+    show(current);
   });
+  list.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    show(items.indexOf(event.target) + step);
+    items[current].focus({ preventScroll: true });
+  });
+  show(0);` : ''}
 </script></body></html>`;
 }

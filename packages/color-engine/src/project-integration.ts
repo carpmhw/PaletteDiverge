@@ -1,8 +1,10 @@
 import { converter } from 'culori';
-import type { IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
-import { paint, projectContrast, projectSurfaceColor } from './contrast.ts';
+import { inkRoles } from '@palettediverge/palette-schema';
+import type { DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
+import { paint, projectContrast, projectSurfaceColor, validateTokens } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
-import { adminRolesFor } from './admin-roles.ts';
+import { adminRolesFor, fitHue } from './admin-roles.ts';
+import { mapToGamut } from './generation.ts';
 
 const toOklch = converter('oklch');
 const toRgb = converter('rgb');
@@ -26,7 +28,21 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
     const foreground = role as keyof Palette['tokens'];
     for (const surface of surfaces) {
       const ratio = projectContrast(palette.tokens[foreground].hex, projectSurfaceColor(palette, surface));
+      // split 的主色只作填色：仍記錄比值供審閱，但不因此淘汰候選。
+      const fillOnly = role === 'accent' && profile.accentUsage === 'split';
       checks.push({ id: `textUsage.${role}.${surface}`, foreground, background: surface, state: 'default',
+        usage: fillOnly ? 'fill' : 'text', ratio, required: 4.5, pass: fillOnly || ratio >= 4.5,
+        ...(fillOnly && { reason: 'Fill only; use accentText for text.' }) });
+    }
+  }
+  let accentText: string | undefined;
+  if (profile.accentUsage === 'split') {
+    const surfaces = profile.textUsage!.accent!.map((name) => [name, projectSurfaceColor(palette, name)] as const);
+    accentText = fitHue(toOklch(palette.tokens.accent.hex)!,
+      (hex) => surfaces.every(([, color]) => projectContrast(hex, color) >= 4.5));
+    for (const [surface, color] of surfaces) {
+      const ratio = projectContrast(accentText, color);
+      checks.push({ id: `textUsage.accentText.${surface}`, foreground: 'accentText', background: surface, state: 'default',
         usage: 'text', ratio, required: 4.5, pass: ratio >= 4.5 });
     }
   }
@@ -48,8 +64,15 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
       pass: Boolean(color && color.c <= limit), reason: !color ? 'Specify a compositing surface.'
         : color.c > limit ? `Chroma exceeds ${limit}.` : undefined });
   }
-  for (const { id, hex, on, minContrast, awayFrom, minHueDistance } of profile.fixedColors ?? []) {
+  for (const { id, hex, on, minContrast, awayFrom, minHueDistance, textOn } of profile.fixedColors ?? []) {
     const fixed = toOklch(hex)!;
+    if (textOn) {
+      // 文字印在固定色上，與表面無關故每組只列一筆；不帶 hex，以免被當成固定色色塊或其底色對比列。
+      const ratio = projectContrast(textOn.color.startsWith('#') ? textOn.color
+        : palette.tokens[textOn.color as TokenRole].hex, toRgb(hex)!);
+      checks.push({ id: `fixedColors.${id}.textOn`, foreground: textOn.color, background: id, state: 'default',
+        usage: 'text', ratio, required: textOn.minContrast, pass: ratio >= textOn.minContrast });
+    }
     for (const surface of on) {
       const ratio = projectContrast(hex, projectSurfaceColor(palette, surface));
       checks.push({ id: `fixedColors.${id}`, foreground: id, background: surface, state: 'default', hex,
@@ -63,9 +86,39 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
       }
     }
   }
-  if (profile.roleSet !== 'admin') return { checks };
-  const admin = adminRolesFor(palette);
-  return { checks: [...checks, ...admin.checks], derivedTokens: admin.derivedTokens };
+  const derived: Partial<Record<DerivedRole, string>> = { ...(accentText && { accentText }) };
+  if (profile.onText) {
+    let ink = profile.onText;
+    if (ink === 'tinted') {
+      const background = toOklch(projectSurfaceColor(palette, 'background'))!;
+      ink = mapToGamut({ mode: 'oklch', l: 0.18, c: Math.min(background.c, 0.03), h: background.h }).hex;
+    }
+    for (const inkRole of inkRoles) {
+      const onRole = inkRole.replace('inkOn', 'on') as TokenRole;
+      // 借用固定預覽的色對與合成規則：只暫換該 on* 色碼，色票本身不動。
+      const pairsFor = (hex: string) => validateTokens({ ...palette.tokens, [onRole]: { ...palette.tokens[onRole], hex } }, palette.mode)
+        .filter(({ foreground }) => foreground === onRole);
+      let hex = ink;
+      let pairs = pairsFor(hex);
+      // 同一角色的所有狀態共用一個文字色，任一狀態不足就整組退回。
+      if (!pairs.every(({ pass }) => pass)) {
+        hex = palette.tokens[onRole].hex;
+        pairs = pairsFor(hex);
+        checks.push({ id: `onText.${inkRole}`, foreground: inkRole, pass: true, reason: `Fell back to ${onRole}.` });
+      }
+      derived[inkRole] = hex;
+      for (const { background, state, ratio, required, pass } of pairs) {
+        checks.push({ id: `onText.${inkRole}.${background}`, foreground: inkRole, background, state,
+          usage: 'text', ratio, required: required as 4.5, pass });
+      }
+    }
+  }
+  if (profile.roleSet === 'admin') {
+    const admin = adminRolesFor(palette);
+    checks.push(...admin.checks);
+    return { checks, derivedTokens: { ...admin.derivedTokens, ...derived } };
+  }
+  return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
 }
 
 // 檢查匯入或編輯後的色票時，以當前角色色碼重算，不沿用先前產物的結果。

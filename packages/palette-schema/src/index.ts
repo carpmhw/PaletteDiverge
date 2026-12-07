@@ -21,7 +21,16 @@ const tokenRoleSchema = z.enum(tokenRoles);
 export const projectSurfaces = ['background', 'surface', 'surfaceRaised', 'surfaceHover'] as const;
 const projectSurfaceSchema = z.enum(projectSurfaces);
 const fillRoleSchema = z.enum(['accent', 'accentSecondary', 'success', 'warning', 'danger', 'info']);
-const projectRoleList = z.array(tokenRoleSchema).min(1);
+const roleGroups = {
+  '@accents': ['accent', 'accentHover', 'accentActive', 'accentSecondary', 'link', 'focusRing'],
+  '@charts': chartRoles,
+} as const;
+// 群組在解析時就展開，引擎與 profileHash 只看得到實際角色。
+// 僅在用到群組（長度因展開而改變）時去重，避免改變既有設定檔（即使含重複角色）的 profileHash。
+const projectRoleList = z.array(z.enum([...tokenRoles, '@accents', '@charts'])).min(1).transform((entries) => {
+  const roles = entries.flatMap((entry) => entry === '@accents' || entry === '@charts' ? roleGroups[entry] : [entry]);
+  return roles.length === entries.length ? roles : [...new Set(roles)];
+});
 const hue = z.number().min(0).lt(360);
 const chroma = z.number().min(0).max(1);
 const avoidHueSchema = z.strictObject({
@@ -34,6 +43,11 @@ const fixedColorSchema = z.strictObject({
   minContrast: z.union([z.literal(3), z.literal(4.5)]),
   awayFrom: projectRoleList.optional(),
   minHueDistance: z.number().min(0).max(180).optional(),
+  // 只描述規則；對比是否達標由引擎判定，本套件不含色彩運算。
+  textOn: z.strictObject({
+    color: z.union([tokenRoleSchema, hexSchema.refine((hex) => hex.length === 7, { message: 'Text colors must use opaque HEX.' })]),
+    minContrast: z.union([z.literal(3), z.literal(4.5)]),
+  }).optional(),
 }).refine(({ awayFrom, minHueDistance }) => Boolean(awayFrom) === (minHueDistance !== undefined),
   { message: 'awayFrom and minHueDistance must be provided together.' });
 const modeIntegrationSchema = z.strictObject({
@@ -42,9 +56,17 @@ const modeIntegrationSchema = z.strictObject({
   maxChroma: z.partialRecord(tokenRoleSchema, z.union([chroma, z.strictObject({ limit: chroma, over: projectSurfaceSchema })])).optional(),
   fixedColors: z.array(fixedColorSchema).min(1).optional(),
   roleSet: z.literal('admin').optional(),
+  // 不設預設值，避免既有設定檔的 profileHash 改變。
+  accentUsage: z.enum(['strict', 'split']).optional(),
+  // 填色上的替代文字色；不合格時由引擎退回色票的 on* 色，不改色票本身。
+  onText: z.union([z.literal('tinted'), hexSchema.refine((hex) => hex.length === 7, { message: 'Text colors must use opaque HEX.' })]).optional(),
+// 跨欄位限制：避免設定看似生效卻沒有任何檢查。accentUsage 只調整 textUsage.accent 的判定方式，本身不算規則。
 }).superRefine((profile, ctx) => {
-  if (!Object.values(profile).some((value) => Object.keys(value).length > 0)) {
+  if (!Object.entries(profile).some(([key, value]) => key !== 'accentUsage' && Object.keys(value).length > 0)) {
     ctx.addIssue({ code: 'custom', message: 'Provide at least one project rule.' });
+  }
+  if (profile.accentUsage === 'split' && !profile.textUsage?.accent) {
+    ctx.addIssue({ code: 'custom', path: ['accentUsage'], message: 'accentUsage split requires textUsage.accent.' });
   }
   for (const key of ['avoidHues', 'fixedColors'] as const) {
     const rules = profile[key] ?? [];
@@ -70,9 +92,15 @@ export const adminRoles = [
 ] as const;
 export const adminRoleSchema = z.enum(adminRoles);
 export type AdminRole = z.infer<typeof adminRoleSchema>;
+export const inkRoles = [
+  'inkOnAccent', 'inkOnAccentSecondary', 'inkOnSuccess', 'inkOnWarning', 'inkOnDanger', 'inkOnInfo',
+] as const;
+export const derivedRoles = [...adminRoles, 'accentText', ...inkRoles] as const;
+export const derivedRoleSchema = z.enum(derivedRoles);
+export type DerivedRole = z.infer<typeof derivedRoleSchema>;
 const cssVariableSchema = z.strictObject({
   name: z.string().regex(/^--[A-Za-z0-9_-]+$/),
-  role: z.union([tokenRoleSchema, adminRoleSchema]).optional(),
+  role: z.union([tokenRoleSchema, derivedRoleSchema]).optional(),
   hex: hexSchema.refine((hex) => hex.length === 7, { message: 'Fixed colors must use opaque HEX.' }).optional(),
 }).refine(({ role, hex }) => Boolean(role) !== Boolean(hex), { message: 'Provide exactly one source: role or hex.' });
 const modeMappingSchema = z.strictObject({
@@ -105,7 +133,11 @@ const projectPaletteSchema = z.strictObject({
   id: idSchema, mode: modeSchema, tokenHash: tokenHashSchema,
   status: z.enum(['checked', 'not-applicable']),
   checks: z.array(projectCheckSchema),
-  derivedTokens: z.record(adminRoleSchema, hexSchema).optional(),
+  // 各類衍生角色可各自出現；後台角色仍須整組提供，讀取端以 navBackground 判斷是否可套用。
+  derivedTokens: z.partialRecord(derivedRoleSchema, hexSchema).refine(
+    (tokens) => adminRoles.every((role) => role in tokens) || !adminRoles.some((role) => role in tokens),
+    { message: 'Admin roles must be provided as a complete set.' },
+  ).optional(),
 });
 const projectDiagnosticsSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('checked'), rejectedConstraint: z.int().nonnegative(),
