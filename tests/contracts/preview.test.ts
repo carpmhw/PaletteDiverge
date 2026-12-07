@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { explore, exploreThemes, importPalette } from '../../packages/color-engine/src/index.ts';
+import { explore, exploreThemes, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -93,4 +93,39 @@ test('即時推導時狀態徽章改列淡底配對，其他版型仍列實色�
   expect(renderPreview([palette], false, undefined, { template: 'admin' }))
     .toMatch(/<th scope="row">Status badge<\/th><td>successText \/ successSubtle<\/td><td>\d+\.\d\d<\/td><td>4\.5:1<\/td><td>Pass<\/td>/);
   expect(renderPreview([palette])).toContain('<th scope="row">Status badge</th><td>onSuccess / success</td>');
+});
+
+test('grid 版面與未指定版面逐位元相同，嵌入版忽略 review', () => {
+  const { palettes } = explore({ ...request, count: 2 });
+  for (const embedded of [false, true]) {
+    expect(renderPreview(palettes, embedded, undefined, { layout: 'grid' })).toBe(renderPreview(palettes, embedded));
+  }
+  expect(renderPreview(palettes, true, undefined, { layout: 'review' })).toBe(renderPreview(palettes, true));
+});
+
+test('review 版面保留相同的元件對照數字，並以候選清單切換', () => {
+  const { palettes } = explore(request);
+  const grid = renderPreview(palettes, false, undefined, { layout: 'grid' });
+  const review = renderPreview(palettes, false, undefined, { layout: 'review' });
+  const tables = (html: string) => html.match(/<table class="component-checks">.*?<\/table>/g);
+  expect(tables(review)).toHaveLength(12);
+  expect(tables(review)).toEqual(tables(grid));
+  expect(review).toContain('<nav class="candidate-list" aria-label="Candidates">');
+  expect(review).toContain('<button type="button" data-step="-1">Previous</button><output class="position">Palette 1 of 12</output>'
+    + '<button type="button" data-step="1">Next</button>');
+  const { tokens } = palettes[0];
+  const strip = [tokens.background, tokens.surface, tokens.accent, tokens.link, tokens.warning]
+    .map(({ hex }) => `<span style="background-color:${hex}"></span>`).join('');
+  expect(review).toContain(`aria-pressed="true" data-position="Palette 1 of 12"><span class="swatches" aria-hidden="true">${strip}</span>Palette 1</button>`);
+});
+
+test('review 候選項以跳脫後的摘要標籤命名，配對取深色側', () => {
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 2 });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  const sides = result.pairs.flatMap(({ dark, light }) => [dark, light]);
+  const summaries = summarizeCandidates(sides, 'en').map((summary) => ({ ...summary, label: `<${summary.mode}>` }));
+  const html = renderPreview(result.pairs, false, undefined, { layout: 'review', summaries });
+  expect(html).toContain('</span>&lt;dark&gt;</button>');
+  expect(html).not.toContain('</span>&lt;light&gt;</button>');
+  expect(renderPreview(result.pairs, false, undefined, { layout: 'review' })).toContain('</span>Theme pair 2</button>');
 });

@@ -245,8 +245,9 @@ program.command('preview <input>')
   .option('--force')
   .option('--json')
   .addOption(new Option('--template <template>').choices(Object.keys(previewTemplates)))
+  .addOption(new Option('--layout <layout>').choices(['grid', 'review']).default('grid'))
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
-  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate }) => {
+  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate; layout: 'grid' | 'review' }) => {
     let palettes: (Palette | ThemePair)[];
     let emptyMode: ThemeRequest['mode'] | undefined;
     let project: ProjectPalette[] | undefined;
@@ -286,7 +287,7 @@ program.command('preview <input>')
     }
     const sides = palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]);
     const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project, layout: options.layout })]]), { force: options.force === true, directory: false, skillRoot });
     // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
     const { failedPalettes, failedIds } = adminSummary(options.template === 'admin' ? sides : [], project);
     if (failedPalettes) console.error(`${failedPalettes} palettes have failing admin role checks: ${failedIds}.`);

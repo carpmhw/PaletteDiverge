@@ -86,3 +86,87 @@ test('CLI 雙主題 HTML 離線支援系統偏好、手動覆寫與並排', asyn
   await close.hover();
   await expect(close).toHaveCSS('background-clip', 'padding-box');
 });
+
+test('窄螢幕切換候選不需捲動', async ({ context, page }) => {
+  const output = test.info().outputPath('review');
+  const file = test.info().outputPath('審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '12', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  const external: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pathToFileURL(file).href);
+  const position = page.locator('output.position');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await expect(position).toHaveText('Palette 1 of 12');
+  await expect(page.locator('.sample:visible')).toHaveCount(1);
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await next.click();
+  await expect(position).toHaveText('Palette 2 of 12');
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  const box = (await next.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  // 範例緊接在切換列下方，首屏即可看到。
+  expect((await page.locator('.sample:visible').boundingBox())!.y).toBeLessThan(844 / 2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  // 清單內方向鍵切換並帶著焦點走；超出視野的目前項目只捲動清單本身。
+  const list = page.getByRole('navigation', { name: 'Candidates' });
+  const item = (n: number) => list.getByRole('button', { name: `Palette ${n}`, exact: true });
+  await item(2).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText('Palette 3 of 12');
+  await expect(item(3)).toBeFocused();
+  await expect(item(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(list.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(position).toHaveText('Palette 2 of 12');
+  await item(1).click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(position).toHaveText('Palette 12 of 12');
+  await expect(item(12)).toBeInViewport({ ratio: 0.9 });
+  await next.click();
+  await expect(position).toHaveText('Palette 1 of 12');
+
+  // 往下看範例時清單固定在頂端，仍可直接換組。
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect(list).toBeInViewport({ ratio: 1 });
+
+  // 寬螢幕時範例與元件對照左右並排。
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sample = (await page.locator('.sample:visible').boundingBox())!;
+  const checks = (await page.getByRole('table', { name: 'Component checks' }).boundingBox())!;
+  expect(checks.x).toBeGreaterThanOrEqual(sample.x + sample.width);
+  expect(external).toEqual([]);
+});
+
+test('雙主題審閱每步移動一組配對', async ({ context, page }) => {
+  const output = test.info().outputPath('review-dual');
+  const file = test.info().outputPath('配對審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'both', '--seed', '20261205', '--count', '2', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  const position = page.locator('output.position');
+  const visible = page.locator('[data-preview-mode]:visible');
+  await expect(position).toHaveText('Theme pair 1 of 2');
+  await expect(visible).toHaveCount(2);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(position).toHaveText('Theme pair 2 of 2');
+  await expect(visible).toHaveCount(2);
+  await expect(visible.first()).toHaveAttribute('data-preview-group', '1');
+  await expect(page.locator('[data-preview-mode="dark"]:visible')).toHaveCount(1);
+  await expect(page.locator('[data-preview-mode="light"]:visible')).toHaveCount(1);
+  // 模式選擇仍作用於目前配對，換組後維持。
+  await page.getByLabel('Preview mode').selectOption('light');
+  await expect(visible).toHaveCount(1);
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toHaveAttribute('data-preview-mode', 'light');
+  await expect(visible).toHaveAttribute('data-preview-group', '0');
+});
