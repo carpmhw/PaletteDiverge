@@ -114,6 +114,32 @@ test('候選摘要為近中性色省略色相，最近鄰在同模式依原順�
   expect(summaries[3].nearest).toBeUndefined();
 });
 
+test('重複的候選名稱依背景明度加詞，仍重複則依候選順序加數字', () => {
+  const [base] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const withBackground = (id: string, hex: string) => importPalette({
+    ...base, id, tokens: { ...base.tokens, background: { ...base.tokens.background, hex } },
+  });
+  const palettes = [withBackground('deep-a', '#101010'), withBackground('deep-b', '#111111'), withBackground('muted', '#444444')];
+  const accent = summarizeCandidates([base], 'en')[0].label.split(' · ')[1];
+  expect(summarizeCandidates(palettes, 'en').map(({ label }) => label)).toEqual([
+    `deep neutral background · ${accent}`,
+    `deep neutral background · ${accent} 2`,
+    `muted neutral background · ${accent}`,
+  ]);
+});
+
+test('512 候選 12 組的 zh-TW 摘要名稱互不重複，未重複者維持原格式', () => {
+  const integration = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 512, count: 12, integration });
+  const labels = summarizeCandidates(palettes, 'zh-TW').map(({ label }) => label);
+  expect(new Set(labels).size).toBe(12);
+  const lightnessLabels = labels.filter((label) => /[深暗灰]底/.test(label));
+  expect(lightnessLabels).toHaveLength(6);
+  for (const label of labels.filter((item) => !lightnessLabels.includes(item) && !/\d$/.test(item))) {
+    expect(label).toMatch(/^.+底・.+主色$/);
+  }
+});
+
 test('同一候選觸發兩條規則只淘汰一次，paired 無合格組時保留兩模式診斷', () => {
   const request = {
     schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', candidates: 8, count: 12,
