@@ -1,8 +1,10 @@
 import { converter } from 'culori';
-import type { IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
-import { paint, projectContrast, projectSurfaceColor } from './contrast.ts';
+import { inkRoles } from '@palettediverge/palette-schema';
+import type { DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
+import { paint, projectContrast, projectSurfaceColor, validateTokens } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
 import { adminRolesFor, fitHue } from './admin-roles.ts';
+import { mapToGamut } from './generation.ts';
 
 const toOklch = converter('oklch');
 const toRgb = converter('rgb');
@@ -84,9 +86,39 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
       }
     }
   }
-  if (profile.roleSet !== 'admin') return { checks, ...(accentText && { derivedTokens: { accentText } }) };
-  const admin = adminRolesFor(palette);
-  return { checks: [...checks, ...admin.checks], derivedTokens: { ...admin.derivedTokens, ...(accentText && { accentText }) } };
+  const derived: Partial<Record<DerivedRole, string>> = { ...(accentText && { accentText }) };
+  if (profile.onText) {
+    let ink = profile.onText;
+    if (ink === 'tinted') {
+      const background = toOklch(projectSurfaceColor(palette, 'background'))!;
+      ink = mapToGamut({ mode: 'oklch', l: 0.18, c: Math.min(background.c, 0.03), h: background.h }).hex;
+    }
+    for (const inkRole of inkRoles) {
+      const onRole = inkRole.replace('inkOn', 'on') as TokenRole;
+      // 借用固定預覽的色對與合成規則：只暫換該 on* 色碼，色票本身不動。
+      const pairsFor = (hex: string) => validateTokens({ ...palette.tokens, [onRole]: { ...palette.tokens[onRole], hex } }, palette.mode)
+        .filter(({ foreground }) => foreground === onRole);
+      let hex = ink;
+      let pairs = pairsFor(hex);
+      // 同一角色的所有狀態共用一個文字色，任一狀態不足就整組退回。
+      if (!pairs.every(({ pass }) => pass)) {
+        hex = palette.tokens[onRole].hex;
+        pairs = pairsFor(hex);
+        checks.push({ id: `onText.${inkRole}`, foreground: inkRole, pass: true, reason: `Fell back to ${onRole}.` });
+      }
+      derived[inkRole] = hex;
+      for (const { background, state, ratio, required, pass } of pairs) {
+        checks.push({ id: `onText.${inkRole}.${background}`, foreground: inkRole, background, state,
+          usage: 'text', ratio, required: required as 4.5, pass });
+      }
+    }
+  }
+  if (profile.roleSet === 'admin') {
+    const admin = adminRolesFor(palette);
+    checks.push(...admin.checks);
+    return { checks, derivedTokens: { ...admin.derivedTokens, ...derived } };
+  }
+  return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
 }
 
 // 檢查匯入或編輯後的色票時，以當前角色色碼重算，不沿用先前產物的結果。

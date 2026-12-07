@@ -58,6 +58,8 @@ const modeIntegrationSchema = z.strictObject({
   roleSet: z.literal('admin').optional(),
   // 不設預設值，避免既有設定檔的 profileHash 改變。
   accentUsage: z.enum(['strict', 'split']).optional(),
+  // 填色上的替代文字色；不合格時由引擎退回色票的 on* 色，不改色票本身。
+  onText: z.union([z.literal('tinted'), hexSchema.refine((hex) => hex.length === 7, { message: 'Text colors must use opaque HEX.' })]).optional(),
 }).superRefine((profile, ctx) => {
   if (!Object.values(profile).some((value) => Object.keys(value).length > 0)) {
     ctx.addIssue({ code: 'custom', message: 'Provide at least one project rule.' });
@@ -89,7 +91,10 @@ export const adminRoles = [
 ] as const;
 export const adminRoleSchema = z.enum(adminRoles);
 export type AdminRole = z.infer<typeof adminRoleSchema>;
-export const derivedRoles = [...adminRoles, 'accentText'] as const;
+export const inkRoles = [
+  'inkOnAccent', 'inkOnAccentSecondary', 'inkOnSuccess', 'inkOnWarning', 'inkOnDanger', 'inkOnInfo',
+] as const;
+export const derivedRoles = [...adminRoles, 'accentText', ...inkRoles] as const;
 export const derivedRoleSchema = z.enum(derivedRoles);
 export type DerivedRole = z.infer<typeof derivedRoleSchema>;
 const cssVariableSchema = z.strictObject({
@@ -127,7 +132,7 @@ const projectPaletteSchema = z.strictObject({
   id: idSchema, mode: modeSchema, tokenHash: tokenHashSchema,
   status: z.enum(['checked', 'not-applicable']),
   checks: z.array(projectCheckSchema),
-  // 兩類衍生角色可各自出現；後台角色仍須整組提供，讀取端以 navBackground 判斷是否可套用。
+  // 各類衍生角色可各自出現；後台角色仍須整組提供，讀取端以 navBackground 判斷是否可套用。
   derivedTokens: z.partialRecord(derivedRoleSchema, hexSchema).refine(
     (tokens) => adminRoles.every((role) => role in tokens) || !adminRoles.some((role) => role in tokens),
     { message: 'Admin roles must be provided as a complete set.' },

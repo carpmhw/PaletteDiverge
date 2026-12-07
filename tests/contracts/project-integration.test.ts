@@ -602,3 +602,77 @@ test('固定色上的 HEX 文字色不合格時，CLI 不產出候選且驗證�
     rmSync(cwd, { recursive: true });
   }
 }, 15_000);
+
+const inkCandidate = () => {
+  const palette = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 })
+    .palettes.find(({ tokens }) => tokens.accent.hex === '#008cb5')!;
+  return palette;
+};
+const inkProfile = (onText: string) => parseIntegrationProfile({ schemaVersion: 1, modes: { dark: { onText } } });
+
+test('onText 在每個填色狀態合格時採用近黑文字，不改色票', () => {
+  const palette = inkCandidate();
+  const before = structuredClone(palette);
+  const report = inspectProjectPalette(palette, inkProfile('#0F1620'));
+  expect(report.derivedTokens?.inkOnAccent).toBe('#0f1620');
+  expect(Object.keys(report.derivedTokens!)).toEqual(['inkOnAccent', 'inkOnAccentSecondary', 'inkOnSuccess',
+    'inkOnWarning', 'inkOnDanger', 'inkOnInfo']);
+  const rows = report.checks.filter(({ id }) => id.startsWith('onText.inkOnAccent.'));
+  expect(rows.map(({ background, state }) => [background, state])).toEqual(
+    [['accent', 'default'], ['accentHover', 'hover'], ['accentActive', 'active']]);
+  expect(rows[0]).toMatchObject({ foreground: 'inkOnAccent', usage: 'text', required: 4.5, pass: true,
+    ratio: expect.closeTo(4.69, 2) });
+  expect(report.checks.every(({ hex }) => hex === undefined)).toBe(true);
+  expect(report.checks.some(({ id }) => id === 'onText.inkOnAccent')).toBe(false);
+  expect(palette).toEqual(before);
+  const integration = { schemaVersion: 1 as const, profileHash: canonicalHash(inkProfile('#0f1620')),
+    palettes: [report], diagnostics: {} };
+  expect(integrationReportSchema.parse(integration)).toEqual(integration);
+});
+
+test.each(['accent', 'accentActive'] as const)('onText 在 %s 不合格時退回原 onAccent', (role) => {
+  const source = inkCandidate();
+  // #0080a8 上黑字仍達 4.5，但 #0f1620 不足。
+  const palette = importPalette({ ...source, tokens: { ...source.tokens,
+    [role]: { ...source.tokens[role], hex: '#0080a8' } } });
+  const report = inspectProjectPalette(palette, inkProfile('#0f1620'));
+  expect(palette.tokens.onAccent.hex).toBe('#000000');
+  expect(report.derivedTokens?.inkOnAccent).toBe('#000000');
+  expect(report.checks).toContainEqual(
+    { id: 'onText.inkOnAccent', foreground: 'inkOnAccent', pass: true, reason: 'Fell back to onAccent.' });
+  const rows = report.checks.filter(({ id }) => id.startsWith('onText.inkOnAccent.'));
+  expect(rows).toHaveLength(3);
+  expect(rows.every(({ pass }) => pass)).toBe(true);
+  expect(rows.find(({ background }) => background === role)!.ratio)
+    .toBe(contrastRatio('#000000', '#0080a8', palette.tokens.surface.hex, palette.tokens.background.hex));
+});
+
+test('tinted 以背景色相產生深色文字，單獨即為有效設定', () => {
+  const palette = inkCandidate();
+  const { derivedTokens, checks } = inspectProjectPalette(palette, inkProfile('tinted'));
+  const toOklch = createRequire(new URL('../../packages/color-engine/package.json', import.meta.url))('culori').converter('oklch');
+  const used = Object.values(derivedTokens!).find((hex) => hex !== '#000000' && hex !== '#ffffff')!;
+  const ink = toOklch(used);
+  const background = toOklch(palette.tokens.background.hex);
+  expect(ink.l).toBeCloseTo(0.18, 2);
+  expect(ink.c).toBeLessThanOrEqual(0.035);
+  expect(Math.abs(ink.h - background.h)).toBeLessThan(8);
+  expect(checks.length).toBeGreaterThan(0);
+});
+
+test('inkOn* 可映射匯出；缺 onText 時拒絕', () => {
+  const palette = inkCandidate();
+  const mapping = parseCssMapping({ schemaVersion: 1, modes: { dark: { variables: [{ name: '--ink', role: 'inkOnAccent' }] } } });
+  const output = exportMappedCss(palette, mapping, inkProfile('#0f1620'));
+  expect(output.css).toContain('--ink: #0f1620;');
+  expect(output.reviews[0].adminSource).toBeUndefined();
+  expect(output.reviews[0].unmapped).toContain('inkOnInfo');
+  expect(output.reviews[0].unmapped).not.toContain('inkOnAccent');
+  for (const profile of [undefined, parseIntegrationProfile({ schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } })]) {
+    expect(() => exportMappedCss(palette, mapping, profile)).toThrow('CSS mapping role inkOnAccent requires onText in dark.');
+  }
+});
+
+test.each(['black', '#0f1620ff', '#123'])('拒絕無效 onText %s', (onText) => {
+  expect(() => inkProfile(onText)).toThrow(/onText/);
+});
