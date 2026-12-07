@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "modes": {
+    "dark": {
+      "roleSet": "admin",
+      "textUsage": { "accent": ["background", "surface", "surfaceRaised"] },
+      "avoidHues": [
+        { "id": "avoid-tape-yellow", "roles": ["accent", "accentSecondary", "link"], "from": 60, "to": 110 },
+        { "id": "reserve-success", "roles": ["accent", "background", "surface"], "from": 130, "to": 160 },
+        { "id": "reserve-danger", "roles": ["accent", "background", "surface"], "from": 10, "to": 40 }
+      ],
+      "maxChroma": { "background": 0.05, "surface": 0.05 },
+      "fixedColors": [
+        { "id": "address-tape", "hex": "#f6e27a", "on": ["surface", "background"], "minContrast": 3, "awayFrom": ["accent", "link"], "minHueDistance": 40 },
+        { "id": "address-tape-private", "hex": "#f4d3d0", "on": ["surface"], "minContrast": 3 }
+      ]
+    }
+  }
+}

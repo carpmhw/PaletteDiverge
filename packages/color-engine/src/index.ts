@@ -11,3 +11,5 @@ export { closestAnchor } from './anchors.ts';
 export { inspectProjectPalette, projectReport } from './project-integration.ts';
 export { summarizeCandidates } from './candidate-summary.ts';
 export type { CandidateSummary, SummaryLanguage } from './candidate-summary.ts';
+export { componentChecks } from './component-checks.ts';
+export type { ComponentCheck } from './component-checks.ts';

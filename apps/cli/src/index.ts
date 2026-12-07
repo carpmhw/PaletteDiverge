@@ -109,7 +109,7 @@ program.command('generate')
       }
     }
     const summaries = options.summary ? summarizeCandidates(
-      themes.flatMap((theme) => 'pairId' in theme ? [theme.dark, theme.light] : [theme]), options.lang,
+      themes.flatMap((theme) => 'pairId' in theme ? [theme.dark, theme.light] : [theme]), options.lang, result.integration?.palettes,
     ) : undefined;
     artifacts.set('manifest.json', `${canonicalJson({
       format: generationFormat, ...versions, request, diagnostics: result.diagnostics, ...(summaries && { summaryLanguage: options.lang }),
@@ -284,7 +284,7 @@ program.command('preview <input>')
     } else {
       palettes = [await readTheme(input)];
     }
-    const summaries = summaryLanguage && summarizeCandidates(palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), summaryLanguage);
+    const summaries = summaryLanguage && summarizeCandidates(palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), summaryLanguage, project);
     await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
