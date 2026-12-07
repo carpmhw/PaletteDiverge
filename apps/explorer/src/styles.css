@@ -39,7 +39,10 @@ button, input, select { font: inherit; color: inherit; }
 .explore { padding-block: .75rem; min-inline-size: 0; }
 .explore form { display: grid; gap: var(--s); margin-block: .4rem .65rem; }
 .generation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--s); align-items: start; }
-.generation-actions { align-self: start; padding-block-start: 1.55rem; }
+.generation-fields label { display: block; }
+.generation-fields .seed-row { margin-block-start: .25rem; }
+/* 讓沒有標籤的操作按鈕與同列輸入欄位對齊。 */
+.generation-actions { font-size: .88rem; padding-block-start: calc(1lh + .25rem); }
 .disclosure { min-inline-size: 0; padding: .35rem 0; }
 .disclosure > summary { cursor: pointer; color: var(--ink); font-size: .88rem; font-weight: 650; }
 .explore h2 { margin-block-end: .65rem; }
@@ -143,6 +146,14 @@ footer { padding-block: 1.1rem 2.25rem; border-block-start: 1px solid var(--line
 }
 
 @media (width > 48rem) {
+  .candidate-workspace[data-view="preview"] { column-gap: .65rem; }
+  .candidate-workspace[data-view="preview"] .preview-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .5rem 1rem;
+  }
+  .candidate-workspace[data-view="preview"] .preview-header :is(h3, .metadata) { margin-block: 0; }
   /* 最多兩欄並排；三組以上換列，iframe 貼近視窗高度，讓模板內的對話框仍置中在可視範圍。 */
   .previews iframe { min-inline-size: var(--comparison-width, 0); }
   .previews[data-tall] iframe { block-size: max(32rem, calc(100dvh - 5rem)); }
