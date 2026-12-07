@@ -203,8 +203,10 @@ ${Dr(A.light,"## Light")}`}n();var md={dashboard:{label:"Dashboard",brand:"Field
   .review [hidden] { display: none; }
   .candidate-list { position: sticky; inset-block-start: 0; display: flex; flex-direction: column; gap: .35rem; max-block-size: 100vh; overflow: auto; padding: .25rem; background: #18181b; }
   :is(.candidate-list, .stepper) button { font: inherit; padding: .35em .65em; min-block-size: 2.25rem; cursor: pointer; }
-  .candidate-list button { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; text-align: start; background: transparent; color: inherit; border: 1px solid #707076; border-radius: .25rem; }
+  .candidate-list button { position: relative; display: flex; align-items: center; gap: .5rem; flex-shrink: 0; text-align: start; background: transparent; color: inherit; border: 1px solid #707076; border-radius: .25rem; }
   .candidate-list button[aria-pressed="true"] { background: #3f3f46; border-color: #f3f3f5; box-shadow: inset 0 0 0 1px #f3f3f5; }
+  .candidate-list button[data-pinned] { border-style: dashed; }
+  .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .swatches { display: flex; flex-shrink: 0; }
   .swatches span { inline-size: .75rem; block-size: 1.25rem; }
   .review-main { min-inline-size: 0; }
@@ -214,9 +216,12 @@ ${Dr(A.light,"## Light")}`}n();var md={dashboard:{label:"Dashboard",brand:"Field
   .review h2 { margin-block: .5rem; }
   .review .component-checks { font-size: .9em; }
   .review-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+  @media (min-width: 64rem) {
+    .review .compare.two-up { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
   @media (min-width: 72rem) {
-    /* 配對並排時單側寬度不足以再分欄；只剩一側顯示時才分。 */
-    .review :is(.compare > article, .pair-views:has(> [hidden]) > article) > .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    /* 配對或兩組並排時單側寬度不足以再分欄；只剩一側顯示時才分。 */
+    .review :is(.compare:not(.two-up) > article, .compare:not(.two-up) > .pair-views:has(> [hidden]) > article) > .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
   @media (width < 40rem) {
     /* 改為區塊排版，sticky 清單的可停留範圍才涵蓋整個審閱區。 */
@@ -258,7 +263,7 @@ ${Dr(A.light,"## Light")}`}n();var md={dashboard:{label:"Dashboard",brand:"Field
       </div></details>`;return r?`${ZI}<div class="review-panel"><div>${ig}</div><div>${vg}${Ag}${TI}</div></div></article>`:`${ZI}
       ${vg}
       ${Yg}
-      ${TI}</article>`}),R=c.filter(({source:j})=>j==="profile").length,k=c.length===0?"":`<p class="role-status">Admin layout · ${YI.length} admin roles ${R===0?"derived on demand":R===c.length?"applied (project profile)":`applied (project profile for ${R} of ${c.length} palettes, derived for the rest)`}${l?` · ${l} checks failed: ${Gg(D)}`:""}</p>`,b=0,q=A.map(j=>{if(!("pairId"in j))return G[b++];let QA=G.slice(b,b+2).join("");return b+=2,`<div class="pair-views">${QA}</div>`}).join(""),K=o?'<label class="preview-layout">Preview mode <select id="preview-mode"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option><option value="both" selected>Side by side</option></select></label>':"",T=`<div class="${o?"compare dual":"compare"}">${q||"<p>No qualifying palettes.</p>"}</div>`,_=r?A.map((j,QA)=>{let iA="pairId"in j?j.dark:j,dA="pairId"in j?"Theme pair":"Palette",JA=i?.find(({id:_A,mode:aA})=>_A===iA.id&&aA===iA.mode)?.label??`${dA} ${QA+1}`,YA=["background","surface","accent","link","warning"].map(_A=>`<span style="background-color:${ft(iA.tokens[_A].hex,I)}"></span>`).join("");return{position:`${dA} ${QA+1} of ${A.length}`,content:`<span class="swatches" aria-hidden="true">${YA}</span>${Gg(JA)}`}}):[],lA=r?`${K}<div class="review"><nav class="candidate-list" aria-label="Candidates">${_.map(({position:j,content:QA},iA)=>`<button type="button" aria-pressed="${iA===0}" data-position="${j}">${QA}</button>`).join("")}</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${_[0].position}</output><button type="button" data-step="1">Next</button></div>${T}</div></div>`:`${K}${T}`;return`<!doctype html>
+      ${TI}</article>`}),R=c.filter(({source:j})=>j==="profile").length,k=c.length===0?"":`<p class="role-status">Admin layout · ${YI.length} admin roles ${R===0?"derived on demand":R===c.length?"applied (project profile)":`applied (project profile for ${R} of ${c.length} palettes, derived for the rest)`}${l?` · ${l} checks failed: ${Gg(D)}`:""}</p>`,b=0,q=A.map(j=>{if(!("pairId"in j))return G[b++];let QA=G.slice(b,b+2).join("");return b+=2,`<div class="pair-views">${QA}</div>`}).join(""),K=o?'<label class="preview-layout">Preview mode <select id="preview-mode"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option><option value="both" selected>Side by side</option></select></label>':"",T=`<div class="${o?"compare dual":"compare"}">${q||"<p>No qualifying palettes.</p>"}</div>`,_=r?A.map((j,QA)=>{let iA="pairId"in j?j.dark:j,dA="pairId"in j?"Theme pair":"Palette",JA=i?.find(({id:_A,mode:aA})=>_A===iA.id&&aA===iA.mode)?.label??`${dA} ${QA+1}`,YA=["background","surface","accent","link","warning"].map(_A=>`<span style="background-color:${ft(iA.tokens[_A].hex,I)}"></span>`).join("");return{position:`${dA} ${QA+1} of ${A.length}`,content:`<span class="swatches" aria-hidden="true">${YA}</span>${Gg(JA)}`}}):[],lA=r?`${K}<div class="review"><nav class="candidate-list" aria-label="Candidates">${_.map(({position:j,content:QA},iA)=>`<button type="button" aria-pressed="${iA===0}" data-position="${j}">${QA}</button>`).join("")}</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${_[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button></div>${T}</div></div>`:`${K}${T}`;return`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${a}</title><style>${BL}${g?"":`  .component-checks { font-variant-numeric: tabular-nums; }
 `}${r?CL:""}</style></head>
@@ -309,17 +314,25 @@ ${g?Q?q:lA:`<h1>${a}</h1><p>Same layout and content in every palette.</p>${k}${l
   });${r?`
   const list = document.querySelector('.candidate-list');
   const items = [...list.children];
-  const units = [...document.querySelector('.review .compare').children];
+  const compare = document.querySelector('.review .compare');
+  const units = [...compare.children];
   const position = document.querySelector('.position');
+  const pin = document.querySelector('.pin');
+  // 只有一個標記節點，跟著唯一的釘選項目移動，讓輔助名稱也帶有狀態。
+  const note = document.createElement('span');
+  note.className = 'visually-hidden';
+  note.textContent = ' (pinned)';
   let current = 0;
+  let pinned;
   // 首尾相接，按鈕不需停用而丟失焦點；只捲動清單本身，避免整頁位置跳動。
   const show = (index) => {
     current = (index + units.length) % units.length;
     units.forEach((unit, i) => {
-      unit.hidden = i !== current;
+      unit.hidden = i !== current && i !== pinned;
       items[i].setAttribute('aria-pressed', String(i === current));
       if (unit.hidden) unit.querySelector('dialog[open]')?.close();
     });
+    compare.classList.toggle('two-up', pinned !== undefined && pinned !== current);
     position.textContent = items[current].dataset.position;
     const box = list.getBoundingClientRect();
     const item = items[current].getBoundingClientRect();
@@ -330,6 +343,21 @@ ${g?Q?q:lA:`<h1>${a}</h1><p>Same layout and content in every palette.</p>${k}${l
   for (const button of document.querySelectorAll('[data-step]')) {
     button.addEventListener('click', () => show(current + Number(button.dataset.step)));
   }
+  // 最多釘選一組，已有釘選時一律取消；釘選的面板移到最前，讓閱讀順序與左右位置一致。
+  pin.addEventListener('click', () => {
+    if (pinned === undefined) {
+      pinned = current;
+      items[pinned].setAttribute('data-pinned', '');
+      items[pinned].append(note);
+      compare.prepend(units[pinned]);
+    } else {
+      items[pinned].removeAttribute('data-pinned');
+      note.remove();
+      pinned = undefined;
+    }
+    pin.textContent = pinned === undefined ? 'Pin for comparison' : 'Unpin';
+    show(current);
+  });
   list.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;

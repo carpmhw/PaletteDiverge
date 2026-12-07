@@ -179,3 +179,64 @@ test('雙主題審閱每步移動一組配對', async ({ context, page }) => {
   await expect(visible).toHaveAttribute('data-preview-mode', 'light');
   await expect(visible).toHaveAttribute('data-preview-group', '0');
 });
+
+test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => {
+  const output = test.info().outputPath('review-pin');
+  const file = test.info().outputPath('釘選審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const previous = page.getByRole('button', { name: 'Previous', exact: true });
+  const samples = page.locator('.sample:visible');
+  const headings = page.locator('.review h2:visible');
+  const list = page.getByRole('navigation', { name: 'Candidates' });
+
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  const unpin = page.getByRole('button', { name: 'Unpin', exact: true });
+  await expect(unpin).toBeVisible();
+  await expect(samples).toHaveCount(1);
+  await expect(list.getByRole('button', { name: 'Palette 1 (pinned)', exact: true })).toHaveAttribute('data-pinned', '');
+  await next.click();
+  await expect(samples).toHaveCount(2);
+  await expect(headings).toHaveText(['Palette 1', 'Palette 2']);
+  const badges = page.locator('.badge.success:visible');
+  const left = (await badges.nth(0).boundingBox())!;
+  const right = (await badges.nth(1).boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x);
+  expect(right.y).toBe(left.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+
+  // 範例欄位仍跨組同步。
+  await page.getByLabel('Filter tasks').first().fill('Release');
+  await expect(page.getByLabel('Filter tasks').nth(1)).toHaveValue('Release');
+
+  // 較窄時上下排列，釘選的一組在上。
+  await page.setViewportSize({ width: 900, height: 900 });
+  const top = (await samples.nth(0).boundingBox())!;
+  const bottom = (await samples.nth(1).boundingBox())!;
+  expect(bottom.x).toBe(top.x);
+  expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // 目前組即釘選組時只顯示一份。
+  await previous.click();
+  await expect(headings).toHaveText(['Palette 1']);
+  await unpin.click();
+  await expect(list.locator('[data-pinned]')).toHaveCount(0);
+  await expect(list.getByRole('button', { name: 'Palette 1', exact: true })).toBeVisible();
+
+  // 釘選較後面的組，切到較前面的組時釘選組仍在左側。
+  await previous.click();
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await next.click();
+  await expect(headings).toHaveText(['Palette 3', 'Palette 1']);
+  await next.click();
+  await expect(headings).toHaveText(['Palette 3', 'Palette 2']);
+  await unpin.click();
+  await expect(headings).toHaveText(['Palette 2']);
+  await expect(page.getByRole('button', { name: 'Pin for comparison', exact: true })).toBeVisible();
+});
