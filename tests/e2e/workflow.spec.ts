@@ -1,6 +1,28 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
+test('桌面探索表單的欄位與操作按鈕等高對齊', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const theme = page.getByRole('combobox', { name: 'Theme mode' });
+  await theme.selectOption('both');
+  const themeBounds = (await theme.boundingBox())!;
+  for (const control of [
+    page.getByRole('combobox', { name: 'Pairing' }),
+    page.getByRole('textbox', { name: 'Seed' }),
+    page.getByRole('button', { name: 'Randomize' }),
+    page.getByRole('spinbutton', { name: 'Candidates' }),
+    page.getByRole('spinbutton', { name: 'Results' }),
+    page.getByRole('combobox', { name: 'Harmony' }),
+    page.getByRole('button', { name: 'Generate' }),
+    page.getByRole('button', { name: 'Reset' }),
+  ]) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.y).toBeCloseTo(themeBounds.y, 1);
+    expect(bounds.height).toBeCloseTo(themeBounds.height, 1);
+  }
+});
+
 test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Generate' }).click();
@@ -10,6 +32,8 @@ test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
   const template = (await page.getByRole('combobox', { name: 'Preview template' }).boundingBox())!;
   const vision = (await page.getByRole('combobox', { name: 'Color vision' }).boundingBox())!;
+  const heading = (await page.getByRole('heading', { name: 'Preview', exact: true }).boundingBox())!;
+  expect(heading.y + heading.height).toBeGreaterThan(template.y);
   const downloadButton = page.getByRole('button', { name: 'Download preview HTML' });
   const downloadControl = (await downloadButton.boundingBox())!;
   expect(vision.y + vision.height).toBeCloseTo(template.y + template.height, 0);
