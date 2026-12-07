@@ -156,6 +156,13 @@ test('帶映射時每個面板列出變數來源與未映射角色，無法匯�
     + '<th scope="col">Variable</th><th scope="col">HEX</th><th scope="col">Source</th></tr></thead>');
   expect(passed).toMatch(/<th scope="row">--&lt;b&gt;<\/th><td>#[0-9a-f]{6}<\/td><td>navBackground<\/td>/);
   expect(passed).toContain('<tr><th scope="row">--tape</th><td>#f6e27a</td><td>fixed</td></tr></tbody></table></div><p class="meta">Unmapped: background, ');
+  // 變數表預設收合以免把範例推出視野；無法匯出是阻擋狀態，不收合。
+  const [details] = passed.match(/<details class="mapped-variables-details">.*?<\/details>/s)!;
+  expect(details).toMatch(/^<details class="mapped-variables-details"><summary>Mapped variables \(2; (\d+) unmapped\)<\/summary>/);
+  expect(details).toContain('<table class="mapped-variables">');
+  expect(details).toContain('<p class="meta">Unmapped: ');
+  expect(Number(details.match(/(\d+) unmapped/)![1])).toBe(details.match(/Unmapped: ([^<]+)</)![1].split(', ').length);
+  expect(failed).not.toContain('mapped-variables-details');
   expect(html).not.toContain('<b>');
   expect(failed).toContain('<p class="meta">Cannot export: Admin role checks failed for dark; CSS was not exported.</p>');
   expect(failed).not.toContain('mapped-variables');

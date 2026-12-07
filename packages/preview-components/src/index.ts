@@ -242,14 +242,15 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
 // 只在這個逐組邊界接住 ContractError，讓其他候選照常顯示。profile 只影響映射值，不改變頁面上的專案檢查。
 function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile): string[] {
   try {
-    // 專案資料在預覽中視為不可信，名稱與角色一律跳脫。
+    // 專案資料在預覽中視為不可信，名稱與角色一律跳脫。清單很長，預設收合以免把範例推出視野。
     return exportMappedCss(theme, mapping, profile).reviews.map(({ variables, unmapped }) =>
-      '<div class="report table-scroll" tabindex="0" role="region" aria-label="Mapped variable results">'
+      `<details class="mapped-variables-details"><summary>Mapped variables (${variables.length}; ${unmapped.length} unmapped)</summary>`
+      + '<div class="report table-scroll" tabindex="0" role="region" aria-label="Mapped variable results">'
       + '<table class="mapped-variables"><caption>Mapped variables</caption><thead><tr><th scope="col">Variable</th>'
       + '<th scope="col">HEX</th><th scope="col">Source</th></tr></thead><tbody>'
       + variables.map(({ name, role, hex }) =>
         `<tr><th scope="row">${escapeText(name)}</th><td>${hex}</td><td>${escapeText(role ?? 'fixed')}</td></tr>`).join('')
-      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p>`);
+      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p></details>`);
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
     const failure = `<p class="meta">Cannot export: ${escapeText(error.message)}</p>`;
