@@ -119,25 +119,40 @@ test('重複的候選名稱依背景明度加詞，仍重複則依候選順序�
   const withBackground = (id: string, hex: string) => importPalette({
     ...base, id, tokens: { ...base.tokens, background: { ...base.tokens.background, hex } },
   });
-  const palettes = [withBackground('deep-a', '#101010'), withBackground('deep-b', '#111111'), withBackground('muted', '#444444')];
+  // #222222 的 OKLCH L 約 0.25，落在 [0.2, 0.3) 的 dim 段；#101010 / #111111 皆為 deep 段。
+  const palettes = [
+    withBackground('deep-a', '#101010'), withBackground('deep-b', '#111111'),
+    withBackground('dim-a', '#222222'), withBackground('dim-b', '#232323'),
+    importPalette({ ...base, id: 'red', tokens: { ...base.tokens, accent: { ...base.tokens.accent, hex: '#ff0000' } } }),
+  ];
   const accent = summarizeCandidates([base], 'en')[0].label.split(' · ')[1];
   expect(summarizeCandidates(palettes, 'en').map(({ label }) => label)).toEqual([
     `deep neutral background · ${accent}`,
     `deep neutral background · ${accent} 2`,
-    `muted neutral background · ${accent}`,
+    `dim neutral background · ${accent}`,
+    `dim neutral background · ${accent} 2`,
+    'neutral background · red accent',
   ]);
 });
 
-test('512 候選 12 組的 zh-TW 摘要名稱互不重複，未重複者維持原格式', () => {
+test('512 候選 12 組的 zh-TW 摘要名稱：未重複者與改動前逐字相同，重複者只多出明度詞或數字', () => {
   const integration = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
   const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 512, count: 12, integration });
   const labels = summarizeCandidates(palettes, 'zh-TW').map(({ label }) => label);
-  expect(new Set(labels).size).toBe(12);
-  const lightnessLabels = labels.filter((label) => /[深暗灰]底/.test(label));
-  expect(lightnessLabels).toHaveLength(6);
-  for (const label of labels.filter((item) => !lightnessLabels.includes(item) && !/\d$/.test(item))) {
-    expect(label).toMatch(/^.+底・.+主色$/);
+  // 改動前（eafc6e9）對同一輸入產生的 12 個標籤，以字面值固定。
+  const baseLabels = [
+    '中性底・靛主色', '黃綠底・翠綠主色', '中性底・玫紅主色', '靛底・天藍主色', '黃綠底・翠綠主色', '藍底・天藍主色',
+    '天藍底・藍主色', '黃底・橙主色', '黃綠底・橙主色', '中性底・靛主色', '青底・翠綠主色', '靛底・天藍主色',
+  ];
+  const uniqueIndices = baseLabels.map((_, index) => index).filter((index) => baseLabels.filter((label) => label === baseLabels[index]).length === 1);
+  expect(uniqueIndices).toEqual([2, 5, 6, 7, 8, 10]);
+  for (const index of uniqueIndices) expect(labels[index]).toBe(baseLabels[index]);
+  const duplicatedIndices = baseLabels.map((_, index) => index).filter((index) => !uniqueIndices.includes(index));
+  for (const index of duplicatedIndices) {
+    expect(labels[index]).toMatch(/[深暗灰]底|\s\d$/);
+    expect(labels[index].replace(/(深|暗|灰)(?=底)/, '').replace(/ \d$/, '')).toBe(baseLabels[index]);
   }
+  expect(new Set(labels).size).toBe(12);
 });
 
 test('同一候選觸發兩條規則只淘汰一次，paired 無合格組時保留兩模式診斷', () => {
