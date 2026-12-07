@@ -43,6 +43,11 @@ const fixedColorSchema = z.strictObject({
   minContrast: z.union([z.literal(3), z.literal(4.5)]),
   awayFrom: projectRoleList.optional(),
   minHueDistance: z.number().min(0).max(180).optional(),
+  // 只描述規則；對比是否達標由引擎判定，本套件不含色彩運算。
+  textOn: z.strictObject({
+    color: z.union([tokenRoleSchema, hexSchema.refine((hex) => hex.length === 7, { message: 'Text colors must use opaque HEX.' })]),
+    minContrast: z.union([z.literal(3), z.literal(4.5)]),
+  }).optional(),
 }).refine(({ awayFrom, minHueDistance }) => Boolean(awayFrom) === (minHueDistance !== undefined),
   { message: 'awayFrom and minHueDistance must be provided together.' });
 const modeIntegrationSchema = z.strictObject({

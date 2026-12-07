@@ -62,8 +62,15 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
       pass: Boolean(color && color.c <= limit), reason: !color ? 'Specify a compositing surface.'
         : color.c > limit ? `Chroma exceeds ${limit}.` : undefined });
   }
-  for (const { id, hex, on, minContrast, awayFrom, minHueDistance } of profile.fixedColors ?? []) {
+  for (const { id, hex, on, minContrast, awayFrom, minHueDistance, textOn } of profile.fixedColors ?? []) {
     const fixed = toOklch(hex)!;
+    if (textOn) {
+      // 文字印在固定色上，與表面無關故每組只列一筆；不帶 hex，以免被當成固定色色塊或其底色對比列。
+      const ratio = projectContrast(textOn.color.startsWith('#') ? textOn.color
+        : palette.tokens[textOn.color as TokenRole].hex, toRgb(hex)!);
+      checks.push({ id: `fixedColors.${id}.textOn`, foreground: textOn.color, background: id, state: 'default',
+        usage: 'text', ratio, required: textOn.minContrast, pass: ratio >= textOn.minContrast });
+    }
     for (const surface of on) {
       const ratio = projectContrast(hex, projectSurfaceColor(palette, surface));
       checks.push({ id: `fixedColors.${id}`, foreground: id, background: surface, state: 'default', hex,

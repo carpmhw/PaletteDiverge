@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 import { integrationReportSchema, parseCssMapping, parseExplorationRequest, parseIntegrationProfile, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
 import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
-import { explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { renderPreview } from '../../packages/preview-components/src/index.ts';
+import { componentChecks, contrastRatio, explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
 import { canonicalHash } from '../../packages/color-engine/src/reproducibility.ts';
@@ -39,6 +40,8 @@ test.each([
   { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], hex: '#ffffff01' }] } } },
   { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], awayFrom: ['link'] }] } } },
   { modes: { dark: { unknown: 'rule' } } },
+  ...[{ color: 'ancestor', minContrast: 4.5 }, { color: '#2b2300ff', minContrast: 4.5 }, { color: '#2b2300', minContrast: 2 }]
+    .map((textOn) => ({ modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], textOn }] } } })),
   { modes: { dark: { avoidHues: [{ id: 'tag', roles: ['@foo'], from: 350, to: 10 }] } } },
 ])('拒絕無效整合設定 %#', (input) => {
   expect(() => parseThemeRequest({ schemaVersion: 1, mode: 'both', seed: 'profile', integration: { schemaVersion: 1, ...input } }))
@@ -524,3 +527,70 @@ test('批次匯出支援配對與 --force，只覆蓋純 CSS 匯出目錄', () =
     rmSync(cwd, { recursive: true });
   }
 }, 30_000);
+
+// 以後台範例設定為底，只在黃色地址膠帶上加文字色規則。
+const tapeProfile = (textOn?: { color: string; minContrast: number }) => {
+  const input = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
+  input.modes.dark.fixedColors[0].textOn = textOn;
+  return input;
+};
+const textOnId = 'fixedColors.address-tape.textOn';
+
+test('固定色上的 HEX 文字色通過時，每組候選各帶一筆檢查', () => {
+  const integration = parseIntegrationProfile(tapeProfile({ color: '#2B2300', minContrast: 4.5 }));
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, integration });
+  expect(result.palettes.length).toBeGreaterThan(0);
+  for (const { checks } of result.integration!.palettes) {
+    const rows = checks.filter(({ id }) => id === textOnId);
+    expect(rows).toEqual([{ id: textOnId, foreground: '#2b2300', background: 'address-tape', state: 'default',
+      usage: 'text', ratio: expect.closeTo(contrastRatio('#2b2300', '#f6e27a'), 6), required: 4.5, pass: true }]);
+  }
+  expect(integrationReportSchema.parse(result.integration)).toEqual(result.integration);
+});
+
+test('固定色上的角色文字色以固定色為底計算，透明角色先合成', () => {
+  const [source] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const integration = parseIntegrationProfile(tapeProfile({ color: 'background', minContrast: 3 }));
+  const check = (hex: string) => {
+    const palette = importPalette({ ...source, tokens: { ...source.tokens, background: { ...source.tokens.background, hex } } });
+    return inspectProjectPalette(palette, integration).checks.find(({ id }) => id === textOnId);
+  };
+  expect(check(source.tokens.background.hex)).toMatchObject({ foreground: 'background', required: 3,
+    ratio: expect.closeTo(contrastRatio(source.tokens.background.hex, '#f6e27a'), 6) });
+  expect(check('#00000080')).toMatchObject({
+    ratio: expect.closeTo(contrastRatio('#00000080', '#f6e27a', '#f6e27a'), 6) });
+});
+
+test('固定色文字規則不增加預覽色塊與固定色對比列', () => {
+  const [palette] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const [without, withText] = [undefined, { color: '#2b2300', minContrast: 4.5 }].map((textOn) => {
+    const project = inspectProjectPalette(palette, parseIntegrationProfile(tapeProfile(textOn)));
+    return {
+      swatches: renderPreview([palette], false, undefined, { template: 'admin', project: [project] })
+        .match(/class="project-swatch"/g)!.length,
+      fixedRows: componentChecks(palette, project).filter(({ component }) => component === 'fixedColor').length,
+    };
+  });
+  expect(without).toEqual({ swatches: 2, fixedRows: 3 });
+  expect(withText).toEqual(without);
+});
+
+test('固定色上的 HEX 文字色不合格時，CLI 不產出候選且驗證失敗', () => {
+  const { cwd, run } = reviewWorkspace();
+  try {
+    const [passing, failing] = ['#2b2300', '#777777'].map((color) => {
+      const path = join(cwd, `${color.slice(1)} 設定.json`);
+      writeFileSync(path, JSON.stringify(tapeProfile({ color, minContrast: 4.5 })));
+      return path;
+    });
+    const rejected = run('generate', '--integration', failing, '--seed', '20261205', '--out', '空 目錄');
+    expect(rejected.status, rejected.stderr).toBe(4);
+    expect(rejected.stderr).toContain(textOnId);
+    const generated = run('generate', '--integration', passing, '--seed', '20261205', '--count', '1', '--out', '工作 目錄');
+    expect(generated.status, generated.stderr).toBe(0);
+    expect(run('validate', '工作 目錄/palettes/001.json', '--integration', passing).status).toBe(0);
+    expect(run('validate', '工作 目錄/palettes/001.json', '--integration', failing).status).toBe(3);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 15_000);
