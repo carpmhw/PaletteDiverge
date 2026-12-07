@@ -12,7 +12,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "fd2c9ad539f9616f8e6aaa403b3e6e1ab0d05a31c13d75bd2f6509a985c5c46e"
+      "sha256": "ceba27a6c696ffd30d55df056885aa255dbe05e1f839014659ffb464d488c72d"
     },
     {
       "path": "THIRD-PARTY-LICENSES.txt",
@@ -32,15 +32,15 @@
     },
     {
       "path": "references/algorithm.md",
-      "sha256": "46cfad2a843e11964f5a6466e17ca70737c0aed8a4eb310f619048957a732498"
+      "sha256": "741fb42053d9740868afebdf2713fc224e5ca0aa43226c96e0a24dccb60731a3"
     },
     {
       "path": "references/cli-usage.md",
-      "sha256": "6a408eb5fa6c1b70722269be3b0ee0fa8f8a34edc75d63b4f86e9055f536188f"
+      "sha256": "65e6da0015e96e5b24926726860f2df7c7d7213693302b09d36faa45601261f5"
     },
     {
       "path": "references/integration.md",
-      "sha256": "9c0427b7b5423ef277ba57a322dee42afa786ad221497f7ab815bc9f976ceeed"
+      "sha256": "ee0bebb300528000e54e40c84226a485f7b92430c30aea17f9edbaadc73c6026"
     },
     {
       "path": "references/token-contract.md",

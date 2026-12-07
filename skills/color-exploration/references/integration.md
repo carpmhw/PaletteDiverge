@@ -1,6 +1,7 @@
 # Integration
 
 After selection, use `export --format design --out ./DESIGN.md`, `export --format css --out ./theme.css`, and `validate --json` for the selected palette or pair. A pair report contains separate dark and light validation; a pair stylesheet scopes each mode under its own `[data-theme]` selector. To integrate separate files, export the individual palettes. Map semantic roles rather than replacing arbitrary website colors. Apply changes only with explicit user permission, and recheck actual default, hover, active, selected and focus pairs across relevant components. Keep an explicit user theme selection ahead of any `prefers-color-scheme` fallback.
+
 ## Project checks and mapped CSS
 
 Supply a local, explicitly approved `project.json`. With two themes, each entry under `modes` affects only that mode; a single-mode command requires a matching entry.
@@ -20,7 +21,47 @@ Supply a local, explicitly approved `project.json`. With two themes, each entry 
 }
 ```
 
-Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Fixed color hue separation requires `awayFrom` and `minHueDistance` together. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
+Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
+
+### Rules
+
+Each mode needs at least one rule; unknown keys are rejected. Surfaces are `background`, `surface`, `surfaceRaised` and `surfaceHover`.
+
+| Key | Effect |
+| --- | --- |
+| `textUsage` | `accent`, `accentSecondary`, `success`, `warning`, `danger` or `info` must reach 4.5:1 as text on the listed surfaces. |
+| `accentUsage` | `strict` (same as omitted) or `split`. |
+| `avoidHues` | `id`, `roles`, `from`, `to` (OKLCH degrees, 0 to below 360, inclusive, may wrap), optional `over`. Colors with chroma below 0.02 pass. |
+| `maxChroma` | Per-role OKLCH chroma limit. |
+| `fixedColors` | `id`, opaque `hex`, `on`, `minContrast` (3 or 4.5); optional `textOn`, and `awayFrom` with `minHueDistance` (only together). |
+| `roleSet` | `admin` derives and checks the admin roles. |
+| `onText` | `tinted` or an opaque HEX for text on fills. |
+
+- `avoidHues[].roles` and `awayFrom` accept the groups `@accents` (`accent`, `accentHover`, `accentActive`, `accentSecondary`, `link`, `focusRing`) and `@charts` (`chart1`–`chart4`).
+- `accentUsage: "split"` keeps `accent` as a fill and derives `accentText` for text. It requires `textUsage.accent`: those surfaces are checked for `accentText` (`textUsage.accentText.<surface>`), while the `accent` ratios are recorded as fill only and do not reject candidates.
+- `textOn: { "color": <role or opaque HEX>, "minContrast": 3 | 4.5 }` checks text printed on the fixed color (`fixedColors.<id>.textOn`). It is checked per candidate, not when the file is read: a HEX that fails rejects every candidate, so `generate` returns 4 and names the rule on stderr, and `validate` returns 3.
+- `onText` derives `inkOnAccent`, `inkOnAccentSecondary`, `inkOnSuccess`, `inkOnWarning`, `inkOnDanger` and `inkOnInfo`; `tinted` is a near-black with the background hue. A role whose ink fails any state falls back to the palette's `on*` color (`onText.<inkRole>`, `Fell back to ...`). Palette `on*` values are unchanged.
+
+`accentText` and `inkOn*` are never written to palette JSON, and the preview sample does not paint with them.
+
+### From a constraints spec
+
+A spec written as a `--constraints` file maps onto `--integration` as follows. The spec form itself is not accepted.
+
+- Wrap the rules in `schemaVersion` and `modes.<mode>`.
+- Every `avoidHues` and `fixedColors` rule requires an `id`, unique within its list and mode; a fixed color's `name` becomes `id`.
+- A fixed color's `from` list becomes `awayFrom`. (`from` in `avoidHues` stays the start of the hue range.)
+- There is no `reserveHues`. Write each entry as an `avoidHues` rule: `roles` = `excludeRoles`, `from`/`to` = `hue` ∓ `width`/2, wrapped into 0 to below 360. For success at 145 and danger at 25, both 30 wide:
+
+```json
+"avoidHues": [
+  { "id": "reserve-success", "roles": ["accent", "background", "surface"], "from": 130, "to": 160 },
+  { "id": "reserve-danger", "roles": ["accent", "background", "surface"], "from": 10, "to": 40 }
+]
+```
+
+## Mapped CSS
+
 
 ```json
 {
@@ -39,4 +80,6 @@ Use `link` for ordinary links; an accent fill is not automatically approved for 
 }
 ```
 
-Show the mapping for each selected mode before export. Admin roles come from `--integration` settings with `roleSet: "admin"` when given; otherwise mapped export derives them on demand and refuses to export if a derived check fails. The CLI rechecks the selected HEX values and prints the unmapped roles; a fixed value is not automatically validated by mapping it. The generated CSS is a review artifact, not a website edit.
+Each variable takes exactly one source: `role` (palette, admin, `accentText` or `inkOn*`) or an opaque `hex`. `selector` is `data-theme` (default) or `root-data-theme`.
+
+Show the mapping for each selected mode before export. Admin roles come from `--integration` settings with `roleSet: "admin"` when given; otherwise mapped export derives them on demand and refuses to export if a derived check fails. `accentText` and `inkOn*` are not derived on demand: mapping them without `accentUsage: "split"` or `onText` in the `--integration` settings returns 2 (3 for a directory export). The CLI rechecks the selected HEX values and prints the unmapped roles; in the CSS, each mode block is followed by `/* Unmapped <mode>: ... */` when roles are left unmapped. A fixed value is not automatically validated by mapping it. The generated CSS is a review artifact, not a website edit.
