@@ -2,7 +2,7 @@ import { cssVariables } from '@palettediverge/palette-export';
 import { adminRolesFor, componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
+import type { AdminRole, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -138,7 +138,10 @@ function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): 
 export function adminSummary(palettes: readonly Palette[], project?: readonly ProjectPalette[]) {
   const outcomes = palettes.map((palette) => {
     const profiled = projectOutcome(palette, project)?.derivedTokens;
-    if (profiled) return { source: 'profile' as const, derivedTokens: profiled, checks: undefined };
+    // 衍生角色可能只有 accentText；後台角色由報告契約保證整組出現。
+    if (profiled?.navBackground) {
+      return { source: 'profile' as const, derivedTokens: profiled as Record<AdminRole, string>, checks: undefined };
+    }
     return { source: 'derived' as const, ...adminRolesFor(palette) };
   });
   const failures = outcomes.map(({ checks }) => checks?.filter(({ pass }) => !pass).map(({ id }) => id) ?? []);
@@ -229,10 +232,12 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const accentText = checks.filter(({ component }) => component === 'accentAsText');
     const lowest = Math.min(...accentText.map(({ ratio }) => ratio)).toFixed(2);
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
-    const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · text `
-      + (accentText[0].source === 'project'
-        ? `checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
-        : `${lowest}:1 ${mark('accentAsText')} (reference, not checked)`)
+    const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
+      + (accentText[0].foreground === 'accentText'
+        ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
+        : accentText[0].source === 'project'
+          ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
+          : `text ${lowest}:1 ${mark('accentAsText')} (reference, not checked)`)
       + ` · links use link ${mark('link')}</p>`;
     // 固定色 id 與匯入報告的色對名稱是自由文字，寫入前須跳脫；窄螢幕沿用可聚焦的捲動容器。
     const checkTable = embedded ? '' : '<div class="report table-scroll" tabindex="0" role="region" aria-label="Component check results">'

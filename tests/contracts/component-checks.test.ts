@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adminRolesFor, componentChecks, explore, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
+import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const fixture = fileURLToPath(new URL('../fixtures/project-integration-admin.json', import.meta.url));
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -93,6 +94,24 @@ test('摘要只套用身分相符的專案檢查', () => {
     .toEqual({ source: 'project', minRatio: Math.min(...ratios), pass: ratios.every((ratio) => ratio >= 4.5) });
   expect(summarizeCandidates([palette], 'en', [{ ...project, tokenHash: baseline().tokenHash }])[0].accentText.source)
     .toBe('reference');
+});
+
+test('split 的元件對照、摘要與主色行都改用 accentText', () => {
+  const result = explore({ ...request, integration: { schemaVersion: 1, modes: { dark: {
+    textUsage: { accent: ['background', 'surface', 'surfaceRaised'] }, accentUsage: 'split' } } } });
+  const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === '#008cb5');
+  expect(index).toBeGreaterThanOrEqual(0);
+  const palette = result.palettes[index];
+  const project = result.integration!.palettes[index];
+  const ratios = project.checks.filter(({ id }) => id.startsWith('textUsage.accentText.')).map(({ ratio }) => ratio!);
+  const rows = componentChecks(palette, project).filter(({ component }) => component === 'accentAsText');
+  expect(rows.map(({ foreground, source }) => `${foreground}:${source}`)).toEqual(Array(3).fill('accentText:project'));
+  expect(summarizeCandidates([palette], 'en', [project])[0].accentText)
+    .toEqual({ source: 'project', minRatio: Math.min(...ratios), pass: true });
+  const html = renderPreview([palette], false, undefined, { template: 'admin', project: [project] });
+  expect(html).toContain(`Accent: fill ✓ · fill only, text uses accentText (lowest ${Math.min(...ratios).toFixed(2)}:1 ✓) · links use link ✓`);
+  // 只有 accentText 的報告不算帶有後台角色，版型仍須即時推導。
+  expect(html).toContain('19 admin roles derived on demand');
 });
 
 test('CLI 的 generate 摘要帶入專案檢查', () => {

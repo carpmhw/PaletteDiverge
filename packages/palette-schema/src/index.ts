@@ -42,9 +42,14 @@ const modeIntegrationSchema = z.strictObject({
   maxChroma: z.partialRecord(tokenRoleSchema, z.union([chroma, z.strictObject({ limit: chroma, over: projectSurfaceSchema })])).optional(),
   fixedColors: z.array(fixedColorSchema).min(1).optional(),
   roleSet: z.literal('admin').optional(),
+  // 不設預設值，避免既有設定檔的 profileHash 改變。
+  accentUsage: z.enum(['strict', 'split']).optional(),
 }).superRefine((profile, ctx) => {
   if (!Object.values(profile).some((value) => Object.keys(value).length > 0)) {
     ctx.addIssue({ code: 'custom', message: 'Provide at least one project rule.' });
+  }
+  if (profile.accentUsage === 'split' && !profile.textUsage?.accent) {
+    ctx.addIssue({ code: 'custom', path: ['accentUsage'], message: 'accentUsage split requires textUsage.accent.' });
   }
   for (const key of ['avoidHues', 'fixedColors'] as const) {
     const rules = profile[key] ?? [];
@@ -70,9 +75,12 @@ export const adminRoles = [
 ] as const;
 export const adminRoleSchema = z.enum(adminRoles);
 export type AdminRole = z.infer<typeof adminRoleSchema>;
+export const derivedRoles = [...adminRoles, 'accentText'] as const;
+export const derivedRoleSchema = z.enum(derivedRoles);
+export type DerivedRole = z.infer<typeof derivedRoleSchema>;
 const cssVariableSchema = z.strictObject({
   name: z.string().regex(/^--[A-Za-z0-9_-]+$/),
-  role: z.union([tokenRoleSchema, adminRoleSchema]).optional(),
+  role: z.union([tokenRoleSchema, derivedRoleSchema]).optional(),
   hex: hexSchema.refine((hex) => hex.length === 7, { message: 'Fixed colors must use opaque HEX.' }).optional(),
 }).refine(({ role, hex }) => Boolean(role) !== Boolean(hex), { message: 'Provide exactly one source: role or hex.' });
 const modeMappingSchema = z.strictObject({
@@ -105,7 +113,11 @@ const projectPaletteSchema = z.strictObject({
   id: idSchema, mode: modeSchema, tokenHash: tokenHashSchema,
   status: z.enum(['checked', 'not-applicable']),
   checks: z.array(projectCheckSchema),
-  derivedTokens: z.record(adminRoleSchema, hexSchema).optional(),
+  // 兩類衍生角色可各自出現；後台角色仍須整組提供，讀取端以 navBackground 判斷是否可套用。
+  derivedTokens: z.partialRecord(derivedRoleSchema, hexSchema).refine(
+    (tokens) => adminRoles.every((role) => role in tokens) || !adminRoles.some((role) => role in tokens),
+    { message: 'Admin roles must be provided as a complete set.' },
+  ).optional(),
 });
 const projectDiagnosticsSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('checked'), rejectedConstraint: z.int().nonnegative(),

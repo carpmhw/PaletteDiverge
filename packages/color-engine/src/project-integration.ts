@@ -2,7 +2,7 @@ import { converter } from 'culori';
 import type { IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
 import { paint, projectContrast, projectSurfaceColor } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
-import { adminRolesFor } from './admin-roles.ts';
+import { adminRolesFor, fitHue } from './admin-roles.ts';
 
 const toOklch = converter('oklch');
 const toRgb = converter('rgb');
@@ -26,7 +26,21 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
     const foreground = role as keyof Palette['tokens'];
     for (const surface of surfaces) {
       const ratio = projectContrast(palette.tokens[foreground].hex, projectSurfaceColor(palette, surface));
+      // split 的主色只作填色：仍記錄比值供審閱，但不因此淘汰候選。
+      const fillOnly = role === 'accent' && profile.accentUsage === 'split';
       checks.push({ id: `textUsage.${role}.${surface}`, foreground, background: surface, state: 'default',
+        usage: fillOnly ? 'fill' : 'text', ratio, required: 4.5, pass: fillOnly || ratio >= 4.5,
+        ...(fillOnly && { reason: 'Fill only; use accentText for text.' }) });
+    }
+  }
+  let accentText: string | undefined;
+  if (profile.accentUsage === 'split') {
+    const surfaces = profile.textUsage!.accent!.map((name) => [name, projectSurfaceColor(palette, name)] as const);
+    accentText = fitHue(toOklch(palette.tokens.accent.hex)!,
+      (hex) => surfaces.every(([, color]) => projectContrast(hex, color) >= 4.5));
+    for (const [surface, color] of surfaces) {
+      const ratio = projectContrast(accentText, color);
+      checks.push({ id: `textUsage.accentText.${surface}`, foreground: 'accentText', background: surface, state: 'default',
         usage: 'text', ratio, required: 4.5, pass: ratio >= 4.5 });
     }
   }
@@ -63,9 +77,9 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
       }
     }
   }
-  if (profile.roleSet !== 'admin') return { checks };
+  if (profile.roleSet !== 'admin') return { checks, ...(accentText && { derivedTokens: { accentText } }) };
   const admin = adminRolesFor(palette);
-  return { checks: [...checks, ...admin.checks], derivedTokens: admin.derivedTokens };
+  return { checks: [...checks, ...admin.checks], derivedTokens: { ...admin.derivedTokens, ...(accentText && { accentText }) } };
 }
 
 // 檢查匯入或編輯後的色票時，以當前角色色碼重算，不沿用先前產物的結果。

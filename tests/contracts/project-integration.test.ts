@@ -4,10 +4,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCssMapping, parseExplorationRequest, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
+import { integrationReportSchema, parseCssMapping, parseExplorationRequest, parseIntegrationProfile, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
+import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
 import { explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
+import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
+import { canonicalHash } from '../../packages/color-engine/src/reproducibility.ts';
 
 const profile = {
   schemaVersion: 1,
@@ -275,4 +278,87 @@ test('CSS 映射拒絕重複、無效變數名稱及未知角色', () => {
   ]) {
     expect(() => parseCssMapping({ schemaVersion: 1, modes: { dark: { variables } } })).toThrow();
   }
+});
+
+const splitIntegration: IntegrationProfile = { schemaVersion: 1, modes: { dark: {
+  textUsage: { accent: ['background', 'surface', 'surfaceRaised'] }, accentUsage: 'split' } } };
+const splitCandidate = () => {
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, integration: splitIntegration });
+  const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === '#008cb5');
+  expect(index).toBeGreaterThanOrEqual(0);
+  return { palette: result.palettes[index], report: result.integration!.palettes[index], integration: result.integration! };
+};
+
+test('split 保留第 7 組並帶 accentText', () => {
+  const { palette, report, integration } = splitCandidate();
+  expect(report.derivedTokens?.accentText).toMatch(/^#[0-9a-f]{6}$/);
+  expect(Object.keys(report.derivedTokens!)).toEqual(['accentText']);
+  expect(palette.tokens).not.toHaveProperty('accentText');
+  const rows = report.checks.filter(({ id }) => id.startsWith('textUsage.accentText.'));
+  expect(rows).toHaveLength(3);
+  for (const row of rows) {
+    expect(row).toMatchObject({ foreground: 'accentText', usage: 'text', required: 4.5, pass: true });
+    expect(row.ratio).toBe(projectContrast(report.derivedTokens!.accentText!,
+      projectSurfaceColor(palette, row.background as 'surface')));
+  }
+  expect(report.checks.find(({ id }) => id === 'textUsage.accent.surface')).toMatchObject({
+    pass: true, usage: 'fill', ratio: expect.closeTo(3.306, 2), reason: 'Fill only; use accentText for text.' });
+  expect(integrationReportSchema.parse(integration)).toEqual(integration);
+});
+
+test('split 的 accentText 可映射匯出，並可與後台角色並存', () => {
+  const { palette, report } = splitCandidate();
+  const mapping = parseCssMapping({ schemaVersion: 1, modes: { dark: { variables: [
+    { name: '--accent-text', role: 'accentText' }, { name: '--sidebar', role: 'navBackground' }] } } });
+  const output = exportMappedCss(palette, mapping, splitIntegration);
+  expect(output.css).toContain(`--accent-text: ${report.derivedTokens!.accentText};`);
+  expect(output.reviews[0].adminSource).toBe('derived');
+  expect(output.reviews[0].unmapped).toContain('navHover');
+  expect(output.reviews[0].unmapped).not.toContain('accentText');
+  const withAdmin = { schemaVersion: 1, modes: { dark: { ...splitIntegration.modes.dark, roleSet: 'admin' } } } as const;
+  const combined = inspectProjectPalette(palette, parseIntegrationProfile(withAdmin));
+  expect(combined.derivedTokens).toMatchObject({ accentText: report.derivedTokens!.accentText, navBackground: expect.any(String) });
+  const accentOnly = parseCssMapping({ schemaVersion: 1, modes: { dark: { variables: [{ name: '--panel', role: 'surface' }] } } });
+  expect(exportMappedCss(palette, accentOnly, splitIntegration).reviews[0]).toMatchObject({
+    adminSource: undefined, unmapped: expect.arrayContaining(['accentText']) });
+  expect(exportMappedCss(palette, accentOnly, splitIntegration).reviews[0].unmapped).not.toContain('navHover');
+  for (const profile of [undefined, { schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } } as const]) {
+    expect(() => exportMappedCss(palette, mapping, profile))
+      .toThrow('CSS mapping role accentText requires accentUsage split in dark.');
+  }
+});
+
+test('找不到合格 accentText 時檢查失敗', () => {
+  const [source] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const palette = importPalette({ ...source, tokens: { ...source.tokens,
+    background: { ...source.tokens.background, hex: '#000000' },
+    surface: { ...source.tokens.surface, hex: '#bbbbbb' },
+  } });
+  const { checks } = inspectProjectPalette(palette, { schemaVersion: 1, modes: {
+    dark: { textUsage: { accent: ['background', 'surface'] }, accentUsage: 'split' } } });
+  expect(checks.filter(({ id }) => id.startsWith('textUsage.accentText.')).some(({ pass }) => !pass)).toBe(true);
+});
+
+test('strict 預設不變；split 缺 textUsage.accent 時拒絕', () => {
+  const [palette] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+  const textUsage = { accent: ['surface' as const] };
+  expect(inspectProjectPalette(palette, { schemaVersion: 1, modes: { dark: { textUsage, accentUsage: 'strict' } } }))
+    .toEqual(inspectProjectPalette(palette, { schemaVersion: 1, modes: { dark: { textUsage } } }));
+  for (const dark of [{ accentUsage: 'split' }, { accentUsage: 'split', textUsage: { success: ['surface'] } }]) {
+    expect(() => parseThemeRequest({ schemaVersion: 1, mode: 'dark', seed: 'profile',
+      integration: { schemaVersion: 1, modes: { dark } } })).toThrow('accentUsage split requires textUsage.accent.');
+  }
+});
+
+test('不含 accentUsage 的設定檔 profileHash 不變', () => {
+  const hash = (name: string) => canonicalHash(parseIntegrationProfile(
+    JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8'))));
+  expect(hash('project-integration')).toBe('ee5758f987fc6a82ca087d2c2fa3c5578668e9f52e74598649c61c1aed9d2baf');
+  expect(hash('project-integration-admin')).toBe('a767f75bed7a5afa3aed6d361a22d3b6852ccf7123c7bf86adbbc34cc228640a');
+});
+
+test('專案報告的後台角色只接受整組或全無', () => {
+  const { integration } = splitCandidate();
+  const partial = { ...integration, palettes: [{ ...integration.palettes[0], derivedTokens: { navBackground: '#000000' } }] };
+  expect(integrationReportSchema.safeParse(partial).success).toBe(false);
 });

@@ -20,8 +20,10 @@ export function componentChecks(palette: Palette, project?: ProjectPalette, deri
     { foreground, background, ratio, required, pass }: { foreground: string; background?: string; ratio?: number; required?: number; pass: boolean },
   ): ComponentCheck => ({ component, foreground, background: background!, ratio: ratio!, required: required as 3 | 4.5, source, pass });
   const checks = project?.checks ?? [];
-  const textUsage = checks.filter(({ id }) => id.startsWith('textUsage.accent.'));
-  const [adminSource, adminChecks] = project?.derivedTokens ? ['project', checks] as const : ['derived', derived] as const;
+  // split 時實際作文字的是 accentText，主色本身的列只是填色紀錄。
+  const accentTextUsage = checks.filter(({ id }) => id.startsWith('textUsage.accentText.'));
+  const textUsage = accentTextUsage.length ? accentTextUsage : checks.filter(({ id }) => id.startsWith('textUsage.accent.'));
+  const [adminSource, adminChecks] = project?.derivedTokens?.navBackground ? ['project', checks] as const : ['derived', derived] as const;
   return [
     ...palette.contrast.filter(({ foreground }) => foreground === 'link').map((check) => row('link', 'required', check)),
     row('primaryButton', 'required', palette.contrast.find(({ foreground, background, state }) =>

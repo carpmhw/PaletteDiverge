@@ -1,6 +1,6 @@
 import { adminRolesFor, canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, tokenRoles } from '@palettediverge/palette-schema';
-import type { AdminRole, CssMapping, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import type { CssMapping, DerivedRole, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -57,25 +57,28 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
     const mode = palette.mode;
     const settings = mapping.modes[mode];
     if (!settings) throw new ContractError('INVALID_INPUT', `CSS mapping does not cover ${mode}.`);
-    const needsAdmin = settings.variables.some(({ role }) => role && !Object.hasOwn(palette.tokens, role));
+    const needsAdmin = settings.variables.some(({ role }) => role && role !== 'accentText' && !Object.hasOwn(palette.tokens, role));
     const project = profile?.modes[mode] ? inspectProjectPalette(palette, profile) : undefined;
     if (project?.checks.some(({ pass }) => !pass) || (project && palette.contrast.some(({ pass }) => !pass))) {
       throw new ContractError('VALIDATION_FAILED', `Project checks failed for ${mode}; CSS was not exported.`);
     }
     // 映射用到後台角色但設定未提供時即時推導；推導值不寫回色票，檢查未過就不匯出。
-    const derived = needsAdmin && !project?.derivedTokens ? adminRolesFor(palette) : undefined;
+    // accentText 只來自 split 設定，不即時推導。
+    const profiled = Boolean(project?.derivedTokens?.navBackground);
+    const derived = needsAdmin && !profiled ? adminRolesFor(palette) : undefined;
     if (derived?.checks.some(({ pass }) => !pass)) {
       throw new ContractError('VALIDATION_FAILED', `Admin role checks failed for ${mode}; CSS was not exported.`);
     }
-    const adminTokens = project?.derivedTokens ?? derived?.derivedTokens;
-    const adminSource = project?.derivedTokens ? 'profile' as const : derived ? 'derived' as const : undefined;
+    const derivedTokens = { ...derived?.derivedTokens, ...project?.derivedTokens };
+    const adminSource = profiled ? 'profile' as const : derived ? 'derived' as const : undefined;
     const variables = settings.variables.map(({ name, role, hex }) => {
-      const color = role ? palette.tokens[role as TokenRole]?.hex ?? adminTokens?.[role as AdminRole] : hex;
-      if (!color) throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} is unavailable in ${mode}.`);
+      const color = role ? palette.tokens[role as TokenRole]?.hex ?? derivedTokens[role as DerivedRole] : hex;
+      // 色票與後台角色此時必定有值，缺的只可能是 accentText。
+      if (!color) throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} requires accentUsage split in ${mode}.`);
       return { name, role, hex: color };
     });
     const used = new Set(variables.map(({ role }) => role));
-    const available = adminTokens ? [...tokenRoles, ...adminRoles] : [...tokenRoles];
+    const available = [...tokenRoles, ...(adminSource ? adminRoles : []), ...(derivedTokens.accentText ? ['accentText' as const] : [])];
     return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
   });
   const css = reviews.map(({ mode, variables }) => {
