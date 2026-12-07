@@ -93,6 +93,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .decision-bar p:empty { display: none; }
 .workspace-panel h3 { margin-block-end: .5rem; }
 .workspace-panel h3:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.preview-controls { align-items: end; }
+.preview-controls label { min-inline-size: 0; max-inline-size: 100%; }
 .workspace-panel .previews { margin-block-start: .55rem; }
 .empty { display: grid; align-content: center; min-block-size: 18rem; padding: 2rem; margin-block-start: .8rem; background: #e9e9e6; border-radius: .45rem; }
 .empty p { margin-block-start: .4rem; max-inline-size: 34ch; color: var(--muted); }

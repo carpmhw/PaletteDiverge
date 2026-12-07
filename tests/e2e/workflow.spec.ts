@@ -8,8 +8,14 @@ test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).not.toBeChecked();
   await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  const template = (await page.getByRole('combobox', { name: 'Preview template' }).boundingBox())!;
+  const vision = (await page.getByRole('combobox', { name: 'Color vision' }).boundingBox())!;
+  const downloadButton = page.getByRole('button', { name: 'Download preview HTML' });
+  const downloadControl = (await downloadButton.boundingBox())!;
+  expect(vision.y + vision.height).toBeCloseTo(template.y + template.height, 0);
+  expect(downloadControl.y + downloadControl.height).toBeCloseTo(template.y + template.height, 0);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  await downloadButton.click();
   const html = await readFile(await (await download).path(), 'utf8');
   const frame = page.frameLocator('iframe');
   const paletteColors = await frame.locator('.sample').getAttribute('style');
