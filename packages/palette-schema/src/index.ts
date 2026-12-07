@@ -60,8 +60,9 @@ const modeIntegrationSchema = z.strictObject({
   accentUsage: z.enum(['strict', 'split']).optional(),
   // 填色上的替代文字色；不合格時由引擎退回色票的 on* 色，不改色票本身。
   onText: z.union([z.literal('tinted'), hexSchema.refine((hex) => hex.length === 7, { message: 'Text colors must use opaque HEX.' })]).optional(),
+// 跨欄位限制：避免設定看似生效卻沒有任何檢查。accentUsage 只調整 textUsage.accent 的判定方式，本身不算規則。
 }).superRefine((profile, ctx) => {
-  if (!Object.values(profile).some((value) => Object.keys(value).length > 0)) {
+  if (!Object.entries(profile).some(([key, value]) => key !== 'accentUsage' && Object.keys(value).length > 0)) {
     ctx.addIssue({ code: 'custom', message: 'Provide at least one project rule.' });
   }
   if (profile.accentUsage === 'split' && !profile.textUsage?.accent) {

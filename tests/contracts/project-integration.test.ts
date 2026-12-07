@@ -34,6 +34,7 @@ test('整合設定支援模式、跨零度色相與固定色正規化', () => {
 test.each([
   { modes: {} },
   { modes: { dark: {} } },
+  { modes: { dark: { accentUsage: 'strict' } } },
   { modes: { light: { maxChroma: { ancestor: 0 } } } },
   { modes: { dark: { avoidHues: [{ id: 'tag', roles: ['link'], from: 10, to: 10 }] } } },
   { modes: { dark: { avoidHues: [profile.modes.dark.avoidHues[0], profile.modes.dark.avoidHues[0]] } } },
