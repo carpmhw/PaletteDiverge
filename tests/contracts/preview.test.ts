@@ -35,3 +35,16 @@ test('專案檢查改用已驗證的主色行，固定色名稱經跳脫且表�
   expect(file).not.toContain('Reference · not checked');
   expect(file.indexOf('<caption>Component checks</caption>')).toBeLessThan(file.indexOf('<summary>Project validation</summary>'));
 });
+
+test('匯入報告的底色名稱是自由文字，主色行與配對欄都須跳脫', () => {
+  const profile = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
+  const result = explore({ ...request, integration: profile });
+  const background = '<img src=x onerror=alert(1)>';
+  const project = result.integration!.palettes.map((outcome) => ({ ...outcome,
+    checks: outcome.checks.map((check) => check.background ? { ...check, background } : check) }));
+  for (const embedded of [false, true]) {
+    const html = renderPreview([result.palettes[0]], embedded, undefined, { project });
+    expect(html).toContain('checked on &lt;img src=x onerror=alert(1)&gt;/');
+    expect(html).not.toContain('<img');
+  }
+});

@@ -205,16 +205,16 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
     const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · text `
       + (accentText[0].source === 'project'
-        ? `checked on ${accentText.map(({ background }) => background).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
+        ? `checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
         : `${lowest}:1 ${mark('accentAsText')} (reference, not checked)`)
       + ` · links use link ${mark('link')}</p>`;
-    // 固定色 id 是使用者自由文字，寫入前須跳脫；窄螢幕沿用可聚焦的捲動容器。
+    // 固定色 id 與匯入報告的色對名稱是自由文字，寫入前須跳脫；窄螢幕沿用可聚焦的捲動容器。
     const checkTable = embedded ? '' : '<div class="report table-scroll" tabindex="0" role="region" aria-label="Component check results">'
       + '<table class="component-checks"><caption>Component checks</caption><thead><tr><th scope="col">Component</th><th scope="col">Pair</th>'
       + '<th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>'
       + checks.map(({ component, foreground, background, ratio, required, source, pass }) =>
         `<tr><th scope="row">${component === 'fixedColor' ? `Fixed color · ${escapeText(foreground)}` : componentLabels[component]}</th>`
-        + `<td>${escapeText(foreground)} / ${background}</td><td>${ratio.toFixed(2)}</td><td>${required}:1</td>`
+        + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${ratio.toFixed(2)}</td><td>${required}:1</td>`
         + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
       + '</tbody></table></div>';
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
