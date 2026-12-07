@@ -547,7 +547,7 @@ export function App() {
                   <div hidden={view === 'inspect'}>
                     <h3 ref={previewHeading} tabIndex={-1}>{text(view === 'compare' ? 'Comparison' : 'Preview')}</h3>
                     {view !== 'compare' && activeCandidate && <p className="metadata">{locale === 'zh-TW' ? '正在預覽' : 'Previewing'} {text(activePair ? 'Theme pair' : 'Palette')} {inspected + 1}</p>}
-                    <div className="actions">
+                    <div className="actions preview-controls">
                       <label>{text('Preview template')}<select value={template} onChange={(event) => setTemplate(event.currentTarget.value as PreviewTemplate)}>
                         {Object.entries(previewTemplates).map(([id, data]) => <option key={id} value={id}>{locale === 'zh-TW' ? text(id) : data.label}</option>)}
                       </select></label>
