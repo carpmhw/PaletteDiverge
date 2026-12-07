@@ -126,6 +126,15 @@ test('窄螢幕切換候選不需捲動', async ({ context, page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect(position).toHaveText('Palette 2 of 12');
   await item(1).click();
+  // 以 Tab 移到別的項目後，方向鍵從焦點所在項目起算。
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(item(3)).toBeFocused();
+  await expect(position).toHaveText('Palette 1 of 12');
+  await page.keyboard.press('ArrowRight');
+  await expect(position).toHaveText('Palette 4 of 12');
+  await expect(item(4)).toBeFocused();
+  await item(1).click();
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(position).toHaveText('Palette 12 of 12');
   await expect(item(12)).toBeInViewport({ ratio: 0.9 });

@@ -334,7 +334,7 @@ ${g?Q?q:lA:`<h1>${a}</h1><p>Same layout and content in every palette.</p>${k}${l
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    show(current + step);
+    show(items.indexOf(event.target) + step);
     items[current].focus({ preventScroll: true });
   });
   show(0);`:""}

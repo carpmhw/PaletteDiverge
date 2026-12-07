@@ -405,7 +405,7 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    show(current + step);
+    show(items.indexOf(event.target) + step);
     items[current].focus({ preventScroll: true });
   });
   show(0);` : ''}

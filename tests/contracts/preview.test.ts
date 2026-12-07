@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { explore, exploreThemes, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { engineVersion, explore, exploreThemes, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -101,6 +102,18 @@ test('grid 版面與未指定版面逐位元相同，嵌入版忽略 review', ()
     expect(renderPreview(palettes, embedded, undefined, { layout: 'grid' })).toBe(renderPreview(palettes, embedded));
   }
   expect(renderPreview(palettes, true, undefined, { layout: 'review' })).toBe(renderPreview(palettes, true));
+});
+
+test('grid 輸出不含審閱版面，且與加入審閱版面前逐位元相同', () => {
+  const { palettes } = explore({ ...request, count: 2 });
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 1 });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  for (const html of [renderPreview(palettes), renderPreview(result.pairs, false, undefined, { layout: 'grid' })]) {
+    for (const marker of ['candidate-list', 'review-panel', 'data-step', '.review']) expect(html).not.toContain(marker);
+  }
+  // 基準取自 0b3b054 的 renderPreview；版號隨發佈變動，雜湊前先固定。刻意修改 grid 版面時才更新。
+  const stable = renderPreview(palettes).replaceAll(`Engine: ${engineVersion}`, 'Engine: x');
+  expect(createHash('sha256').update(stable).digest('hex')).toBe('9779d681d3f6f33181c8f2e91f2919c649c9bb50e0fbf89e5b45d40f42b524a4');
 });
 
 test('review 版面保留相同的元件對照數字，並以候選清單切換', () => {
