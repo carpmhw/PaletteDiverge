@@ -82,7 +82,7 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
       return { name, role, hex: color };
     });
     const used = new Set(variables.map(({ role }) => role));
-    const optional = derivedRoles.slice(adminRoles.length).filter((role) => derivedTokens[role]);
+    const optional = derivedRoles.filter((role) => !(adminRoles as readonly DerivedRole[]).includes(role) && derivedTokens[role]);
     const available = [...tokenRoles, ...(adminSource ? adminRoles : []), ...optional];
     return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
   });

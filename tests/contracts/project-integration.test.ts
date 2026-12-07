@@ -282,7 +282,7 @@ test('CLI 生成獨立報告及摘要，並拒絕使用不適用或不匹配的�
   }
 }, 15_000);
 
-test('Admin 角色只存在於專案報告，可映射至所選作用域', () => {
+test('Admin 角色不寫入色票，可由專案報告或即時推導映射', () => {
   const withAdmin = { schemaVersion: 1, modes: { dark: { roleSet: 'admin' }, light: { roleSet: 'admin' } } } as const;
   const result = exploreThemes({ schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', count: 3, integration: withAdmin });
   expect('pairs' in result && result.pairs).toHaveLength(3);
@@ -524,6 +524,22 @@ test('批次匯出任一組失敗就不寫任何檔', () => {
     const review = run('preview', '工作 目錄', '--map', map, '--out', 'review.html');
     expect(review.status, review.stderr).toBe(0);
     expect(read('review.html').match(/Cannot export: Admin role checks failed for dark/g)).toHaveLength(2);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 15_000);
+
+test('零候選的產出目錄拒絕批次匯出且不寫檔', () => {
+  const { cwd, run, map } = reviewWorkspace();
+  try {
+    const profile = join(cwd, 'impossible.json');
+    writeFileSync(profile, JSON.stringify({ schemaVersion: 1, modes: { dark: { maxChroma: { text: 0 },
+      fixedColors: [{ id: 'black', hex: '#000000', on: ['surface'], minContrast: 4.5 }] } } }));
+    expect(run('generate', '--seed', '20261205', '--candidates', '8', '--count', '1', '--integration', profile, '--out', '空 目錄').status).toBe(4);
+    const result = run('export', '空 目錄', '--format', 'css', '--map', map, '--out', '匯出 目錄');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('INVALID_INPUT: No palettes or pairs to export.');
+    expect(existsSync(join(cwd, '匯出 目錄'))).toBe(false);
   } finally {
     rmSync(cwd, { recursive: true });
   }

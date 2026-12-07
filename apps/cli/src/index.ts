@@ -245,10 +245,12 @@ program.command('export <input>')
         ? 'A generation directory requires --format css with --map.' : 'Provide --map with --format css.');
     }
     const { mapping, profile } = await readMapping(options);
+    // 單檔與批次共用同一段摘要，未對應的角色在兩種路徑都看得到。
     const describe = (reviews: ReturnType<typeof exportMappedCss>['reviews']) => reviews.map(({ mode, variables, unmapped }) =>
       `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
     if (bulk) {
       const { names, themes } = await readThemeDirectory(input);
+      if (!themes.length) throw new ContractError('INVALID_INPUT', 'No palettes or pairs to export.');
       const artifacts = new Map<string, string>();
       const exports: { file: string; id: string; reviews: ReturnType<typeof exportMappedCss>['reviews'] }[] = [];
       const failures: string[] = [];

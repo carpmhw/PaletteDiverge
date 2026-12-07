@@ -21,7 +21,7 @@ Supply a local, explicitly approved `project.json`. With two themes, each entry 
 }
 ```
 
-Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
+Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text, and with `accentUsage: "split"` as `fill only, text uses accentText (lowest …)`; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
 
 ### Rules
 
@@ -62,6 +62,7 @@ A spec written as a `--constraints` file maps onto `--integration` as follows. T
 
 ## Mapped CSS
 
+The `map.json` below assigns each CSS variable of a mode to its source.
 
 ```json
 {
