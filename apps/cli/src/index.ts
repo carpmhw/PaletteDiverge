@@ -11,7 +11,7 @@ import {
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
-import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import { previewTemplates, projectOutcome, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
   ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
@@ -284,8 +284,13 @@ program.command('preview <input>')
     } else {
       palettes = [await readTheme(input)];
     }
-    const summaries = summaryLanguage && summarizeCandidates(palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), summaryLanguage, project);
+    const sides = palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]);
+    const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
     await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project })]]), { force: options.force === true, directory: false, skillRoot });
+    // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
+    if (options.template === 'admin' && !sides.some((side) => projectOutcome(side, project)?.derivedTokens)) {
+      console.error('Admin layout uses base roles only. Generate with --integration and roleSet "admin" to apply admin roles.');
+    }
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });
 

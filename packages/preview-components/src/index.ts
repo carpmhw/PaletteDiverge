@@ -128,6 +128,11 @@ function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+// 只認同一候選、模式與色值的專案結果；CLI 提示與頁面狀態共用，避免兩邊判斷不一致。
+export function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
+  return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+}
+
 // 每組候選共用同一固定內容；動態部份僅為經 schema 驗證的 token 及安全識別碼。
 function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette): string {
   const data = previewTemplates[template];
@@ -155,7 +160,8 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
     + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
   const derived = template === 'admin' ? project?.derivedTokens : undefined;
   const derivedCss = derived ? adminRoles.map((role) => `; --${role}: ${simulateHex(derived[role], vision)}`).join('') : '';
-  const fixed = template === 'admin' ? project?.checks.find(({ hex }) => hex) : undefined;
+  // 同一固定色在每個底色各有一列檢查；以名稱去重，Map 保留設定順序。
+  const fixed = new Map(template === 'admin' ? project?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
   return `${hint}<div class="sample" data-template="${template}" data-theme="${palette.mode}"${derived ? ' data-admin-roles' : ''} style="${cssVariables(display.tokens)}${derivedCss}">
     <header><strong>${data.brand}</strong><span class="muted">${data.caption}</span></header>
     <div class="workspace">
@@ -163,8 +169,8 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
       <div class="card" id="work-${index}">
         <h3>${data.heading}</h3><p class="muted">${data.description}</p>
         ${data.order.map((section) => sections[section]).join('')}
-        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>${fixed?.hex
-    ? `<span><span class="project-swatch" style="background-color:${simulateHex(fixed.hex, vision)}" aria-hidden="true"></span> ${escapeText(fixed.foreground)}</span>` : ''}
+        <div class="toolbar"><p class="badge info">ⓘ Sample data</p>${Array.from(fixed, ([name, hex]) =>
+    `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join('')}
           <div class="help"><button type="button" aria-describedby="tip-${index}">Help</button>
             <span id="tip-${index}" role="tooltip">These rows are the same in every preview.</span></div>
         </div>
@@ -189,7 +195,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
-    const outcome = project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+    const outcome = projectOutcome(palette, project);
     const status = outcome?.status === 'not-applicable' ? 'Project checks not applicable'
       : !outcome ? 'Project checks unverified' : outcome.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed';
     const projectRows = outcome?.checks.map((check) => `<li>${escapeText(check.foreground)}${check.background ? ` / ${escapeText(check.background)}` : ''}: `
@@ -236,6 +242,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details></article>`;
   });
+  // 後台版型在沒有衍生角色時外觀仍完整，須在頁首明說實際套用範圍；配對的兩側各算一組。
+  const applied = palettes.filter(({ palette }) => projectOutcome(palette, project)?.derivedTokens).length;
+  const roleStatus = template !== 'admin' ? '' : `<p class="role-status">Admin layout · ${applied === 0 ? 'base roles only'
+    : applied === palettes.length ? `${adminRoles.length} admin roles applied (project profile)`
+      : `admin roles applied to ${applied} of ${palettes.length} palettes`}</p>`;
   let panelIndex = 0;
   const groupedPanels = themes.map((theme) => {
     if (!('pairId' in theme)) return panels[panelIndex++];
@@ -249,7 +260,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><style>${previewStyles}${embedded ? '' : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
-${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${views}`}
+${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${roleStatus}${views}`}
 </main><script>
   for (const button of document.querySelectorAll('[data-open]')) {
     button.addEventListener('click', () => document.getElementById(button.dataset.open).showModal());

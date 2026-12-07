@@ -203,6 +203,14 @@ test('CLI 生成獨立報告及摘要，並拒絕使用不適用或不匹配的�
     expect(readFileSync(join(cwd, 'mapped.css'), 'utf8')).toMatch(/--sidebar: #[0-9a-f]{6};/);
     expect(run('preview', '工作 目錄', '--template', 'admin', '--out', 'admin.html').status).toBe(0);
     expect(readFileSync(join(cwd, 'admin.html'), 'utf8')).toContain('Inventory register');
+    // 舊版目錄沒有摘要與整合報告，仍能產出後台版型，只在 stderr 提醒。
+    expect(run('generate', '--seed', '20261205', '--count', '1', '--out', '舊版 目錄').status).toBe(0);
+    const notice = run('preview', '舊版 目錄', '--template', 'admin', '--out', 'base.html');
+    expect(notice.status).toBe(0);
+    expect(notice.stderr).toContain('Admin layout uses base roles only. Generate with --integration and roleSet "admin" to apply admin roles.');
+    expect(run('preview', '舊版 目錄', '--out', 'dashboard.html').stderr).not.toContain('Admin layout');
+    expect(run('generate', '--integration', admin, '--seed', '20261205', '--count', '1', '--out', 'roles').status).toBe(0);
+    expect(run('preview', 'roles', '--template', 'admin', '--out', 'roles.html').stderr).not.toContain('Admin layout');
   } finally {
     rmSync(cwd, { recursive: true });
   }

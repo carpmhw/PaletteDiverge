@@ -48,3 +48,27 @@ test('匯入報告的底色名稱是自由文字，主色行與配對欄都須�
     expect(html).not.toContain('<img');
   }
 });
+
+test('admin 版型標明後台角色是否套用，並畫出所有固定色', () => {
+  const plain = explore(request).palettes[0];
+  expect(renderPreview([plain], false, undefined, { template: 'admin' }))
+    .toContain('<p>Same layout and content in every palette.</p><p class="role-status">Admin layout · base roles only</p>');
+  expect(renderPreview([plain])).not.toContain('role-status');
+  expect(renderPreview([plain], true, undefined, { template: 'admin' })).not.toContain('Admin layout');
+
+  const profile = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
+  const result = explore({ ...request, integration: profile });
+  const file = renderPreview([result.palettes[0]], false, undefined, { template: 'admin', project: result.integration!.palettes });
+  expect(file).toContain('Admin layout · 19 admin roles applied (project profile)');
+  // 固定色在兩個底色各有一列檢查，色票仍只畫一次並維持設定順序。
+  expect([...file.matchAll(/class="project-swatch" style="background-color:(#[0-9a-f]{6})" aria-hidden="true"><\/span> ([^<]+)</g)]
+    .map(([, hex, name]) => [hex, name])).toEqual([['#f6e27a', 'address-tape'], ['#f4d3d0', 'address-tape-private']]);
+});
+
+test('只有部分面板有後台角色時列出套用數量，主題配對兩側分開計算', () => {
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 2,
+    integration: { schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } } });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  expect(renderPreview(result.pairs, false, undefined, { template: 'admin', project: result.integration!.palettes }))
+    .toContain('Admin layout · admin roles applied to 2 of 4 palettes');
+});
