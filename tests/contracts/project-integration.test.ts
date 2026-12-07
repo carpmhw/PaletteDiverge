@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { integrationReportSchema, parseCssMapping, parseExplorationRequest, parseIntegrationProfile, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
+import { adminRoles, integrationReportSchema, parseCssMapping, parseExplorationRequest, parseIntegrationProfile, parseThemeRequest, tokenRoles } from '../../packages/palette-schema/src/index.ts';
 import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
@@ -260,6 +260,7 @@ test('Admin 角色只存在於專案報告，可映射至所選作用域', () =>
   const output = exportMappedCss(pair.dark, mapping, withAdmin);
   const nav = report?.derivedTokens?.navBackground;
   expect(output.css).toContain(`:root[data-theme="dark"] {\n  --sidebar: ${nav};\n  --nav: ${nav};\n  --tag: #f6e27a;`);
+  expect(output.css).toContain(`}\n/* Unmapped dark: background,`);
   expect(output.reviews[0].unmapped).toContain('link');
   expect(output.reviews[0].adminSource).toBe('profile');
   const derived = exportMappedCss(pair.dark, mapping);
@@ -273,6 +274,13 @@ test('Admin 角色只存在於專案報告，可映射至所選作用域', () =>
   expect(inspectProjectPalette(black, withAdmin).checks).toContainEqual(expect.objectContaining({ id: 'admin.navBackground', pass: false }));
   expect(() => exportMappedCss(black, mapping)).toThrow(/Admin role checks failed for dark; CSS was not exported\./);
   expect(() => exportMappedCss(black, mapping, withAdmin)).toThrow(/checks failed/);
+  const pairMapping = parseCssMapping({ schemaVersion: 1, modes: {
+    dark: { variables: [{ name: '--panel', role: 'surface' }] },
+    light: { variables: [{ name: '--panel', role: 'surface' }] },
+  } });
+  expect(exportMappedCss(pair, pairMapping).css.match(/^\/\* Unmapped /gm)).toHaveLength(2);
+  const fullMapping = parseCssMapping({ schemaVersion: 1, modes: { dark: { variables: [...tokenRoles, ...adminRoles].map((role) => ({ name: `--${role}`, role })) } } });
+  expect(exportMappedCss(pair.dark, fullMapping).css).not.toContain('/* Unmapped');
 });
 
 test('CSS 映射拒絕重複、無效變數名稱及未知角色', () => {
@@ -492,7 +500,7 @@ test('批次匯出支援配對與 --force，只覆蓋純 CSS 匯出目錄', () =
     const first = run(...args, '--json');
     expect(first.status, first.stderr).toBe(0);
     expect(readdirSync(join(cwd, 'css')).sort()).toEqual(cssNames(2));
-    expect(read('css', '001.css')).toMatch(/^\[data-theme="dark"\] \{[^}]*\}\n\n\[data-theme="light"\] \{[^}]*\}\n$/);
+    expect(read('css', '001.css')).toMatch(/^\[data-theme="dark"\] \{[^}]*\}\n\/\* Unmapped dark: [^\n]+ \*\/\n\n\[data-theme="light"\] \{[^}]*\}\n\/\* Unmapped light: [^\n]+ \*\/\n$/);
     expect(JSON.parse(first.stdout)).toMatchObject({ path: 'css', format: 'css', exports: [
       { file: '001.css', reviews: [{ mode: 'dark', adminSource: 'derived' }, { mode: 'light' }] }, { file: '002.css' },
     ] });

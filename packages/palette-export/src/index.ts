@@ -51,6 +51,7 @@ export function exportThemePair(pair: ThemePair, format: ExportFormat): string {
 }
 
 // 匯出前完整驗證所選模式，讓 CLI 和 Explorer 都能先從同一份結果審閱。
+// 未對應角色以註解留在每個模式區塊之後，複製貼上單一 CSS 檔時仍看得到缺漏；全數對應時不輸出註解。
 export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile) {
   const palettes = 'pairId' in theme ? [theme.dark, theme.light] : [theme];
   const reviews = palettes.map((palette) => {
@@ -81,10 +82,11 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
     const available = [...tokenRoles, ...(adminSource ? adminRoles : []), ...(derivedTokens.accentText ? ['accentText' as const] : [])];
     return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
   });
-  const css = reviews.map(({ mode, variables }) => {
+  const css = reviews.map(({ mode, variables, unmapped }) => {
     const prefix = mapping.selector === 'root-data-theme' ? ':root' : '';
     const declarations = variables.map(({ name, hex }) => `  ${name}: ${hex};`).join('\n');
-    return `${prefix}[data-theme="${mode}"] {\n${declarations}\n}\n`;
+    const block = `${prefix}[data-theme="${mode}"] {\n${declarations}\n}\n`;
+    return unmapped.length > 0 ? `${block}/* Unmapped ${mode}: ${unmapped.join(', ')} */\n` : block;
   }).join('\n');
   return { css, reviews };
 }
