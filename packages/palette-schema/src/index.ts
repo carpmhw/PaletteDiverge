@@ -21,7 +21,16 @@ const tokenRoleSchema = z.enum(tokenRoles);
 export const projectSurfaces = ['background', 'surface', 'surfaceRaised', 'surfaceHover'] as const;
 const projectSurfaceSchema = z.enum(projectSurfaces);
 const fillRoleSchema = z.enum(['accent', 'accentSecondary', 'success', 'warning', 'danger', 'info']);
-const projectRoleList = z.array(tokenRoleSchema).min(1);
+const roleGroups = {
+  '@accents': ['accent', 'accentHover', 'accentActive', 'accentSecondary', 'link', 'focusRing'],
+  '@charts': chartRoles,
+} as const;
+// 群組在解析時就展開，引擎與 profileHash 只看得到實際角色。
+// 僅在用到群組（長度因展開而改變）時去重，避免改變既有設定檔（即使含重複角色）的 profileHash。
+const projectRoleList = z.array(z.enum([...tokenRoles, '@accents', '@charts'])).min(1).transform((entries) => {
+  const roles = entries.flatMap((entry) => entry === '@accents' || entry === '@charts' ? roleGroups[entry] : [entry]);
+  return roles.length === entries.length ? roles : [...new Set(roles)];
+});
 const hue = z.number().min(0).lt(360);
 const chroma = z.number().min(0).max(1);
 const avoidHueSchema = z.strictObject({

@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { integrationReportSchema, parseCssMapping, parseExplorationRequest, parseIntegrationProfile, parseThemeRequest } from '../../packages/palette-schema/src/index.ts';
 import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
@@ -38,6 +39,7 @@ test.each([
   { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], hex: '#ffffff01' }] } } },
   { modes: { dark: { fixedColors: [{ ...profile.modes.dark.fixedColors[0], awayFrom: ['link'] }] } } },
   { modes: { dark: { unknown: 'rule' } } },
+  { modes: { dark: { avoidHues: [{ id: 'tag', roles: ['@foo'], from: 350, to: 10 }] } } },
 ])('拒絕無效整合設定 %#', (input) => {
   expect(() => parseThemeRequest({ schemaVersion: 1, mode: 'both', seed: 'profile', integration: { schemaVersion: 1, ...input } }))
     .toThrow(/integration\.modes/);
@@ -355,6 +357,33 @@ test('不含 accentUsage 的設定檔 profileHash 不變', () => {
     JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), 'utf8'))));
   expect(hash('project-integration')).toBe('ee5758f987fc6a82ca087d2c2fa3c5578668e9f52e74598649c61c1aed9d2baf');
   expect(hash('project-integration-admin')).toBe('a767f75bed7a5afa3aed6d361a22d3b6852ccf7123c7bf86adbbc34cc228640a');
+});
+
+test('角色群組在解析時展開並保序去重，profileHash 以展開結果計算', () => {
+  const parse = (roles: string[], awayFrom: string[]) => parseIntegrationProfile({ schemaVersion: 1, modes: { dark: {
+    avoidHues: [{ id: 'tag', roles, from: 60, to: 110 }],
+    fixedColors: [{ ...profile.modes.dark.fixedColors[0], awayFrom, minHueDistance: 40 }],
+  } } });
+  const grouped = parse(['@charts', 'chart1'], ['link', '@accents']);
+  const expanded = parse(['chart1', 'chart2', 'chart3', 'chart4'],
+    ['link', 'accent', 'accentHover', 'accentActive', 'accentSecondary', 'focusRing']);
+  expect(grouped).toEqual(expanded);
+  expect(canonicalHash(grouped)).toBe(canonicalHash(expanded));
+});
+
+test('@charts 讓圖表色避開指定色相', () => {
+  const integration = JSON.parse(readFileSync(new URL('../fixtures/project-integration-admin.json', import.meta.url), 'utf8'));
+  integration.modes.dark.avoidHues[0].roles.push('@charts');
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, integration });
+  expect(palettes.length).toBeGreaterThanOrEqual(1);
+  // culori 只是 color-engine 的依賴，從該套件解析以免為測試改動根依賴與鎖檔。
+  const { converter } = createRequire(new URL('../../packages/color-engine/package.json', import.meta.url))('culori');
+  const toOklch: (hex: string) => { c: number; h?: number } = converter('oklch');
+  const offending = palettes.flatMap((palette) => (['chart1', 'chart2', 'chart3', 'chart4'] as const).filter((role) => {
+    const { c, h } = toOklch(palette.tokens[role].hex);
+    return c >= 0.02 && h! >= 60 && h! <= 110;
+  }).map((role) => `${palette.id}.${role}=${palette.tokens[role].hex}`));
+  expect(offending).toEqual([]);
 });
 
 test('專案報告的後台角色只接受整組或全無', () => {
