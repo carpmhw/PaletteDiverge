@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 test('桌面探索表單的欄位與操作按鈕等高對齊', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -243,12 +244,91 @@ test('桌面比較四組時最多兩欄，不需橫向捲動', async ({ page }) 
   expect(second!.y).toBe(first!.y);
   expect(third!.y).toBeGreaterThan(first!.y);
   await expect(page.getByText('Scroll sideways to see every compared palette.')).toHaveCount(0);
-  await expect(page.getByText('2 more compared palettes below. Scroll inside the comparison to see them.', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
-  await expect(page.getByText('下方還有 2 組比較中的色票，請在比較區內往下捲動。', { exact: true })).toBeVisible();
-  await page.getByRole('checkbox', { name: '比較候選 4', exact: true }).uncheck();
-  await page.getByRole('checkbox', { name: '比較候選 3', exact: true }).uncheck();
-  await expect(page.getByText(/下方還有/)).toHaveCount(0);
+});
+
+// 沙箱 iframe 的回報是非同步的；斷言「沒有提示」前先讓版面觀察與訊息走完。
+const settle = (page: Page) => page.frameLocator('iframe').locator('body')
+  .evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+const scrollFrame = async (page: Page, to: 'top' | 'bottom') => {
+  await page.frameLocator('iframe').locator('body')
+    .evaluate((body, edge) => scrollTo(0, edge === 'top' ? 0 : body.scrollHeight), to);
+  await settle(page);
+};
+const belowHint = /more compared palettes? below|下方還有/;
+
+for (const height of [900, 700]) {
+  test(`捲動提示依 iframe 內尚未到達的組數顯示，捲到底後不再出現（1440×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Generate' }).click();
+    for (const index of [1, 2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+    await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
+    const frame = page.frameLocator('iframe');
+    await expect(frame.locator('.sample')).toHaveCount(4);
+    await settle(page);
+    // iframe 高度隨視窗而定，期望值從實際版面量出，不寫死。
+    const unreached = () => frame.locator('body').evaluate(() => [...document.querySelectorAll('.compare > article > h2')]
+      .filter((heading) => heading.getBoundingClientRect().top > innerHeight).length);
+    const hidden = await unreached();
+    if (height === 700) expect(hidden).toBe(2);
+    if (hidden === 0) {
+      await expect(page.getByText(belowHint)).toHaveCount(0);
+      return;
+    }
+    await expect(page.getByText(`${hidden} more compared palettes below. Scroll inside the comparison to see them.`, { exact: true })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+    await expect(page.getByText(`下方還有 ${hidden} 組比較中的色票，請在比較區內往下捲動。`, { exact: true })).toBeVisible();
+    await scrollFrame(page, 'bottom');
+    await expect(page.getByText(belowHint)).toHaveCount(0);
+    await scrollFrame(page, 'top');
+    await expect(page.getByText(belowHint)).toHaveCount(0);
+    // 勾選改變會重載 iframe，已到達的紀錄與數字都重新計算。
+    await page.getByRole('combobox', { name: '介面語言' }).selectOption('en');
+    await page.getByRole('checkbox', { name: 'Compare candidate 4', exact: true }).uncheck();
+    await expect(frame.locator('.sample')).toHaveCount(3);
+    await settle(page);
+    expect(await unreached()).toBe(1);
+    await expect(page.getByText('1 more compared palette below. Scroll inside the comparison to see it.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await expect(page.getByText(belowHint)).toHaveCount(0);
+  });
+}
+
+test('主題配對只看淺色時，隱藏的深色欄不讓捲動提示殘留', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Theme mode' }).selectOption('both');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
+  const frame = page.frameLocator('iframe');
+  await expect(page.getByText(belowHint)).toBeVisible();
+  await frame.getByLabel('Preview mode').selectOption('light');
+  await scrollFrame(page, 'bottom');
+  await expect(page.getByText(belowHint)).toHaveCount(0);
+});
+
+test('寬螢幕比較兩組時標題都已露出，不顯示捲動提示', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 2]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
+  await expect(page.frameLocator('iframe').locator('.sample')).toHaveCount(2);
+  await settle(page);
+  await expect(page.getByText(belowHint)).toHaveCount(0);
+});
+
+test('窄螢幕比較一次一組，不顯示捲動提示', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+  for (const index of [1, 2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
+  await expect(page.frameLocator('iframe').locator('.sample')).toHaveCount(1);
+  await settle(page);
+  await expect(page.getByText(belowHint)).toHaveCount(0);
 });
 
 test('比較區需要橫向捲動時顯示提示', async ({ page }) => {

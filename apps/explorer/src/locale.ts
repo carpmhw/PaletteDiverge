@@ -115,6 +115,8 @@ const zh = {
   'Saved': '已儲存',
   'Compared palettes': '比較中的色票',
   'Scroll sideways to see every compared palette.': '比較區可左右捲動，查看所有比較中的色票。',
+  '{count} more compared palette below. Scroll inside the comparison to see it.': '下方還有 {count} 組比較中的色票，請在比較區內往下捲動。',
+  '{count} more compared palettes below. Scroll inside the comparison to see them.': '下方還有 {count} 組比較中的色票，請在比較區內往下捲動。',
   'Copy': '複製',
   'Download': '下載',
   'Download diagnostics': '下載診斷報告',

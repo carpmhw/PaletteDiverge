@@ -318,7 +318,22 @@ ${g?a?dA:fA:`<h1>${D}</h1><p>Same layout and content in every palette.</p>${x}${
       || typeof data.filter !== 'string' || !['both', 'system', 'dark', 'light'].includes(data.mode)) return;
     for (const field of fields) field.value = data.filter;
     if (mode) { mode.value = data.mode; update(); }
-  });${s?`
+  });${g&&A.length>1?`
+  const units = document.querySelectorAll('.compare > *');
+  const reached = new Set();
+  let reported;
+  // 露出過就算到達。上緣大幅外擴，跳捲越過的標題也會觸發；rootMargin 在跨來源 iframe 只有指定 root 時才生效。
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) reached.add(entry.target.closest('.compare > *'));
+    }
+    const hidden = units.length - reached.size;
+    if (hidden === reported) return;
+    reported = hidden;
+    window.parent.postMessage({ type: 'palette-preview-visibility', hidden }, '*');
+  }, { root: document, rootMargin: '1000000px 0px 0px' });
+  // 配對只看單側時第一個標題會被隱藏，因此觀察組內所有標題，任一露出即可。
+  for (const heading of document.querySelectorAll('.compare h2')) observer.observe(heading);`:""}${s?`
   const list = document.querySelector('.candidate-list');
   const items = [...list.children];
   const compare = document.querySelector('.review .compare');

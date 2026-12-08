@@ -42,6 +42,7 @@ export function App() {
   const [segment, setSegment] = useState(0);
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 48rem)').matches);
   const [overflowing, setOverflowing] = useState(false);
+  const [hiddenBelow, setHiddenBelow] = useState(0);
   const [view, setView] = useState<WorkspaceView>('preview');
   const [runNumber, setRunNumber] = useState(0);
   const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number; warnings: string[] }>();
@@ -308,6 +309,7 @@ export function App() {
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
   const previewOptions = { template, vision, project };
+  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined, previewOptions) : '';
   const generatedMessage = generation && (locale === 'zh-TW'
     ? `找到 ${generation.count}／${generation.request.count} 組${generation.request.mode === 'both' ? '主題配對' : '色票'}。`
     : `${generation.count} of ${generation.request.count} ${generation.request.mode === 'both' ? 'theme pairs' : 'palettes'} found.`);
@@ -366,6 +368,25 @@ export function App() {
     observer.observe(area);
     return () => observer.disconnect();
   }, [view, visiblePalettes.length]);
+
+  useEffect(() => {
+    // 預覽文件或檢視一換，舊數字就不再成立；新文件載入後會自行回報。
+    setHiddenBelow(0);
+  }, [previewDocument, view]);
+
+  useEffect(() => {
+    // 只有桌面比較需要捲動提示；窄畫面一次一組，其他檢視的回報一律忽略。
+    if (view !== 'compare' || narrow) return;
+    const showHidden = (event: MessageEvent<unknown>) => {
+      const data = event.data;
+      if (event.source !== preview.current?.contentWindow || !data || typeof data !== 'object'
+        || !('type' in data) || data.type !== 'palette-preview-visibility'
+        || !('hidden' in data) || typeof data.hidden !== 'number') return;
+      setHiddenBelow(data.hidden);
+    };
+    window.addEventListener('message', showHidden);
+    return () => window.removeEventListener('message', showHidden);
+  }, [view, narrow]);
 
   const distances = modes.map((mode) => {
     const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
@@ -581,9 +602,9 @@ export function App() {
                       });
                     })}
                     {view === 'compare' && overflowing && <p className="field-help">{text('Scroll sideways to see every compared palette.')}</p>}
-                    {view === 'compare' && !narrow && compared.length > 2 && <p className="field-help">{locale === 'zh-TW'
-                      ? `下方還有 ${compared.length - 2} 組比較中的色票，請在比較區內往下捲動。`
-                      : `${compared.length - 2} more compared ${compared.length === 3 ? 'palette' : 'palettes'} below. Scroll inside the comparison to see ${compared.length === 3 ? 'it' : 'them'}.`}</p>}
+                    {view === 'compare' && !narrow && hiddenBelow > 0 && <p className="field-help">{text(hiddenBelow === 1
+                      ? '{count} more compared palette below. Scroll inside the comparison to see it.'
+                      : '{count} more compared palettes below. Scroll inside the comparison to see them.').replace('{count}', String(hiddenBelow))}</p>}
                     {visiblePalettes.length > 0 ? <div className="previews" ref={previewsArea}
                       role={view === 'compare' ? 'region' : undefined}
                       aria-label={view === 'compare' ? text('Fixed comparison preview') : undefined}
@@ -596,7 +617,7 @@ export function App() {
                       }, '*')} title={view === 'compare' ? text('Fixed comparison preview')
                         : locale === 'zh-TW' ? `${text(activePair ? 'Theme pair' : 'Palette')} ${inspected + 1} 預覽`
                           : `${activePair ? 'Theme pair' : 'Palette'} ${inspected + 1} fixed preview`}
-                      sandbox="allow-scripts allow-forms" srcDoc={renderPreview(visiblePalettes, true, undefined, previewOptions)} />
+                      sandbox="allow-scripts allow-forms" srcDoc={previewDocument} />
                     </div> : <p className="empty">{text('Check palettes in the list to add them to the comparison.')}</p>}
                   </div>
                   <div hidden={view !== 'inspect'}>

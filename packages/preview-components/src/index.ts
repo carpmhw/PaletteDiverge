@@ -275,6 +275,7 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
 // 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
 // numbers 讓呼叫端在只顯示部分候選時沿用原本的編號；未提供時依傳入順序編號。
+// 父頁讀不到沙箱 iframe 的版面，嵌入版比較多組時由本頁回報下方還沒捲到的組數。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
   { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers }: PreviewOptions = {}): string {
@@ -418,7 +419,22 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       || typeof data.filter !== 'string' || !['both', 'system', 'dark', 'light'].includes(data.mode)) return;
     for (const field of fields) field.value = data.filter;
     if (mode) { mode.value = data.mode; update(); }
-  });${review ? `
+  });${embedded && themes.length > 1 ? `
+  const units = document.querySelectorAll('.compare > *');
+  const reached = new Set();
+  let reported;
+  // 露出過就算到達。上緣大幅外擴，跳捲越過的標題也會觸發；rootMargin 在跨來源 iframe 只有指定 root 時才生效。
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) reached.add(entry.target.closest('.compare > *'));
+    }
+    const hidden = units.length - reached.size;
+    if (hidden === reported) return;
+    reported = hidden;
+    window.parent.postMessage({ type: 'palette-preview-visibility', hidden }, '*');
+  }, { root: document, rootMargin: '1000000px 0px 0px' });
+  // 配對只看單側時第一個標題會被隱藏，因此觀察組內所有標題，任一露出即可。
+  for (const heading of document.querySelectorAll('.compare h2')) observer.observe(heading);` : ''}${review ? `
   const list = document.querySelector('.candidate-list');
   const items = [...list.children];
   const compare = document.querySelector('.review .compare');
