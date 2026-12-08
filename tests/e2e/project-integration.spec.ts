@@ -19,13 +19,14 @@ test('本機整合設定可生成，編輯後即重算專案文字用途', async
   await page.getByLabel('Results').fill('2');
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Preview palette 2' })).toBeVisible();
-  await expect(page.locator('.preview-summary').first()).toContainText('Nearest distance');
+  const previewing = page.locator('.metadata', { hasText: /^Previewing/ });
+  await expect(previewing).toContainText('Nearest distance');
   const bundled = fileURLToPath(new URL('../../skills/color-exploration/scripts/color-explore.mjs', import.meta.url));
   const output = spawnSync(process.execPath, [bundled, 'generate', '--integration', profile, '--summary', '--count', '2',
     '--seed', '20261205', '--out', test.info().outputPath('工作 目錄'), '--json'], { encoding: 'utf8' });
   expect(output.status, output.stderr).toBe(0);
   const cli = JSON.parse(output.stdout);
-  await expect(page.locator('.preview-summary').first()).toContainText(cli.summaries[0].label);
+  await expect(previewing).toContainText(cli.summaries[0].label);
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   const inspector = page.getByRole('region', { name: 'Inspect' });
   await expect(inspector.getByText('Project checks passed', { exact: true })).toBeVisible();

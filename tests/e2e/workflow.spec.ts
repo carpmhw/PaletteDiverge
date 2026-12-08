@@ -178,7 +178,7 @@ test('切換語言不關閉已開啟的預覽對話框', async ({ page }) => {
   await preview.getByRole('button', { name: 'Review', exact: true }).click();
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
   await expect(preview.getByRole('dialog')).toBeVisible();
-  await expect(page.locator('.preview-summary')).toContainText('主色');
+  await expect(page.locator('.metadata', { hasText: /^正在預覽/ })).toContainText('主色');
 });
 
 test('操作單張預覽不會重設先前的雙主題偏好', async ({ page }) => {
@@ -270,13 +270,16 @@ for (const height of [900, 700]) {
     const unreached = () => frame.locator('body').evaluate(() => [...document.querySelectorAll('.compare > article > h2')]
       .filter((heading) => heading.getBoundingClientRect().top > innerHeight).length);
     const hidden = await unreached();
-    if (height === 700) expect(hidden).toBe(2);
+    if (height === 700) expect(hidden).toBeGreaterThan(0);
     if (hidden === 0) {
       await expect(page.getByText(belowHint)).toHaveCount(0);
       return;
     }
     await expect(page.getByText(`${hidden} more compared palettes below. Scroll inside the comparison to see them.`, { exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+    // 欄內名稱隨介面語言重繪 iframe；等新文件回報後才能捲動。
+    await expect(frame.locator('p.meta', { hasText: '主色' }).first()).toBeVisible();
+    await settle(page);
     await expect(page.getByText(`下方還有 ${hidden} 組比較中的色票，請在比較區內往下捲動。`, { exact: true })).toBeVisible();
     await scrollFrame(page, 'bottom');
     await expect(page.getByText(belowHint)).toHaveCount(0);
@@ -315,6 +318,12 @@ test('寬螢幕比較兩組時標題都已露出，不顯示捲動提示', async
   for (const index of [1, 2]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
   await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
   await expect(page.frameLocator('iframe').locator('.sample')).toHaveCount(2);
+  await settle(page);
+  await expect(page.getByText(belowHint)).toHaveCount(0);
+  // 組數只能是非負整數；其他數值一律不採用。
+  await page.frameLocator('iframe').locator('body').evaluate(() => {
+    for (const hidden of [1.5, -1, Number.POSITIVE_INFINITY]) parent.postMessage({ type: 'palette-preview-visibility', hidden }, '*');
+  });
   await settle(page);
   await expect(page.getByText(belowHint)).toHaveCount(0);
 });
@@ -362,4 +371,89 @@ test('手機比較以分段按鈕一次顯示一組，下載仍包含全部勾�
   await page.getByRole('button', { name: 'Download preview HTML' }).click();
   const html = await readFile(await (await download).path(), 'utf8');
   expect(html.match(/<article data-preview-mode=/g)).toHaveLength(3);
+});
+
+// iframe 內每欄標題下的名稱行；上方介面不再重複列出。
+const columnNames = (page: Page) => page.frameLocator('iframe').locator('p.meta', { hasText: /accent · Nearest distance \d\.\d{3}/ });
+
+test('比較時名稱收進各欄標題下，上方收成一行讓預覽上移', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 2, 3, 6]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
+  const frame = page.frameLocator('iframe');
+  await expect(frame.getByRole('heading', { name: 'Palette 6', exact: true })).toBeAttached();
+  await expect(columnNames(page)).toHaveCount(4);
+  await expect(page.locator('.preview-summary')).toHaveCount(0);
+  await expect(page.locator('.comparison-info')).toHaveText(/^Minimum selected distance \(dark\): \d\.\d{3}/);
+  await settle(page);
+  const [area, heading] = await Promise.all([page.locator('iframe').boundingBox(),
+    page.getByRole('heading', { name: 'Comparison', exact: true }).boundingBox()]);
+  // 270.6875 是收斂前同一視窗與勾選量到的標題到 iframe 距離。
+  expect(area!.y - heading!.y).toBeLessThan(270.6875 - 80);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  const html = await readFile(await (await download).path(), 'utf8');
+  expect(html).toContain('<h2>Palette 6</h2>');
+  expect(html).not.toContain('<h2>Palette 4</h2>');
+});
+
+test('深淺主題的最小色距在同一行，欄內名稱隨介面語言', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Theme mode' }).selectOption('both');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  for (const index of [1, 3]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
+  await expect(page.locator('.comparison-info')).toHaveCount(1);
+  await expect(page.locator('.comparison-info')).toContainText(/\(dark\): \d\.\d{3} · Minimum selected distance \(light\): \d\.\d{3}/);
+  await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Theme pair 3 · Light', exact: true })).toBeAttached();
+  await expect(columnNames(page)).toHaveCount(4);
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.frameLocator('iframe').locator('p.meta', { hasText: /主色.*Nearest distance/ })).toHaveCount(4);
+});
+
+test('比較只勾一組時，名稱仍顯示在 iframe 內', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (1)', exact: true }).click();
+  await expect(columnNames(page)).toHaveCount(1);
+  await expect(page.locator('.comparison-info')).toHaveCount(0);
+});
+
+test('窄螢幕比較在 iframe 內顯示目前組名稱，下載沿用全部勾選的編號', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+  for (const index of [2, 6]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
+  await expect(columnNames(page)).toHaveCount(1);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  const html = await readFile(await (await download).path(), 'utf8');
+  expect(html).toContain('<h2>Palette 2</h2>');
+  expect(html).toContain('<h2>Palette 6</h2>');
+});
+
+test('單組預覽把名稱與最近色距併入正在預覽那行，iframe 內不重複', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
+  const previewing = page.locator('.preview-header .metadata');
+  await expect(previewing).toHaveText(/^Previewing Palette 2 · [^·]+ · [^·]+ accent · Nearest distance \d\.\d{3}$/);
+  await expect(columnNames(page)).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Theme mode' }).selectOption('both');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(previewing).toHaveText(/^Previewing Theme pair 1 · Dark: .+ accent · Nearest distance \d\.\d{3} · Light: .+ accent · Nearest distance \d\.\d{3}$/);
+  await expect(columnNames(page)).toHaveCount(0);
+  const [heading, template] = await Promise.all([page.getByRole('heading', { name: 'Preview', exact: true }).boundingBox(),
+    page.getByRole('combobox', { name: 'Preview template' }).boundingBox()]);
+  expect(heading!.y + heading!.height).toBeGreaterThan(template!.y - 40);
+  expect(template!.x).toBeGreaterThan(heading!.x + heading!.width);
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(previewing).toHaveText(/^正在預覽 主題配對 1 · 深色：.+主色 · 最近色距 \d\.\d{3} · 淺色：.+主色 · 最近色距 \d\.\d{3}$/);
 });

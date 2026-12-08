@@ -58,6 +58,7 @@ const zh = {
   'Palette': '色票',
   'Theme pair': '主題配對',
   'Preview': '預覽',
+  'Previewing': '正在預覽',
   'Compare selected': '比較已選色票',
   'Compare': '加入比較',
   'Comparison': '並排比較',

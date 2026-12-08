@@ -41,7 +41,7 @@ test('IndexedDB 歷史可匯出給 CLI、匯回、查詢、刪除和確認清空
   await page.getByRole('listitem').filter({ hasText: /Theme pair .* saved/ }).getByRole('button', { name: 'Open' }).click();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Theme pair 2 fixed preview');
   await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toBeFocused();
-  await expect(page.getByText('Previewing Theme pair 2', { exact: true })).toBeInViewport();
+  await expect(page.getByText(/^Previewing Theme pair 2/)).toBeInViewport();
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toBeChecked();
   await page.getByRole('button', { name: 'Clear history' }).click();
   await page.getByRole('button', { name: 'Clear all entries' }).click();

@@ -309,7 +309,9 @@ export function App() {
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
   const previewOptions = { template, vision, project };
-  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined, previewOptions) : '';
+  // 名稱的位置依檢視決定：比較時放進 iframe 各欄，單組預覽只寫在上方，避免重複。
+  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
+    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
   // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
   const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
   const generatedMessage = generation && (locale === 'zh-TW'
@@ -350,9 +352,10 @@ export function App() {
     setView('inspect');
   }
 
-  // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣。
+  // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣，編號須跟著匯出的集合。
   function downloadPreview() {
-    const url = URL.createObjectURL(new Blob([renderPreview(view === 'compare' ? selectedPalettes : visiblePalettes, false, undefined, { ...previewOptions, summaries })], { type: 'text/html' }));
+    const numbers = (view === 'compare' ? compared : visibleNumbers).map((index) => index + 1);
+    const url = URL.createObjectURL(new Blob([renderPreview(view === 'compare' ? selectedPalettes : visiblePalettes, false, undefined, { ...previewOptions, numbers, summaries })], { type: 'text/html' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `palette-${template}.html`;
@@ -383,7 +386,7 @@ export function App() {
       const data = event.data;
       if (event.source !== preview.current?.contentWindow || !data || typeof data !== 'object'
         || !('type' in data) || data.type !== 'palette-preview-visibility'
-        || !('hidden' in data) || typeof data.hidden !== 'number') return;
+        || !('hidden' in data) || typeof data.hidden !== 'number' || !Number.isInteger(data.hidden) || data.hidden < 0) return;
       setHiddenBelow(data.hidden);
     };
     window.addEventListener('message', showHidden);
@@ -393,6 +396,23 @@ export function App() {
   const distances = modes.map((mode) => {
     const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
     return samples.flatMap((palette, index) => samples.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)));
+  });
+
+  // 比較區上方只留一行：各主題的最小色距，加上下方還沒捲到的組數。
+  const comparisonInfo = view !== 'compare' ? [] : [
+    ...distances.flatMap((values, index) => values.length > 0 ? [<span key={modes[index]}>
+      {text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong>
+    </span>] : []),
+    ...(!narrow && hiddenBelow > 0 ? [<span key="below">{text(hiddenBelow === 1
+      ? '{count} more compared palette below. Scroll inside the comparison to see it.'
+      : '{count} more compared palettes below. Scroll inside the comparison to see them.').replace('{count}', String(hiddenBelow))}</span>] : []),
+  ];
+  // 單組預覽的名稱併在「正在預覽」後面；匯入的色票沒有摘要，就只顯示編號。
+  const previewingDetails = (activePair ? [activePair.dark, activePair.light] : activePalette ? [activePalette] : []).flatMap((palette) => {
+    const summary = summaries.find(({ id, mode }) => id === palette.id && mode === palette.mode);
+    if (!summary) return [];
+    const side = activePair ? `${text(palette.mode === 'dark' ? 'Dark' : 'Light')}${locale === 'zh-TW' ? '：' : ': '}` : '';
+    return [`${side}${summary.label}`, ...(summary.nearest ? [`${text('Nearest distance')} ${summary.nearest.distance.toFixed(3)}`] : [])];
   });
 
   return (
@@ -571,7 +591,7 @@ export function App() {
                     <div className="preview-header">
                       <div>
                         <h3 ref={previewHeading} tabIndex={-1}>{text(view === 'compare' ? 'Comparison' : 'Preview')}</h3>
-                        {view !== 'compare' && activeCandidate && <p className="metadata">{locale === 'zh-TW' ? '正在預覽' : 'Previewing'} {text(activePair ? 'Theme pair' : 'Palette')} {inspected + 1}</p>}
+                        {view !== 'compare' && activeCandidate && <p className="metadata">{[`${text('Previewing')} ${activeCaption}`, ...previewingDetails].join(' · ')}</p>}
                       </div>
                       <div className="actions preview-controls">
                         <label>{text('Preview template')}<select value={template} onChange={(event) => setTemplate(event.currentTarget.value as PreviewTemplate)}>
@@ -596,27 +616,15 @@ export function App() {
                         ? ` · ${admin.failedThemes} 組有檢查未通過：${admin.failedIds.join(', ')}`
                         : ` · ${admin.failedThemes} with failing checks: ${admin.failedIds.join(', ')}`)}
                     </p>
-                    {view === 'compare' && distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">{text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
+                    {comparisonInfo.length > 0 && <p className="metadata comparison-info">
+                      {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}
+                    </p>}
                     {view === 'compare' && narrow && compared.length > 1 && <div className="segments actions" role="group" aria-label={text('Compared palettes')}>
                       {compared.map((number, index) => <button type="button" key={number} aria-pressed={index === shownSegment} onClick={() => setSegment(index)}>
                         {text('pairId' in palettes[number] ? 'Theme pair' : 'Palette')} {number + 1}
                       </button>)}
                     </div>}
-                    {visiblePalettes.flatMap((candidate, index) => {
-                      const pair = 'pairId' in candidate;
-                      const number = visibleNumbers[index] + 1;
-                      return (pair ? [candidate.dark, candidate.light] : [candidate]).map((palette) => {
-                        const summary = summaries.find(({ id, mode }) => id === palette.id && mode === palette.mode);
-                        return summary && <p className="metadata preview-summary" key={`${number}:${palette.mode}`}>
-                          {text(pair ? 'Theme pair' : 'Palette')} {number}{pair && ` · ${text(palette.mode === 'dark' ? 'Dark' : 'Light')}`}: {summary.label}
-                          {summary.nearest && ` · ${text('Nearest distance')} ${summary.nearest.distance.toFixed(3)}`}
-                        </p>;
-                      });
-                    })}
                     {view === 'compare' && overflowing && <p className="field-help">{text('Scroll sideways to see every compared palette.')}</p>}
-                    {view === 'compare' && !narrow && hiddenBelow > 0 && <p className="field-help">{text(hiddenBelow === 1
-                      ? '{count} more compared palette below. Scroll inside the comparison to see it.'
-                      : '{count} more compared palettes below. Scroll inside the comparison to see them.').replace('{count}', String(hiddenBelow))}</p>}
                     {visiblePalettes.length > 0 ? <div className="previews" ref={previewsArea}
                       role={view === 'compare' ? 'region' : undefined}
                       aria-label={view === 'compare' ? text('Fixed comparison preview') : undefined}
