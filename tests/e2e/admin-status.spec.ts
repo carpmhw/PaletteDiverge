@@ -27,6 +27,10 @@ test('後台版型顯示角色來源與推導失敗，其他版型不顯示', as
   await page.goto('/');
   await generate(page, '1');
   const line = page.locator('.admin-status');
+  // 播報區要先於文字存在，第一次出現的狀態才會被螢幕報讀播報。
+  const region = page.locator('#vision-help + [role="status"]');
+  await expect(region).toHaveCount(1);
+  await expect(region).toBeEmpty();
   await expect(line).toHaveCount(0);
   await page.getByLabel('Preview template').selectOption('admin');
   await expect(line).toHaveText('Admin roles: derived on demand');
@@ -80,11 +84,20 @@ test('比較時以候選計組，混合來源列出專案組數', async ({ page 
 test('主題配對的後台角色狀態一個配對算一組', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByText('Project settings', { exact: true }).click();
+  await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await generate(page, '2');
   await page.getByLabel('Preview template').selectOption('admin');
-  await blackenBackground(page);
   await page.getByLabel('Compare candidate 1').check();
   await page.getByLabel('Compare candidate 2').check();
+  await page.getByRole('button', { name: /^Compare selected/ }).click();
+  // 每個配對只有深色面來自專案設定；若逐面計數會變成「4 面中 2 面為專案設定」。
+  await expect(page.locator('.admin-status')).toHaveText('Admin roles: derived on demand');
+
+  // 深色面沿用專案角色，推導失敗只能從淺色面製造。
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await page.getByRole('combobox', { name: /Inspect theme/ }).selectOption('light');
+  await blackenBackground(page);
   await page.getByRole('button', { name: /^Compare selected/ }).click();
   await expect(page.locator('.admin-status')).toContainText('· 1 with failing checks: admin.');
 });

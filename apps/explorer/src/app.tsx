@@ -586,15 +586,16 @@ export function App() {
                     <p id="vision-help" className="field-help">{text(vision === 'original'
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
-                    {admin && <p role="status" className={`field-help admin-status${admin.failedThemes ? ' error' : ''}`}>
-                      {admin.profiled === admin.total ? text('Admin roles: project profile')
+                    {/* 播報區常駐、只換內容，狀態第一次出現時才會被播報；空白時不套樣式，不佔間距。 */}
+                    <p role="status" className={admin && `field-help admin-status${admin.failedThemes ? ' error' : ''}`}>
+                      {admin && (admin.profiled === admin.total ? text('Admin roles: project profile')
                         : admin.profiled === 0 ? text('Admin roles: derived on demand')
                           : locale === 'zh-TW' ? `後台角色：專案設定 ${admin.profiled} 組，其餘即時推導`
-                            : `Admin roles: project profile for ${admin.profiled} of ${admin.total}, derived for the rest`}
-                      {admin.failedThemes > 0 && (locale === 'zh-TW'
+                            : `Admin roles: project profile for ${admin.profiled} of ${admin.total}, derived for the rest`)}
+                      {admin && admin.failedThemes > 0 && (locale === 'zh-TW'
                         ? ` · ${admin.failedThemes} 組有檢查未通過：${admin.failedIds.join(', ')}`
                         : ` · ${admin.failedThemes} with failing checks: ${admin.failedIds.join(', ')}`)}
-                    </p>}
+                    </p>
                     {view === 'compare' && distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">{text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
                     {view === 'compare' && narrow && compared.length > 1 && <div className="segments actions" role="group" aria-label={text('Compared palettes')}>
                       {compared.map((number, index) => <button type="button" key={number} aria-pressed={index === shownSegment} onClick={() => setSegment(index)}>
