@@ -28,7 +28,7 @@ export const previewTemplates = {
   },
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[] };
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -119,6 +119,14 @@ const previewStyles = `
   .vision-hint { margin: .65rem 0; padding: .45rem; border: 1px solid currentColor; }
 `;
 
+// 內嵌比較每列最多兩個面板；另外附加而非併入共用樣式，離線檔的輸出才不會跟著改變。
+// 配對深淺並列時已占兩欄，一列只放一組；只看單側時每組剩一個面板，才可兩組並排。
+const embeddedStyles = `
+  .embedded .compare:not(.dual) { grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 26rem), calc(50% - .625rem)), 1fr)); }
+  .embedded .compare.dual { grid-template-columns: minmax(0, 1fr); }
+  .embedded .compare.dual:has([data-preview-mode][hidden]) { grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 28rem), calc(50% - .625rem)), 1fr)); }
+`;
+
 // 只附加於 review 版面，grid 與嵌入版的輸出不受影響。
 const reviewStyles = `
   .review { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
@@ -178,6 +186,18 @@ export function adminSummary(palettes: readonly Palette[], project?: readonly Pr
     failedPalettes: failures.filter((ids) => ids.length).length,
     failedChecks: failures.flat().length,
     failedIds: [...new Set(failures.flat())].sort().join(', '),
+  };
+}
+
+// 介面上的一「組」是一個候選（配對算一組），逐面結果沿用 adminSummary 再依候選歸組。
+// 配對要兩面都來自專案設定才算專案組，任一面推導失敗就算失敗組。
+export function adminThemeSummary(themes: readonly (Palette | ThemePair)[], project?: readonly ProjectPalette[]) {
+  const groups = themes.map((theme) => adminSummary('pairId' in theme ? [theme.dark, theme.light] : [theme], project));
+  return {
+    total: themes.length,
+    profiled: groups.filter(({ outcomes }) => outcomes.every(({ source }) => source === 'profile')).length,
+    failedThemes: groups.filter(({ failedPalettes }) => failedPalettes).length,
+    failedIds: [...new Set(groups.flatMap(({ failedIds }) => failedIds ? failedIds.split(', ') : []))].sort(),
   };
 }
 
@@ -254,15 +274,16 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
 // 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
+// numbers 讓呼叫端在只顯示部分候選時沿用原本的編號；未提供時依傳入順序編號。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
-    : [{ palette: theme, title: `Palette ${index + 1}`, group: undefined }]);
+    : [{ palette: theme, title: `Palette ${numbers?.[index] ?? index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   // 配對的兩側各算一組；其他版型不推導。
   const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);
@@ -306,7 +327,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${group + 1} · ${title}` : title;
+    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>
@@ -352,7 +373,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><style>${previewStyles}${embedded ? '' : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
+<title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
 ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${roleStatus}${views}`}
 </main><script>

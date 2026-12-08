@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { buildPalette, explore, mapToGamut } from '../../packages/color-engine/src/index.ts';
+import { buildPalette, explore, exploreThemes, mapToGamut } from '../../packages/color-engine/src/index.ts';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
@@ -239,4 +239,35 @@ test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => 
   await unpin.click();
   await expect(headings).toHaveText(['Palette 2']);
   await expect(page.getByRole('button', { name: 'Pin for comparison', exact: true })).toBeVisible();
+});
+
+test('內嵌比較最多兩欄', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.setContent(renderPreview(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 4 }).palettes, true));
+  const samples = page.locator('.sample');
+  await expect(samples).toHaveCount(4);
+  const [first, second, third] = await Promise.all([0, 1, 2].map((index) => samples.nth(index).boundingBox()));
+  expect(second!.y).toBe(first!.y);
+  expect(third!.y).toBeGreaterThan(first!.y);
+});
+
+// 獨立成案：同一頁第二次 setContent 會讓內嵌腳本的頂層宣告衝突而不執行。
+test('內嵌配對比較每列一組，只看單側時每列兩組', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 3 });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  await page.setContent(renderPreview(result.pairs, true));
+  const pairs = page.locator('.pair-views');
+  await expect(pairs).toHaveCount(3);
+  const [upper, lower] = await Promise.all([0, 1].map((index) => pairs.nth(index).boundingBox()));
+  expect(lower!.y).toBeGreaterThan(upper!.y);
+  const sides = pairs.first().locator('.sample');
+  const [dark, light] = await Promise.all([0, 1].map((index) => sides.nth(index).boundingBox()));
+  expect(light!.y).toBe(dark!.y);
+
+  // 只看單側時每組剩一個面板，上限仍以面板計，所以一列兩組。
+  await page.getByLabel('Preview mode').selectOption('light');
+  const [one, two, three] = await Promise.all([0, 1, 2].map((index) => pairs.nth(index).boundingBox()));
+  expect(two!.y).toBe(one!.y);
+  expect(three!.y).toBeGreaterThan(one!.y);
 });

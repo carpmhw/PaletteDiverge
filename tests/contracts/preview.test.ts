@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { engineVersion, explore, exploreThemes, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
-import { renderPreview } from '../../packages/preview-components/src/index.ts';
+import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
 
@@ -177,4 +177,50 @@ test('配對以整組判定可否匯出，專案設定一併套用', () => {
   expect(renderPreview(result.pairs, false, undefined, { mapping: darkOnly, profile: {
     schemaVersion: 1, modes: { dark: { textUsage: { accent: ['surface'] }, accentUsage: 'split' } },
   } }).match(/Cannot export: CSS mapping does not cover light\./g)).toHaveLength(2);
+});
+
+test('numbers 取代欄標題的候選編號，內嵌與離線檔一致', () => {
+  const { palettes } = explore({ ...request, count: 4 });
+  for (const embedded of [false, true]) {
+    const html = renderPreview(palettes, embedded, undefined, { numbers: [1, 2, 3, 6] });
+    expect(html).toContain('<h2>Palette 6</h2>');
+    expect(html).not.toContain('Palette 4');
+  }
+  const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 2 });
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  for (const embedded of [false, true]) {
+    const html = renderPreview(result.pairs, embedded, undefined, { numbers: [3, 6] });
+    expect(html).toContain('<h2>Theme pair 6 · Light</h2>');
+    expect(html).not.toContain('Theme pair 1');
+  }
+});
+
+test('內嵌單組只在提供摘要時於範例上方顯示名稱', () => {
+  const { palettes } = explore({ ...request, count: 1 });
+  const summaries = summarizeCandidates(palettes, 'en').map((summary) => ({ ...summary, label: 'Named', nearest: { id: 'x', distance: 0.1236 } }));
+  const named = renderPreview(palettes, true, undefined, { summaries });
+  expect(named).toContain('<p class="meta">Named · Nearest distance 0.124</p>');
+  expect(named.indexOf('class="meta">Named')).toBeLessThan(named.indexOf('<div class="sample"'));
+  expect(renderPreview(palettes, true)).not.toContain('class="meta">');
+});
+
+test('後台角色狀態以候選計組，配對任一面推導失敗只算一組', () => {
+  const options = { schemaVersion: 1 as const, mode: 'both' as const, seed: '20261205', count: 2 };
+  const result = exploreThemes(options);
+  if (!('pairs' in result)) throw new Error('Expected dual themes.');
+  expect(adminThemeSummary(result.pairs)).toEqual({ total: 2, profiled: 0, failedThemes: 0, failedIds: [] });
+
+  const [first, second] = result.pairs;
+  const { dark } = first;
+  const black = importThemePair({ ...first,
+    dark: { ...dark, tokens: { ...dark.tokens, background: { ...dark.tokens.background, hex: '#000000' } } } });
+  const failed = adminThemeSummary([black, second]);
+  expect(failed.failedThemes).toBe(1);
+  expect(failed.failedIds).toContain('admin.navBackground');
+  expect(adminThemeSummary([black, black]).failedIds).toEqual(failed.failedIds);
+
+  const profiled = exploreThemes({ ...options, integration: { schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } } });
+  if (!('pairs' in profiled)) throw new Error('Expected dual themes.');
+  expect(adminThemeSummary(profiled.pairs, profiled.integration!.palettes)).toMatchObject({ total: 2, profiled: 0 });
+  expect(adminThemeSummary(profiled.pairs.map(({ dark }) => dark), profiled.integration!.palettes)).toMatchObject({ total: 2, profiled: 2 });
 });
