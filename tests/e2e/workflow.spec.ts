@@ -457,3 +457,17 @@ test('單組預覽把名稱與最近色距併入正在預覽那行，iframe 內�
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
   await expect(previewing).toHaveText(/^正在預覽 主題配對 1 · 深色：.+主色 · 最近色距 \d\.\d{3} · 淺色：.+主色 · 最近色距 \d\.\d{3}$/);
 });
+
+test('中等寬度的單組預覽不因名稱行把 iframe 往下推', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto('/');
+  const heading = page.getByRole('heading', { name: 'Preview', exact: true });
+  // 106／133 是名稱併行前（8f5afa7）在同一視窗量到的單組與主題配對距離。
+  for (const [mode, name, base] of [['dark', /^Previewing Palette 1 · /, 106], ['both', /^Previewing Theme pair 1 · /, 133]] as const) {
+    await page.getByRole('combobox', { name: 'Theme mode' }).selectOption(mode);
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await expect(page.getByText(name)).toBeVisible();
+    const [area, title] = await Promise.all([page.locator('iframe').boundingBox(), heading.boundingBox()]);
+    expect(area!.y - title!.y).toBeLessThanOrEqual(base);
+  }
+});
