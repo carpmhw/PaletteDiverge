@@ -4,7 +4,7 @@ import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, im
 import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
-import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
 import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
@@ -310,6 +310,8 @@ export function App() {
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
   const previewOptions = { template, vision, project };
   const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined, previewOptions) : '';
+  // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
+  const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
   const generatedMessage = generation && (locale === 'zh-TW'
     ? `找到 ${generation.count}／${generation.request.count} 組${generation.request.mode === 'both' ? '主題配對' : '色票'}。`
     : `${generation.count} of ${generation.request.count} ${generation.request.mode === 'both' ? 'theme pairs' : 'palettes'} found.`);
@@ -584,6 +586,15 @@ export function App() {
                     <p id="vision-help" className="field-help">{text(vision === 'original'
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
+                    {admin && <p role="status" className={`field-help admin-status${admin.failedThemes ? ' error' : ''}`}>
+                      {admin.profiled === admin.total ? text('Admin roles: project profile')
+                        : admin.profiled === 0 ? text('Admin roles: derived on demand')
+                          : locale === 'zh-TW' ? `後台角色：專案設定 ${admin.profiled} 組，其餘即時推導`
+                            : `Admin roles: project profile for ${admin.profiled} of ${admin.total}, derived for the rest`}
+                      {admin.failedThemes > 0 && (locale === 'zh-TW'
+                        ? ` · ${admin.failedThemes} 組有檢查未通過：${admin.failedIds.join(', ')}`
+                        : ` · ${admin.failedThemes} with failing checks: ${admin.failedIds.join(', ')}`)}
+                    </p>}
                     {view === 'compare' && distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">{text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
                     {view === 'compare' && narrow && compared.length > 1 && <div className="segments actions" role="group" aria-label={text('Compared palettes')}>
                       {compared.map((number, index) => <button type="button" key={number} aria-pressed={index === shownSegment} onClick={() => setSegment(index)}>
