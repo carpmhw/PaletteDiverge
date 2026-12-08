@@ -1,5 +1,5 @@
 import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
-import { adminRolesFor, componentChecks, contrastUsage, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
@@ -162,19 +162,13 @@ function escapeText(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-// 只認同一候選、模式與色值的專案結果。
-function projectOutcome(palette: Palette, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
-  return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
-}
-
 // 後台角色以專案衍生結果優先，否則即時推導；失敗只計推導檢查，專案檢查另有狀態列。
 // 版型、頁首狀態與 CLI 提示共用同一份統計；檢查名稱跨面板去重排序，因部分失敗項目不在元件對照表內。
 export function adminSummary(palettes: readonly Palette[], project?: readonly ProjectPalette[]) {
   const outcomes = palettes.map((palette) => {
-    const profiled = projectOutcome(palette, project)?.derivedTokens;
-    // 衍生角色可能只有 accentText；後台角色由報告契約保證整組出現。
-    if (profiled?.navBackground) {
-      return { source: 'profile' as const, derivedTokens: profiled as Record<AdminRole, string>, checks: undefined };
+    const outcome = findProjectOutcome(palette, project);
+    if (hasProfileAdminRoles(outcome)) {
+      return { source: 'profile' as const, derivedTokens: outcome!.derivedTokens as Record<AdminRole, string>, checks: undefined };
     }
     return { source: 'derived' as const, ...adminRolesFor(palette) };
   });
@@ -275,7 +269,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   const mapped = mapping && !embedded ? themes.flatMap((theme) => mappedVariables(theme, mapping, profile)) : [];
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
-    const outcome = projectOutcome(palette, project);
+    const outcome = findProjectOutcome(palette, project);
     const status = outcome?.status === 'not-applicable' ? 'Project checks not applicable'
       : !outcome ? 'Project checks unverified' : outcome.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed';
     const projectRows = outcome?.checks.map((check) => `<li>${escapeText(check.foreground)}${check.background ? ` / ${escapeText(check.background)}` : ''}: `
