@@ -28,7 +28,33 @@ export const previewTemplates = {
   },
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[] };
+// customTemplate 須先經 parseCustomTemplate 檢查；只在離線 review 版面生效。
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; customTemplate?: string };
+
+// 依文件位置排序的禁止項；外部網址只看 src、href 與 url( 的開頭，data: 與 # 錨點不受影響。
+const templateRules = [
+  [/<script/i, '<script is not allowed'],
+  [/<[a-z][^>]*?[\s"'/]on[a-z]+\s*=/i, 'event handler attributes are not allowed'],
+  [/<link/i, '<link is not allowed'],
+  [/<(?:iframe|object|embed)/i, 'embedded content is not allowed'],
+  [/@import/i, '@import is not allowed'],
+  [/(?:\b(?:src|href)\s*=\s*["']?|url\(\s*["']?)\s*(?:https?:|\/\/)/i, 'external URLs are not allowed'],
+] as const;
+
+// 讀入範本時檢查一次，目的是給出清楚的錯誤；真正的防護是 iframe 沙箱與 CSP，因此不做完整 HTML 解析。
+// 報告文件中最前面的違規，多行標籤以屬性所在行計算；大小以 UTF-8 位元組計，與檔案大小一致。
+export function parseCustomTemplate(html: string): string {
+  if (new TextEncoder().encode(html).length > 512 * 1024) throw new ContractError('INVALID_INPUT', 'Template exceeds 512 KB.');
+  const found = templateRules.flatMap(([pattern, reason]) => {
+    const match = pattern.exec(html);
+    if (!match) return [];
+    // 事件屬性從標籤開頭比對，行號改指向屬性本身。
+    const offset = reason.startsWith('event') ? match[0].search(/on[a-z]+\s*=$/i) : 0;
+    return [{ index: match.index + offset, reason }];
+  }).sort((a, b) => a.index - b.index)[0];
+  if (found) throw new ContractError('INVALID_INPUT', `Template line ${html.slice(0, found.index).split('\n').length}: ${found.reason}.`);
+  return html;
+}
 
 const previewStyles = `
   :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; }
@@ -161,6 +187,12 @@ const reviewStyles = `
   }
 `;
 
+// 只附加於使用自訂範本的 review 版面；高度由審閱 script 依內容設定。
+const templateStyles = `
+  .template-frame { display: block; inline-size: 100%; border: 0; }
+  .fixed-colors { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+`;
+
 const componentLabels: Record<Exclude<ComponentCheck['component'], 'fixedColor'>, string> = {
   link: 'Link text', primaryButton: 'Primary button text', accentAsText: 'Accent as text', statusBadge: 'Status badge',
 };
@@ -256,20 +288,22 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
 
 // 以整個主題（配對含兩側）呼叫匯出器，審閱頁的可否匯出與 CLI export 一致；回傳順序與面板相同。
 // 只在這個逐組邊界接住 ContractError，讓其他候選照常顯示。profile 只影響映射值，不改變頁面上的專案檢查。
-function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile): string[] {
+// 一併回傳變數值供自訂範本使用；無法匯出時不給變數，範本只拿到角色變數。
+function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profile?: IntegrationProfile):
+  { html: string; variables?: readonly { name: string; hex: string }[] }[] {
   try {
     // 專案資料在預覽中視為不可信，名稱與角色一律跳脫。清單很長，預設收合以免把範例推出視野。
-    return exportMappedCss(theme, mapping, profile).reviews.map(({ variables, unmapped }) =>
+    return exportMappedCss(theme, mapping, profile).reviews.map(({ variables, unmapped }) => ({ variables, html:
       `<details class="mapped-variables-details"><summary>Mapped variables (${variables.length}; ${unmapped.length} unmapped)</summary>`
       + '<div class="report table-scroll" tabindex="0" role="region" aria-label="Mapped variable results">'
       + '<table class="mapped-variables"><caption>Mapped variables</caption><thead><tr><th scope="col">Variable</th>'
       + '<th scope="col">HEX</th><th scope="col">Source</th></tr></thead><tbody>'
       + variables.map(({ name, role, hex }) =>
         `<tr><th scope="row">${escapeText(name)}</th><td>${hex}</td><td>${escapeText(role ?? 'fixed')}</td></tr>`).join('')
-      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p></details>`);
+      + `</tbody></table></div><p class="meta">Unmapped: ${unmapped.join(', ') || 'none'}</p></details>` }));
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
-    const failure = `<p class="meta">Cannot export: ${escapeText(error.message)}</p>`;
+    const failure = { html: `<p class="meta">Cannot export: ${escapeText(error.message)}</p>` };
     return 'pairId' in theme ? [failure, failure] : [failure];
   }
 }
@@ -279,11 +313,13 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 // numbers 讓呼叫端在只顯示部分候選時沿用原本的編號；未提供時依傳入順序編號。
 // 父頁讀不到沙箱 iframe 的版面，嵌入版比較多組時由本頁回報下方還沒捲到的組數。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
+// 自訂範本以無 script 的沙箱 iframe 取代內建範例；同源只為讓審閱頁讀取內容高度。未提供範本時輸出與原本位元相同。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, customTemplate }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
+  const custom = review && customTemplate !== undefined;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
     : [{ palette: theme, title: `Palette ${numbers?.[index] ?? index + 1}`, group: undefined }]);
@@ -291,6 +327,8 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   // 配對的兩側各算一組；其他版型不推導。
   const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);
   const mapped = mapping && !embedded ? themes.flatMap((theme) => mappedVariables(theme, mapping, profile)) : [];
+  // 自訂範本不論版型一律提供後台角色，沿用 admin 版型的來源規則（專案設定優先，否則即時推導）。
+  const templateRoles = custom ? adminSummary(palettes.map(({ palette }) => palette), project).outcomes : [];
   const panels = palettes.map(({ palette, title, group }, index) => {
     const summary = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode);
     const outcome = findProjectOutcome(palette, project);
@@ -326,14 +364,23 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + '</tbody></table></div>';
     const summaryLine = summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : '';
     const projectStatus = `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
-    const details = summaryLine + accentUsage + checkTable + (mapped[index] ?? '') + projectStatus;
+    const details = summaryLine + accentUsage + checkTable + (mapped[index]?.html ?? '') + projectStatus;
     // review 版面把這兩行移到範例上方，資訊欄只留其餘內容。
-    const reviewDetails = checkTable + (mapped[index] ?? '') + projectStatus;
-    const view = sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
+    const reviewDetails = checkTable + (mapped[index]?.html ?? '') + projectStatus;
+    // 範本自己的 :root 規則寫在變數之後，可覆寫非顏色變數；色值與內建範例一樣套用色覺模擬。
+    // srcdoc 是屬性值，先跳脫 & 再跳脫 "；變數名稱已由映射 schema 限定字元。
+    const frameDoc = custom && '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">'
+      + `<style>:root{${cssVariables(simulateVision(palette.tokens, vision, palette.mode).tokens)}`
+      + Object.entries(templateRoles[index].derivedTokens).map(([role, hex]) => ` --${role}: ${simulateHex(hex, vision)};`).join('')
+      + (mapped[index]?.variables ?? []).map(({ name, hex }) => ` ${name}: ${simulateHex(hex, vision)};`).join('')
+      + `}</style>${customTemplate}`;
+    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
+    const view = frameDoc
+      ? `<iframe class="template-frame" title="${heading} template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`
+      : sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>
@@ -344,7 +391,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details>`;
     // 審閱時範例排最前，切換後不必捲過數字就能看到畫面。
-    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
+    // 不認得專案變數的範本也要看得到固定色，名稱行下另列色票；固定色 id 是自由文字，須跳脫。
+    const fixed = new Map(custom ? outcome?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
+    const fixedLine = fixed.size ? `<p class="meta fixed-colors">${Array.from(fixed, ([name, hex]) =>
+      `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join(' ')}</p>` : '';
+    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
     return `${article}
       ${origin}
       ${content}
@@ -379,7 +430,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button><button type="button" class="unpin-other" hidden></button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
+<title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}${custom ? templateStyles : ''}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
 ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${roleStatus}${views}`}
 </main><script>
@@ -513,6 +564,44 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     show(items.indexOf(event.target) + step);
     items[current].focus({ preventScroll: true });
   });
-  show(0);` : ''}
+  show(0);` : ''}${custom ? `
+  // iframe 高度設成內容高度，框內不需捲動。先歸零再量，內容變矮時才會跟著縮；隱藏的組顯示時寬度改變，由觀察器補量。
+  const fit = (frame) => {
+    const root = frame.contentDocument?.documentElement;
+    if (!root || frame.closest('[hidden]')) return;
+    frame.style.blockSize = '0';
+    frame.style.blockSize = root.scrollHeight + 'px';
+  };
+  // 只在寬度改變時重量；高度是 fit 自己設的，不據此重量以免循環。
+  const widths = new WeakMap();
+  const resized = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      if (widths.get(target) === contentRect.width) continue;
+      widths.set(target, contentRect.width);
+      fit(target);
+    }
+  });
+  for (const frame of document.querySelectorAll('.template-frame')) {
+    // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
+    // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
+    // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
+    frame.addEventListener('load', () => {
+      const doc = frame.contentDocument;
+      doc?.addEventListener('click', (event) => {
+        // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
+        const link = event.target.closest('a[href], a[*|href], area[href]');
+        if (!link) return;
+        event.preventDefault();
+        const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (!href.startsWith('#')) return;
+        // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
+        let id = href.slice(1);
+        try { id = decodeURIComponent(id); } catch {}
+        (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
+      });
+      fit(frame);
+    });
+    resized.observe(frame);
+  }` : ''}
 </script></body></html>`;
 }

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設備清單後台</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;font:15px/1.55 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--paper);color:var(--ink);transition:background .2s,color .2s}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+nav.side{background:var(--brand);color:var(--nav-ink);padding:20px 12px;display:flex;flex-direction:column;gap:4px}
+.side .logo{font-weight:700;font-size:17px;padding:4px 12px 18px;letter-spacing:.02em}
+.side .logo small{display:block;font-weight:400;font-size:12px;color:var(--nav-ink-soft)}
+.side a{color:var(--nav-ink-soft);text-decoration:none;padding:8px 12px;border-radius:8px;display:flex;justify-content:space-between}
+.side a:hover{background:var(--nav-hover);color:var(--nav-ink)}
+.side a[aria-current]{background:var(--nav-active);color:var(--nav-ink);font-weight:600}
+.side .sect{font-size:12px;color:var(--nav-ink-soft);padding:16px 12px 4px;text-transform:uppercase;letter-spacing:.08em}
+main{padding:24px 32px 48px;display:flex;flex-direction:column;gap:20px;min-width:0}
+header.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header.top h1{font-size:22px;margin:0;flex:1}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card .k{font-size:13px;color:var(--ink-soft)}
+.card .v{font-size:26px;font-weight:700;margin-top:4px}
+.card .bar{height:6px;background:var(--track);border-radius:3px;margin-top:10px;overflow:hidden}
+.card .bar i{display:block;height:100%;background:var(--orange)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input,select{font:inherit;color:var(--ink);background:var(--surface-muted);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input::placeholder{color:var(--ink-soft)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+button.btn{font:inherit;border-radius:8px;padding:7px 14px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button.btn:hover{background:var(--track)}
+button.primary{background:var(--primary);color:var(--paper);border-color:var(--primary);font-weight:600}
+button.primary:hover{background:var(--primary);filter:brightness(1.08)}
+.table{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th{background:var(--surface-muted);color:var(--ink-soft);font-weight:600;font-size:13px;text-align:left}
+th,td{padding:10px 14px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--track)}
+tr.selected{background:var(--accent-wash)}
+tr.selected:hover{background:var(--accent-wash)}
+tr.bad{background:var(--row-bad)}
+td a{color:var(--primary)}
+.muted{color:var(--dot-muted)}
+.tape{display:inline-block;background:var(--tape);color:#2b2300;font-family:ui-monospace,monospace;font-size:12px;padding:1px 8px;border-radius:3px;transform:rotate(-1deg)}
+.tape.private{background:var(--tape-private);color:#3a1714}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid}
+.badge.ok{background:var(--panel);color:var(--success-ink);border-color:var(--success)}
+.badge.anom{background:var(--status-anomaly-bg);color:var(--status-anomaly-ink);border-color:var(--status-anomaly-border)}
+.badge.unreg{background:var(--status-unregistered-bg);color:var(--status-unregistered-ink);border-color:var(--status-unregistered-border)}
+.badge.warn{background:var(--amber-soft);color:var(--amber-ink);border-color:var(--amber)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.alert{background:var(--amber-soft);color:var(--ink);border-left:4px solid var(--amber);border-radius:8px;padding:12px 14px}
+.alert b{color:var(--amber-ink)}
+.diff{font-family:ui-monospace,monospace;font-size:13px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.diff div{padding:4px 12px}
+.diff .add{background:var(--diff-added-bg);color:var(--diff-added-ink)}
+.diff .del{background:var(--diff-removed-bg);color:var(--diff-removed-ink)}
+.diff .ctx{background:var(--surface-muted);color:var(--ink-soft)}
+.menu{position:relative;display:inline-block}
+.menu ul{list-style:none;margin:6px 0 0;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;min-width:180px;box-shadow:0 8px 24px rgb(0 0 0/.35)}
+.menu li{padding:7px 10px;border-radius:6px}
+.menu li:hover,.menu li.on{background:var(--track)}
+.menu li.danger{color:var(--status-anomaly-ink)}
+.dialog{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 16px 40px rgb(0 0 0/.45)}
+.dialog h3{margin:0 0 6px;font-size:16px}
+.dialog p{margin:0 0 14px;color:var(--ink-soft)}
+.dialog .row{display:flex;gap:8px;justify-content:flex-end}
+button.danger{background:var(--danger);color:var(--paper);border-color:var(--danger);font-weight:600}
+h2.s{font-size:15px;margin:0 0 10px}
+footer{font-size:12px;color:var(--ink-soft)}
+footer a{color:var(--primary)}
+@media (max-width:900px){.app{grid-template-columns:1fr}nav.side{flex-direction:row;flex-wrap:wrap}.stats{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" aria-label="主選單">
+  <div class="logo">HearthIndex 示範<small>深色後台・設備清單</small></div>
+  <a href="#" aria-current="page">設備清單 <span>128</span></a>
+  <a href="#">盤點紀錄</a>
+  <a href="#">異常追蹤 <span>3</span></a>
+  <div class="sect">管理</div>
+  <a href="#">地址標籤</a>
+  <a href="#">匯入匯出</a>
+  <a href="#">設定</a>
+</nav>
+<main>
+  <header class="top">
+    <h1>設備清單</h1>
+    <input type="search" placeholder="搜尋名稱、序號、地址…" aria-label="搜尋">
+    <button class="btn primary">新增設備</button>
+  </header>
+
+  <section class="stats">
+    <div class="card"><div class="k">設備總數</div><div class="v">128</div><div class="bar"><i style="width:82%"></i></div></div>
+    <div class="card"><div class="k">本月盤點</div><div class="v">96</div><div class="bar"><i style="width:75%"></i></div></div>
+    <div class="card"><div class="k">異常</div><div class="v">3</div><div class="bar"><i style="width:6%"></i></div></div>
+    <div class="card"><div class="k">未登錄</div><div class="v">5</div><div class="bar"><i style="width:12%"></i></div></div>
+  </section>
+
+  <div class="alert"><b>提醒：</b>有 2 台設備超過 90 天未盤點，請於月底前完成。</div>
+
+  <section>
+    <div class="toolbar" style="margin-bottom:10px">
+      <select aria-label="狀態篩選"><option>全部狀態</option><option>正常</option><option>異常</option></select>
+      <input placeholder="地址，例如 B2-14" aria-label="地址" value="B2-">
+      <button class="btn">匯出 CSV</button>
+    </div>
+    <div class="table">
+      <table>
+        <thead><tr><th>名稱</th><th>序號</th><th>地址標籤</th><th>狀態</th><th>最後盤點</th></tr></thead>
+        <tbody>
+          <tr><td><a href="#">Dell R740 主機</a></td><td>SRV-0091</td><td><span class="tape">B2-14-03</span></td><td><span class="badge ok"><i class="dot"></i>正常</span></td><td>2026-12-01</td></tr>
+          <tr class="selected"><td><a href="#">UPS 3kVA</a></td><td>PWR-0012</td><td><span class="tape">B2-14-01</span></td><td><span class="badge warn"><i class="dot"></i>待盤點</span></td><td>2026-08-30</td></tr>
+          <tr class="bad"><td><a href="#">核心交換器</a></td><td>NET-0003</td><td><span class="tape">B2-15-07</span></td><td><span class="badge anom"><i class="dot"></i>異常</span></td><td>2026-11-28</td></tr>
+          <tr><td><a href="#">個人筆電（借用）</a></td><td>NB-0420</td><td><span class="tape private">私人-07</span></td><td><span class="badge unreg"><i class="dot"></i>未登錄</span></td><td class="muted">—</td></tr>
+          <tr><td><a href="#">監視器 NVR</a></td><td>CAM-0002</td><td><span class="tape">B1-02-11</span></td><td><span class="badge ok"><i class="dot"></i>正常</span></td><td>2026-11-15</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div>
+      <h2 class="s">異動比對</h2>
+      <div class="diff">
+        <div class="ctx">  NET-0003 核心交換器</div>
+        <div class="del">- 地址：B2-15-06</div>
+        <div class="add">+ 地址：B2-15-07</div>
+        <div class="add">+ 備註：更換電源模組</div>
+      </div>
+      <h2 class="s" style="margin-top:20px">下拉選單</h2>
+      <div class="menu"><button class="btn">更多操作 ▾</button>
+        <ul><li>編輯</li><li class="on">列印地址標籤</li><li>移轉</li><li class="danger">報廢</li></ul></div>
+    </div>
+    <div>
+      <h2 class="s">對話框</h2>
+      <div class="dialog" role="dialog" aria-labelledby="dg">
+        <h3 id="dg">報廢「核心交換器」？</h3>
+        <p>報廢後地址標籤 <span class="tape">B2-15-07</span> 將釋出，可重新指派。</p>
+        <label style="display:block;margin-bottom:14px;font-size:13px;color:var(--ink-soft)">原因<br><input style="width:100%;margin-top:4px" value="硬體故障" aria-label="原因"></label>
+        <div class="row"><button class="btn">取消</button><button class="btn danger">確定報廢</button></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>顏色只來自專案變數（<code>--paper</code>、<code>--tape</code> 等）。</footer>
+</main>
+</div>
+</body>
+</html>

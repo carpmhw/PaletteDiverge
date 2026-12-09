@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -444,4 +444,108 @@ test('內嵌配對比較每列一組，只看單側時每列兩組', async ({ pa
   const [one, two, three] = await Promise.all([0, 1, 2].map((index) => pairs.nth(index).boundingBox()));
   expect(two!.y).toBe(one!.y);
   expect(three!.y).toBeGreaterThan(one!.y);
+});
+
+const cliEntry = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+// 轉成 rgb(r, g, b)，與 getComputedStyle 的格式比對。
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16)).join(', ')})`;
+
+test('自訂範本在審閱頁以各組變數呈現，離線、無外部請求且 iframe 依內容高度展開', async ({ context, page }) => {
+  const output = test.info().outputPath('custom');
+  const run = (...args: string[]) => execFileSync(process.execPath, [cliEntry, ...args]);
+  run('generate', '--mode', 'dark', '--seed', '20261205', '--count', '3', '--integration', fixture('project-integration-admin.json'), '--out', output);
+  run('export', output, '--format', 'css', '--map', fixture('css-mapping-admin.json'), '--integration', fixture('project-integration-admin.json'), '--out', join(output, 'css'));
+  run('preview', output, '--layout', 'review', '--template', fixture('review-template-equipment.html'), '--map', fixture('css-mapping-admin.json'),
+    '--integration', fixture('project-integration-admin.json'), '--out', join(output, 'review.html'));
+  const paper = async (name: string) => (await readFile(join(output, 'css', name), 'utf8')).match(/--paper:\s*(#[0-9a-f]{6})/)![1];
+  await context.setOffline(true);
+  const external: string[] = [];
+  // CSP 擋下的請求仍會觸發 request 事件，只計實際完成的外部請求。
+  page.on('requestfinished', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(join(output, 'review.html')).href);
+  const frame = page.locator('article:visible iframe');
+  await expect(frame).toHaveCount(1);
+  const inner = page.frameLocator('article:visible iframe');
+  await expect(inner.locator('.tape').first()).toHaveCSS('background-color', rgb('#f6e27a'));
+  await expect(inner.locator('body')).toHaveCSS('background-color', rgb(await paper('001.css')));
+  const measure = async () => frame.evaluate((element: HTMLIFrameElement) => ({
+    height: element.getBoundingClientRect().height, content: element.contentDocument!.documentElement.scrollHeight,
+  }));
+  await expect.poll(async () => {
+    const { height, content } = await measure();
+    return Math.abs(height - content) <= 2;
+  }).toBe(true);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(inner.locator('body')).toHaveCSS('background-color', rgb(await paper('002.css')));
+  expect(external).toEqual([]);
+});
+
+test('範本內含 .sample、.review class 時不影響審閱頁版面', async ({ page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 3 });
+  const measure = async () => page.locator('.candidate-list').first().evaluate((element) => element.getBoundingClientRect().width);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>' }));
+  const before = await measure();
+  await page.setContent(renderPreview(palettes, false, undefined, {
+    layout: 'review', customTemplate: '<div class="sample review" style="width:3000px;padding:40px">x</div><style>.review{display:none}.sample{position:fixed}</style>',
+  }));
+  expect(await measure()).toBe(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test('繞過檢查的外部圖片被 CSP 擋下，頁面沒有外部請求完成', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const external: string[] = [];
+  page.on('requestfinished', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await context.route('http://**/*', (route) => route.fulfill({ body: 'x' }));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<img src="http://example.test/a.png" alt="">' }));
+  await expect(page.locator('article:visible iframe')).toHaveCount(1);
+  await page.waitForLoadState('networkidle');
+  expect(external).toEqual([]);
+});
+
+// CSP 不管導覽：範本內的外部連結（含以字元參照繞過文字檢查者）點擊後不得讓 iframe 前往該網址。
+test('自訂範本內的外部連結不會導覽，# 錨點仍可用', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const template = '<a id="ext" href="&#104;ttps://e.test/x">x</a><a id="local" href="#s">s</a><p id="s">s</p>';
+  const finished: string[] = [];
+  await context.route(/^https?:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: '<p id="foreign">foreign</p>' }));
+  page.on('requestfinished', (request) => finished.push(request.url()));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template }));
+  const frame = page.frameLocator('.template-frame').first();
+  await frame.locator('#ext').click();
+  await page.waitForTimeout(500);
+  expect(finished.filter((url) => url.includes('e.test'))).toEqual([]);
+  await expect(frame.locator('#ext')).toHaveCount(1);
+  await frame.locator('#local').click();
+  await expect(frame.locator('#ext')).toHaveCount(1);
+  await expect(frame.locator('#foreign')).toHaveCount(0);
+});
+
+// 影像地圖的 <area>、SVG 的 xlink:href 與 name 錨點都是導覽入口，同樣不得離開範本。
+test('自訂範本內的影像地圖與 SVG 連結不會導覽，name 錨點仍可用', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const template = `<img id="img" usemap="#m" src="${gif}" width="50" height="50"><map name="m"><area shape="rect" coords="0,0,50,50" href="&#104;ttps://e.test/a"></map>`
+    + '<svg id="svg" width="60" height="30"><a xlink:href="https://e.test/s"><rect id="rect" width="60" height="30"/></a></svg>'
+    + '<a id="byname" href="#n%">n</a><a id="named" name="n%">n</a><a id="bad" href="#%E0%A4%A">b</a>';
+  const finished: string[] = [];
+  await context.route(/^https?:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: '<p id="foreign">foreign</p>' }));
+  page.on('requestfinished', (request) => finished.push(request.url()));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template }));
+  const frame = page.frameLocator('.template-frame').first();
+  await frame.locator('#img').click({ position: { x: 10, y: 10 } });
+  await frame.locator('#rect').click();
+  await frame.locator('#byname').click();
+  await frame.locator('#bad').click();
+  await page.waitForTimeout(500);
+  expect(finished.filter((url) => url.includes('e.test'))).toEqual([]);
+  await expect(frame.locator('#img')).toHaveCount(1);
+  await expect(frame.locator('#foreign')).toHaveCount(0);
 });
