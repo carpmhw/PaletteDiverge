@@ -588,11 +588,16 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     frame.addEventListener('load', () => {
       const doc = frame.contentDocument;
       doc?.addEventListener('click', (event) => {
-        const link = event.target.closest('a[href]');
+        // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
+        const link = event.target.closest('a[href], a[*|href], area[href]');
         if (!link) return;
         event.preventDefault();
-        const href = link.getAttribute('href');
-        if (href.startsWith('#')) doc.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
+        const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        if (!href.startsWith('#')) return;
+        // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
+        let id = href.slice(1);
+        try { id = decodeURIComponent(id); } catch {}
+        (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
       });
       fit(frame);
     });

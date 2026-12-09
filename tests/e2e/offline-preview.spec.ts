@@ -527,3 +527,25 @@ test('自訂範本內的外部連結不會導覽，# 錨點仍可用', async ({ 
   await expect(frame.locator('#ext')).toHaveCount(1);
   await expect(frame.locator('#foreign')).toHaveCount(0);
 });
+
+// 影像地圖的 <area>、SVG 的 xlink:href 與 name 錨點都是導覽入口，同樣不得離開範本。
+test('自訂範本內的影像地圖與 SVG 連結不會導覽，name 錨點仍可用', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const template = `<img id="img" usemap="#m" src="${gif}" width="50" height="50"><map name="m"><area shape="rect" coords="0,0,50,50" href="&#104;ttps://e.test/a"></map>`
+    + '<svg id="svg" width="60" height="30"><a xlink:href="https://e.test/s"><rect id="rect" width="60" height="30"/></a></svg>'
+    + '<a id="byname" href="#n%">n</a><a id="named" name="n%">n</a><a id="bad" href="#%E0%A4%A">b</a>';
+  const finished: string[] = [];
+  await context.route(/^https?:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: '<p id="foreign">foreign</p>' }));
+  page.on('requestfinished', (request) => finished.push(request.url()));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template }));
+  const frame = page.frameLocator('.template-frame').first();
+  await frame.locator('#img').click({ position: { x: 10, y: 10 } });
+  await frame.locator('#rect').click();
+  await frame.locator('#byname').click();
+  await frame.locator('#bad').click();
+  await page.waitForTimeout(500);
+  expect(finished.filter((url) => url.includes('e.test'))).toEqual([]);
+  await expect(frame.locator('#img')).toHaveCount(1);
+  await expect(frame.locator('#foreign')).toHaveCount(0);
+});
