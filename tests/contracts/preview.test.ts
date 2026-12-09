@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
-import { parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
+import { engineVersion, explore, exploreThemes, importPalette, importThemePair, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
+import { parseExplorationRequest, parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { adminSummary, adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -33,11 +34,11 @@ test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () 
         minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
       { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
   } } });
-  const result = explore({ ...request, candidates: 512, integration: profile });
+  // 圖表色調整讓 12 組選取改變，改從全部合格候選取指定主色。
+  const { eligible } = collectCandidates(parseExplorationRequest({ ...request, candidates: 512, integration: profile }));
   const line = (accent: string) => {
-    const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
-    expect(index).toBeGreaterThanOrEqual(0);
-    return renderPreview([result.palettes[index]], false, undefined, { project: [result.integration!.palettes[index]] })
+    const palette = eligible.find((entry) => entry.palette.tokens.accent.hex === accent)!.palette;
+    return renderPreview([palette], false, undefined, { project: [inspectProjectPalette(palette, profile)] })
       .match(/<p class="meta accent-usage">.*?<\/p>/)![0];
   };
   expect(line('#00e0ff')).toContain('text checked on background/surface/surfaceRaised');
