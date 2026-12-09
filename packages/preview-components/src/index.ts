@@ -374,13 +374,13 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + Object.entries(templateRoles[index].derivedTokens).map(([role, hex]) => ` --${role}: ${simulateHex(hex, vision)};`).join('')
       + (mapped[index]?.variables ?? []).map(({ name, hex }) => ` ${name}: ${simulateHex(hex, vision)};`).join('')
       + `}</style>${customTemplate}`;
+    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
     const view = frameDoc
-      ? `<iframe class="template-frame" title="Template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`
+      ? `<iframe class="template-frame" title="${heading} template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`
       : sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>

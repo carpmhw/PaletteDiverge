@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
@@ -11,7 +11,7 @@ import {
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
-import { previewTemplates, adminSummary, renderPreview } from '@palettediverge/preview-components';
+import { previewTemplates, adminSummary, parseCustomTemplate, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
   ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
@@ -292,12 +292,18 @@ program.command('preview <input>')
   .requiredOption('--out <path>')
   .option('--force')
   .option('--json')
-  .addOption(new Option('--template <template>').choices(Object.keys(previewTemplates)))
+  .option('--template <template>', 'Built-in template (dashboard, admin, content) or a custom HTML file for --layout review')
   .addOption(new Option('--layout <layout>').choices(['grid', 'review']).default('grid'))
   .option('--map <file>', 'List the mapped CSS variables for each candidate')
   .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
-  .action(async (input: string, options: OutputOptions & { template?: PreviewTemplate; layout: 'grid' | 'review'; map?: string; integration?: string }) => {
+  // --template 為內建名稱時沿用內建範本；其他值視為檔案路徑，讀入後交給共用套件檢查（規則只在 preview-components）。
+  .action(async (input: string, options: OutputOptions & { template?: string; layout: 'grid' | 'review'; map?: string; integration?: string }) => {
+    const builtIn = options.template === undefined ? undefined : Object.keys(previewTemplates).includes(options.template) ? options.template as PreviewTemplate : undefined;
+    if (options.template !== undefined && !builtIn && options.layout !== 'review') {
+      throw new ContractError('INVALID_INPUT', 'A custom template requires --layout review.');
+    }
+    const customTemplate = options.template !== undefined && !builtIn ? parseCustomTemplate(await readFile(options.template, 'utf8')) : undefined;
     const { mapping, profile: mappingProfile } = await readMapping(options);
     let palettes: (Palette | ThemePair)[];
     let emptyMode: ThemeRequest['mode'] | undefined;
@@ -335,9 +341,9 @@ program.command('preview <input>')
     }
     const sides = palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]);
     const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: options.template, summaries, project, layout: options.layout, mapping, profile: mappingProfile })]]), { force: options.force === true, directory: false, skillRoot });
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: builtIn, customTemplate, summaries, project, layout: options.layout, mapping, profile: mappingProfile })]]), { force: options.force === true, directory: false, skillRoot });
     // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
-    const { failedPalettes, failedIds } = adminSummary(options.template === 'admin' ? sides : [], project);
+    const { failedPalettes, failedIds } = adminSummary(builtIn === 'admin' ? sides : [], project);
     if (failedPalettes) console.error(`${failedPalettes} palettes have failing admin role checks: ${failedIds}.`);
     report(options.json, { path: options.out, count: palettes.length }, `Wrote ${options.out}`);
   });

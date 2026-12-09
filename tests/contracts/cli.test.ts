@@ -141,3 +141,32 @@ test('--force 只替換 PaletteDiverge 輸出，並可復原未完整切換的�
     rmSync(directory, { recursive: true, force: true });
   }
 }, cliTimeout);
+
+test('preview --template 讀取自訂範本檔，並在不合規或缺少 review 版面時回傳 2', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'palette-template-'));
+  const run = (...args: string[]) => spawnSync(process.execPath, [entry, ...args], { cwd: directory, encoding: 'utf8' });
+  const example = fileURLToPath(new URL('../../skills/color-exploration/assets/template-example.html', import.meta.url));
+  try {
+    expect(run('generate', '--mode', 'dark', '--seed', '20261205', '--count', '12', '--out', 'out').status).toBe(0);
+    const ok = run('preview', 'out', '--layout', 'review', '--template', example, '--out', 'ok.html');
+    expect(ok.status).toBe(0);
+    expect(readFileSync(join(directory, 'ok.html'), 'utf8').match(/<iframe /g)).toHaveLength(12);
+    const grid = run('preview', 'out', '--template', example, '--out', 'grid.html');
+    expect(grid.status).toBe(2);
+    expect(grid.stderr).toContain('A custom template requires --layout review.');
+    expect(existsSync(join(directory, 'grid.html'))).toBe(false);
+    writeFileSync(join(directory, 'bad.html'), '<p>ok</p>\n<img src="https://example.com/a.png">');
+    const bad = run('preview', 'out', '--layout', 'review', '--template', 'bad.html', '--out', 'bad-out.html');
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toContain('Template line 2:');
+    expect(run('preview', 'out', '--layout', 'review', '--template', 'admin', '--out', 'admin.html').status).toBe(0);
+    expect(readFileSync(join(directory, 'admin.html'), 'utf8')).not.toContain('<iframe');
+    expect(run('preview', 'out', '--layout', 'review', '--template', 'missing.html', '--out', 'm.html').status).not.toBe(0);
+    const pair = run('generate', '--mode', 'both', '--seed', '20261205', '--count', '2', '--out', 'pairs');
+    expect(pair.status).toBe(0);
+    expect(run('preview', 'pairs', '--layout', 'review', '--template', example, '--out', 'pairs.html').status).toBe(0);
+    expect(readFileSync(join(directory, 'pairs.html'), 'utf8').match(/<iframe /g)).toHaveLength(4);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, cliTimeout);

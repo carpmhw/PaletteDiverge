@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review template example</title>
+<!--
+  給 `color-explore preview --layout review --template` 使用的範本。
+  - 顏色只能用 CSS 變數引用。範本不可含腳本、事件屬性、外部資源或內嵌框架；
+    只允許 data: 與 # 錨點，違規時 CLI 會指出行號。
+  - 每組候選都會注入角色變數：--background --surface --surfaceSunken --surfaceHover --text --textMuted
+    --textDisabled --link --accent --navBackground --navText --navTextMuted --navHover --navActive
+    --accentSubtle --warning --warningSubtle --warningText --danger --dangerSubtle --dangerBorder
+    --success --successText 等。
+  - 要改用專案自己的變數（例如 --paper）：預覽時加 `--map map.json`，並把下面的角色變數換成映射後的名稱。
+  - 範本自己的 :root 規則會覆寫非顏色變數（間距、字型等）。
+-->
+<style>
+:root { --gap: 16px; --radius: 8px; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: var(--background); color: var(--text); }
+.app { display: grid; grid-template-columns: 180px 1fr; min-height: 360px; }
+nav { background: var(--navBackground); color: var(--navText); padding: var(--gap); display: flex; flex-direction: column; gap: 4px; }
+nav a { color: var(--navTextMuted); text-decoration: none; padding: 6px 10px; border-radius: var(--radius); }
+nav a:hover { background: var(--navHover); color: var(--navText); }
+nav a[aria-current] { background: var(--navActive); color: var(--navText); }
+main { padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
+header { display: flex; align-items: center; gap: var(--gap); }
+h1 { margin: 0; font-size: 20px; flex: 1; }
+input { font: inherit; color: var(--text); background: var(--surfaceSunken); border: 1px solid var(--borderSubtle); border-radius: var(--radius); padding: 6px 10px; }
+input::placeholder { color: var(--textMuted); }
+button { font: inherit; border: 0; border-radius: var(--radius); padding: 7px 14px; background: var(--accent); color: var(--onAccent); cursor: pointer; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+th { background: var(--surfaceSunken); color: var(--textMuted); text-align: left; font-weight: 600; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--borderSubtle); }
+tbody tr:hover { background: var(--surfaceHover); }
+a { color: var(--link); }
+.badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; border: 1px solid; }
+.badge.ok { color: var(--successText); border-color: var(--success); }
+.badge.warn { color: var(--warningText); background: var(--warningSubtle); border-color: var(--warning); }
+.badge.bad { color: var(--danger); background: var(--dangerSubtle); border-color: var(--dangerBorder); }
+.muted { color: var(--textDisabled); }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav aria-label="Main">
+    <a href="#" aria-current="page">Orders</a>
+    <a href="#">Customers</a>
+    <a href="#">Reports</a>
+    <a href="#">Settings</a>
+  </nav>
+  <main>
+    <header>
+      <h1>Orders</h1>
+      <input type="search" placeholder="Search orders" aria-label="Search">
+      <button type="button">New order</button>
+    </header>
+    <table>
+      <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Updated</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#">#1042</a></td><td>Acme Ltd.</td><td><span class="badge ok">Shipped</span></td><td>2026-12-01</td></tr>
+        <tr><td><a href="#">#1043</a></td><td>Globex</td><td><span class="badge warn">Pending</span></td><td>2026-12-03</td></tr>
+        <tr><td><a href="#">#1044</a></td><td>Initech</td><td><span class="badge bad">Failed</span></td><td>2026-12-04</td></tr>
+        <tr><td><a href="#">#1045</a></td><td>Umbrella</td><td><span class="muted">Draft</span></td><td class="muted">—</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+</body>
+</html>

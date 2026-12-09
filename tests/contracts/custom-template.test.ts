@@ -59,7 +59,7 @@ test('範本以 UTF-8 位元組計算上限 512 KB', () => {
 
 test('srcdoc 依序含 CSP、該組變數與範本內容，屬性跳脫後內容不變', () => {
   const { palettes } = explore(request);
-  const template = '<p class="x">a "b" & </iframe> \'c\'</p>';
+  const template = '<!-- note --><p class="x">a "b" & </iframe> <!-- \'c\'</p>';
   const html = renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template });
   const docs = frames(html);
   expect(docs).toHaveLength(12);
@@ -77,6 +77,11 @@ test('srcdoc 依序含 CSP、該組變數與範本內容，屬性跳脫後內容
   }
   expect(html).toContain('sandbox="allow-same-origin"');
   expect(html).not.toContain('class="sample"');
+  // 每個 iframe 的 title 帶面板標題，讓輔助科技能分辨。
+  const titles = [...html.matchAll(/<iframe [^>]*title="([^"]*)"/g)].map(([, title]) => title);
+  expect(titles).toHaveLength(12);
+  expect(new Set(titles).size).toBe(12);
+  expect(titles[2]).toMatch(/^Palette 3 template preview$/);
 });
 
 test('有映射時加入匯出的專案變數；無法匯出的組只給角色變數並照常顯示原因', () => {
