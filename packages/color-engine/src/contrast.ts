@@ -95,6 +95,12 @@ export function contrastUsage(check: ContrastResult): 'text' | 'fill' | 'border'
 
 export { paint };
 
+// 顯示用的對比值一律無條件捨去到兩位：四捨五入會把 4.4955 顯示成 4.50，卻標為未通過。
+// 加 1e-9 只為吸收浮點誤差（例如 4.5 乘 100 可能略小於 450）；合格判定與 JSON 仍用原值。
+export function formatRatio(ratio: number): string {
+  return (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2);
+}
+
 // 單對色碼比對用於測試與匯入情境；未提供下層色時採與深色預覽相同的黑色底層。
 export function contrastRatio(foreground: string, background: string, ...underlays: string[]): number {
   const underlay = underlays.reduceRight((lower, color) => paint(toRgb(color)!, lower), canvas);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { canonicalJson, contrastUsage, mapToGamut } from '@palettediverge/color-engine';
+import { canonicalJson, contrastUsage, formatRatio, mapToGamut } from '@palettediverge/color-engine';
 import { exportFormats, exportPalette, exportThemePair } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
 import { hexSchema, tokenRoles } from '@palettediverge/palette-schema';
@@ -154,7 +154,7 @@ export function Inspector({
             <tbody>{palette.contrast.map((pair, index) => (
               <tr key={index}>
                 <th scope="row">{pair.foreground} / {pair.background}</th>
-                 <td>{text(pair.state)}</td><td>{text(contrastUsage(pair))}</td><td>{pair.ratio.toFixed(2)}</td><td>{pair.required || '—'}</td>
+                 <td>{text(pair.state)}</td><td>{text(contrastUsage(pair))}</td><td>{formatRatio(pair.ratio)}</td><td>{pair.required || '—'}</td>
                 <td>{pair.required === 0 ? text('Decorative') : pair.pass ? text('Pass') : <span className="error" title={pair.suggestion}>{text('Fail')}</span>}</td>
               </tr>
             ))}</tbody>

@@ -9,7 +9,7 @@ import { adminRoles, integrationReportSchema, parseCssMapping, parseExplorationR
 import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
-import { componentChecks, contrastRatio, explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { componentChecks, contrastRatio, explore, exploreThemes, formatRatio, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
 import { canonicalHash } from '../../packages/color-engine/src/reproducibility.ts';
@@ -549,7 +549,7 @@ test('不寫組頁腳本即可重現 verifyTest C 的示範', () => {
         const source = component === 'Link text' || component === 'Primary button text' ? requiredChecks : projectChecks;
         const check = source.find((entry: { foreground: string; background?: string; state?: string }) =>
           entry.foreground === foreground && entry.background === background && (entry.state ?? 'default') === 'default');
-        expect(ratio, `${name} ${foreground} / ${background}`).toBe(check.ratio.toFixed(2));
+        expect(ratio, `${name} ${foreground} / ${background}`).toBe(formatRatio(check.ratio));
       }
     }
   } finally {
