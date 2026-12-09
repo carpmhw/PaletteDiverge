@@ -2,7 +2,7 @@ import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
 import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
+import type { CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -176,16 +176,18 @@ export function adminSummary(palettes: readonly Palette[], project?: readonly Pr
   const outcomes = palettes.map((palette) => {
     const outcome = findProjectOutcome(palette, project);
     if (hasProfileAdminRoles(outcome)) {
-      return { source: 'profile' as const, derivedTokens: outcome!.derivedTokens as Record<AdminRole, string>, checks: undefined };
+      return { source: 'profile' as const, derivedTokens: outcome.derivedTokens, checks: undefined };
     }
     return { source: 'derived' as const, ...adminRolesFor(palette) };
   });
   const failures = outcomes.map(({ checks }) => checks?.filter(({ pass }) => !pass).map(({ id }) => id) ?? []);
+  const failedIdList = [...new Set(failures.flat())].sort();
   return {
     outcomes,
     failedPalettes: failures.filter((ids) => ids.length).length,
     failedChecks: failures.flat().length,
-    failedIds: [...new Set(failures.flat())].sort().join(', '),
+    failedIdList,
+    failedIds: failedIdList.join(', '),
   };
 }
 
@@ -197,7 +199,7 @@ export function adminThemeSummary(themes: readonly (Palette | ThemePair)[], proj
     total: themes.length,
     profiled: groups.filter(({ outcomes }) => outcomes.every(({ source }) => source === 'profile')).length,
     failedThemes: groups.filter(({ failedPalettes }) => failedPalettes).length,
-    failedIds: [...new Set(groups.flatMap(({ failedIds }) => failedIds ? failedIds.split(', ') : []))].sort(),
+    failedIds: [...new Set(groups.flatMap(({ failedIdList }) => failedIdList))].sort(),
   };
 }
 

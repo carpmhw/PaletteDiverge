@@ -607,14 +607,13 @@ export function App() {
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
                     {/* 播報區常駐、只換內容，狀態第一次出現時才會被播報；空白時不套樣式，不佔間距。 */}
-                    <p role="status" className={admin && `field-help admin-status${admin.failedThemes ? ' error' : ''}`}>
-                      {admin && (admin.profiled === admin.total ? text('Admin roles: project profile')
+                    <p role="status" className={admin && view !== 'inspect' ? `field-help admin-status${admin.failedThemes ? ' error' : ''}` : undefined}>
+                      {admin && view !== 'inspect' && (admin.profiled === admin.total ? text('Admin roles: project profile')
                         : admin.profiled === 0 ? text('Admin roles: derived on demand')
-                          : locale === 'zh-TW' ? `後台角色：專案設定 ${admin.profiled} 組，其餘即時推導`
-                            : `Admin roles: project profile for ${admin.profiled} of ${admin.total}, derived for the rest`)}
-                      {admin && admin.failedThemes > 0 && (locale === 'zh-TW'
-                        ? ` · ${admin.failedThemes} 組有檢查未通過：${admin.failedIds.join(', ')}`
-                        : ` · ${admin.failedThemes} with failing checks: ${admin.failedIds.join(', ')}`)}
+                          : text('Admin roles: project profile for {profiled} of {total}, derived for the rest')
+                            .replace('{profiled}', String(admin.profiled)).replace('{total}', String(admin.total)))}
+                      {admin && view !== 'inspect' && admin.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
+                        .replace('{count}', String(admin.failedThemes)).replace('{ids}', admin.failedIds.join(', '))}
                     </p>
                     {comparisonInfo.length > 0 && <p className="metadata comparison-info">
                       {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}

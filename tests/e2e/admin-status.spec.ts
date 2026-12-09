@@ -38,6 +38,8 @@ test('後台版型顯示角色來源與推導失敗，其他版型不顯示', as
   await expect(line).not.toHaveClass(/\berror\b/);
 
   await blackenBackground(page);
+  // 檢查頁期間播報區保持常駐但清空，回到預覽才寫入失敗文案。
+  await expect(region).toHaveText('');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(line).toContainText('with failing checks: admin.navBackground');
   await expect(line).toHaveClass(/\berror\b/);
