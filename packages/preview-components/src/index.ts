@@ -306,7 +306,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const lowest = Math.min(...accentText.map(({ ratio }) => ratio)).toFixed(2);
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
     const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
-      + (accentText[0].foreground === 'accentText'
+      + (outcome?.derivedTokens?.accentText !== undefined && outcome.derivedTokens.accentText !== palette.tokens.accent.hex
         ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
         : accentText[0].source === 'project'
           ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`

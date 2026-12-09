@@ -24,12 +24,16 @@ function displayedOklch(palette: PaletteColors, role: TokenRole, over?: ProjectS
 // 以最終 HEX 與使用者明確指定的模式規則評估，不調整候選或鎖定色。
 export function projectChecks(palette: PaletteColors, profile: ModeIntegration): Pick<ProjectPalette, 'checks' | 'derivedTokens'> {
   const checks: ProjectCheck[] = [];
+  // split 時主色若在每個宣告底色都達 4.5，本身就能作文字：accentText 直接沿用主色，
+  // 不經 fitHue 重新推導（否則會漂移一個色階）；只要有一個底色不合格就照舊推導。
+  const accentPasses = profile.accentUsage === 'split'
+    && profile.textUsage!.accent!.every((name) => projectContrast(palette.tokens.accent.hex, projectSurfaceColor(palette, name)) >= 4.5);
   for (const [role, surfaces] of Object.entries(profile.textUsage ?? {})) {
     const foreground = role as keyof Palette['tokens'];
     for (const surface of surfaces) {
       const ratio = projectContrast(palette.tokens[foreground].hex, projectSurfaceColor(palette, surface));
-      // split 的主色只作填色：仍記錄比值供審閱，但不因此淘汰候選。
-      const fillOnly = role === 'accent' && profile.accentUsage === 'split';
+      // split 的主色若未全數合格只作填色：仍記錄比值供審閱，但不因此淘汰候選。
+      const fillOnly = role === 'accent' && profile.accentUsage === 'split' && !accentPasses;
       checks.push({ id: `textUsage.${role}.${surface}`, foreground, background: surface, state: 'default',
         usage: fillOnly ? 'fill' : 'text', ratio, required: 4.5, pass: fillOnly || ratio >= 4.5,
         ...(fillOnly && { reason: 'Fill only; use accentText for text.' }) });
@@ -38,7 +42,7 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
   let accentText: string | undefined;
   if (profile.accentUsage === 'split') {
     const surfaces = profile.textUsage!.accent!.map((name) => [name, projectSurfaceColor(palette, name)] as const);
-    accentText = fitHue(toOklch(palette.tokens.accent.hex)!,
+    accentText = accentPasses ? palette.tokens.accent.hex : fitHue(toOklch(palette.tokens.accent.hex)!,
       (hex) => surfaces.every(([, color]) => projectContrast(hex, color) >= 4.5));
     for (const [surface, color] of surfaces) {
       const ratio = projectContrast(accentText, color);

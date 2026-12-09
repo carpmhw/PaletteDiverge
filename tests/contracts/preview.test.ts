@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -17,6 +18,31 @@ test('離線預覽列出元件對照，嵌入版只有主色行', () => {
   const embedded = renderPreview([palette], true);
   expect(embedded).toContain('class="meta accent-usage"');
   expect(embedded).not.toContain('component-checks');
+});
+
+test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () => {
+  const profile = parseIntegrationProfile({ schemaVersion: 1, modes: { dark: {
+    roleSet: 'admin', textUsage: { accent: ['background', 'surface', 'surfaceRaised'] }, accentUsage: 'split', onText: 'tinted',
+    avoidHues: [
+      { id: 'avoid-tape-yellow', roles: ['@accents', '@charts'], from: 60, to: 110 },
+      { id: 'reserve-success', roles: ['accent', 'background', 'surface'], from: 130, to: 160 },
+      { id: 'reserve-danger', roles: ['accent', 'background', 'surface'], from: 10, to: 40 }],
+    maxChroma: { background: 0.05, surface: 0.05 },
+    fixedColors: [
+      { id: 'address-tape', hex: '#f6e27a', on: ['surface', 'background'], minContrast: 3, awayFrom: ['accent', 'link'],
+        minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
+      { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
+  } } });
+  const result = explore({ ...request, candidates: 512, integration: profile });
+  const line = (accent: string) => {
+    const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
+    expect(index).toBeGreaterThanOrEqual(0);
+    return renderPreview([result.palettes[index]], false, undefined, { project: [result.integration!.palettes[index]] })
+      .match(/<p class="meta accent-usage">.*?<\/p>/)![0];
+  };
+  expect(line('#00e0ff')).toContain('text checked on background/surface/surfaceRaised');
+  expect(line('#00e0ff')).not.toContain('fill only');
+  expect(line('#008aca')).toContain('fill only, text uses accentText');
 });
 
 test('雙主題兩側都有元件對照', () => {

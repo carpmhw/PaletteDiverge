@@ -21,7 +21,7 @@ Supply a local, explicitly approved `project.json`. With two themes, each entry 
 }
 ```
 
-Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text, and with `accentUsage: "split"` as `fill only, text uses accentText (lowest …)`; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
+Use `link` for ordinary links; an accent fill is not automatically approved for text. `over` selects the actual surface for a hue rule or a `{ "limit": 0.05, "over": "background" }` chroma rule when the role is transparent. Review `integration-report.json` separately from required base contrast. The preview's accent usage line reports accent text as `(reference, not checked)` unless the project profile checks accent as text, and with `accentUsage: "split"` as `fill only, text uses accentText (lowest …)` when `accentText` differs from the accent, or `text checked on …` when the accent already passes on every declared surface; the admin layout header reads `N admin roles applied (project profile)`, `N admin roles derived on demand` or `N admin roles applied (project profile for X of Y palettes, derived for the rest)`, followed by `· K checks failed: <check ids>` when derived admin role checks fail. Report these states as shown.
 
 ### Rules
 
@@ -38,7 +38,7 @@ Each mode needs at least one rule; unknown keys are rejected. Surfaces are `back
 | `onText` | `tinted` or an opaque HEX for text on fills. |
 
 - `avoidHues[].roles` and `awayFrom` accept the groups `@accents` (`accent`, `accentHover`, `accentActive`, `accentSecondary`, `link`, `focusRing`) and `@charts` (`chart1`–`chart4`).
-- `accentUsage: "split"` keeps `accent` as a fill and derives `accentText` for text. It requires `textUsage.accent`: those surfaces are checked for `accentText` (`textUsage.accentText.<surface>`), while the `accent` ratios are recorded as fill only and do not reject candidates.
+- `accentUsage: "split"` keeps `accent` as a fill and derives `accentText` for text. It requires `textUsage.accent`: those surfaces are checked for `accentText` (`textUsage.accentText.<surface>`), while the `accent` ratios are recorded as fill only and do not reject candidates. When the accent already reaches 4.5:1 on every declared surface, `accentText` equals the accent HEX and the `textUsage.accent.<surface>` rows are ordinary text checks.
 - `textOn: { "color": <role or opaque HEX>, "minContrast": 3 | 4.5 }` checks text printed on the fixed color (`fixedColors.<id>.textOn`). It is checked per candidate, not when the file is read: a HEX that fails rejects every candidate, so `generate` returns 4 and names the rule on stderr, and `validate` returns 3.
 - `onText` derives `inkOnAccent`, `inkOnAccentSecondary`, `inkOnSuccess`, `inkOnWarning`, `inkOnDanger` and `inkOnInfo`; `tinted` is a near-black with the background hue. A role whose ink fails any state falls back to the palette's `on*` color (`onText.<inkRole>`, `Fell back to ...`). Palette `on*` values are unchanged.
 
