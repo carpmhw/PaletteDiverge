@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
-import { adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
+import { adminSummary, adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
 
@@ -43,6 +43,20 @@ test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () 
   expect(line('#00e0ff')).toContain('text checked on background/surface/surfaceRaised');
   expect(line('#00e0ff')).not.toContain('fill only');
   expect(line('#008aca')).toContain('fill only, text uses accentText');
+});
+
+// 判斷依據是報告中的 fill 列，而非 accentText 是否與主色不同：fitHue 退回主色時仍須稱 fill only。
+test('主色用途行依報告的 fill 列判斷，fitHue 退回主色時仍稱 fill only', () => {
+  const result = explore({ ...request, candidates: 64 });
+  const palette = result.palettes[0];
+  const accent = palette.tokens.accent.hex;
+  const row = (id: string, usage: 'fill' | 'text', foreground: string) =>
+    ({ id, foreground, background: 'surface', state: 'default', usage, ratio: 2, required: 4.5, pass: usage === 'fill' });
+  const outcome = { id: palette.id, mode: palette.mode, tokenHash: palette.tokenHash, status: 'checked', derivedTokens: { accentText: accent },
+    checks: [row('textUsage.accent.surface', 'fill', 'accent'), row('textUsage.accentText.surface', 'text', 'accentText')] };
+  const html = renderPreview([palette], false, undefined, { project: [outcome as never] });
+  expect(html.match(/<p class="meta accent-usage">.*?<\/p>/)![0]).toContain('fill only, text uses accentText');
+  expect(html.match(/<p class="meta accent-usage">.*?<\/p>/)![0]).toMatch(/fill only, text uses accentText \(lowest [\d.]+:1 ✗\)/);
 });
 
 test('雙主題兩側都有元件對照', () => {
@@ -256,6 +270,9 @@ test('後台角色狀態以候選計組，配對任一面推導失敗只算一�
   expect(failed.failedThemes).toBe(1);
   expect(failed.failedIds).toContain('admin.navBackground');
   expect(adminThemeSummary([black, black]).failedIds).toEqual(failed.failedIds);
+  const summary = adminSummary([black.dark, second.dark]);
+  expect(Array.isArray(summary.failedIdList)).toBe(true);
+  expect(summary.failedIdList).toEqual(summary.failedIds.split(', '));
 
   const profiled = exploreThemes({ ...options, integration: { schemaVersion: 1, modes: { dark: { roleSet: 'admin' } } } });
   if (!('pairs' in profiled)) throw new Error('Expected dual themes.');

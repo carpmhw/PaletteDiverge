@@ -582,6 +582,29 @@ test('批次匯出任一組失敗就不寫任何檔', () => {
   }
 }, 15_000);
 
+// 批次匯出只有 VALIDATION_FAILED 才彙整成結束碼 3；映射與設定錯誤屬於輸入問題，回 2 且不寫檔。
+test('批次匯出的映射與設定錯誤回傳 2 且不寫檔', () => {
+  const { cwd, run, map } = reviewWorkspace();
+  try {
+    expect(run('generate', '--seed', '20261205', '--count', '2', '--out', '工作 目錄').status).toBe(0);
+    const mapping = JSON.parse(readFileSync(map, 'utf8'));
+    writeFileSync(join(cwd, 'light-only.json'), JSON.stringify({ ...mapping, modes: { light: mapping.modes.dark } }));
+    const uncovered = run('export', '工作 目錄', '--format', 'css', '--map', 'light-only.json', '--out', '匯出 目錄');
+    expect(uncovered.status).toBe(2);
+    expect(uncovered.stderr).toContain('does not cover dark');
+    expect(existsSync(join(cwd, '匯出 目錄'))).toBe(false);
+
+    mapping.modes.dark.variables.push({ name: '--accent-text', role: 'accentText' });
+    writeFileSync(join(cwd, 'accent-text.json'), JSON.stringify(mapping));
+    const unsplit = run('export', '工作 目錄', '--format', 'css', '--map', 'accent-text.json', '--out', '匯出 目錄');
+    expect(unsplit.status).toBe(2);
+    expect(unsplit.stderr).toContain('requires accentUsage split');
+    expect(existsSync(join(cwd, '匯出 目錄'))).toBe(false);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 15_000);
+
 test('零候選的產出目錄拒絕批次匯出且不寫檔', () => {
   const { cwd, run, map } = reviewWorkspace();
   try {

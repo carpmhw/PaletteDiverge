@@ -261,8 +261,9 @@ program.command('export <input>')
           artifacts.set(`${name}.css`, css);
           exports.push({ file: `${name}.css`, id: 'pairId' in theme ? theme.pairId : theme.id, reviews });
         } catch (error) {
-          // 收齊所有失敗編號再回報，使用者不必逐次重跑。
-          if (!(error instanceof ContractError)) throw error;
+          // 只有驗證未過才彙整成結束碼 3；映射不涵蓋模式或缺設定屬輸入錯誤，直接拋出由頂層回 2。
+          // 收齊驗證失敗編號再回報，使用者不必逐次重跑。
+          if (!(error instanceof ContractError) || error.code !== 'VALIDATION_FAILED') throw error;
           failures.push(`Mapped export failed for ${name}: ${error.message}`);
         }
       }

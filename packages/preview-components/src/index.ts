@@ -2,7 +2,7 @@ import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
 import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
-import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
+import type { CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
 export const previewTemplates = {
   dashboard: {
@@ -176,16 +176,18 @@ export function adminSummary(palettes: readonly Palette[], project?: readonly Pr
   const outcomes = palettes.map((palette) => {
     const outcome = findProjectOutcome(palette, project);
     if (hasProfileAdminRoles(outcome)) {
-      return { source: 'profile' as const, derivedTokens: outcome!.derivedTokens as Record<AdminRole, string>, checks: undefined };
+      return { source: 'profile' as const, derivedTokens: outcome.derivedTokens, checks: undefined };
     }
     return { source: 'derived' as const, ...adminRolesFor(palette) };
   });
   const failures = outcomes.map(({ checks }) => checks?.filter(({ pass }) => !pass).map(({ id }) => id) ?? []);
+  const failedIdList = [...new Set(failures.flat())].sort();
   return {
     outcomes,
     failedPalettes: failures.filter((ids) => ids.length).length,
     failedChecks: failures.flat().length,
-    failedIds: [...new Set(failures.flat())].sort().join(', '),
+    failedIdList,
+    failedIds: failedIdList.join(', '),
   };
 }
 
@@ -197,7 +199,7 @@ export function adminThemeSummary(themes: readonly (Palette | ThemePair)[], proj
     total: themes.length,
     profiled: groups.filter(({ outcomes }) => outcomes.every(({ source }) => source === 'profile')).length,
     failedThemes: groups.filter(({ failedPalettes }) => failedPalettes).length,
-    failedIds: [...new Set(groups.flatMap(({ failedIds }) => failedIds ? failedIds.split(', ') : []))].sort(),
+    failedIds: [...new Set(groups.flatMap(({ failedIdList }) => failedIdList))].sort(),
   };
 }
 
@@ -306,7 +308,8 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const lowest = formatRatio(Math.min(...accentText.map(({ ratio }) => ratio)));
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
     const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
-      + (outcome?.derivedTokens?.accentText !== undefined && outcome.derivedTokens.accentText !== palette.tokens.accent.hex
+      // 以報告的 fill 列判斷：fitHue 退回主色時 accentText 與主色相同，仍屬只能填色。
+      + (outcome?.checks.some(({ id, usage }) => id.startsWith('textUsage.accent.') && usage === 'fill')
         ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
         : accentText[0].source === 'project'
           ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`

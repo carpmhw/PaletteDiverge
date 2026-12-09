@@ -194,6 +194,8 @@ const zh = {
   'Mapped CSS': '映射後的 CSS',
   'Admin roles: project profile': '後台角色：專案設定',
   'Admin roles: derived on demand': '後台角色：即時推導',
+  'Admin roles: project profile for {profiled} of {total}, derived for the rest': '後台角色：專案設定 {profiled} 組，其餘即時推導',
+  ' · {count} with failing checks: {ids}': ' · {count} 組有檢查未通過：{ids}',
   'Admin role source: project profile': '後台角色來源：專案設定',
   'Admin role source: derived on demand': '後台角色來源：即時推導',
   'Unmapped roles:': '未映射的角色：',

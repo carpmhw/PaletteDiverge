@@ -1,6 +1,6 @@
 import { converter } from 'culori';
 import { inkRoles } from '@palettediverge/palette-schema';
-import type { DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
+import type { AdminRole, DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
 import { paint, projectContrast, projectSurfaceColor, validateTokens } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
 import { adminRolesFor, fitHue } from './admin-roles.ts';
@@ -131,7 +131,9 @@ export function findProjectOutcome(palette: Pick<Palette, 'id' | 'mode' | 'token
 }
 
 // 衍生角色可能只有 accentText 或 inkOn*；後台角色由報告契約保證整組出現，故以 navBackground 代表。
-export function hasProfileAdminRoles(project?: ProjectPalette): boolean {
+// 型別守衛讓呼叫端不必再斷言後台角色存在。
+export function hasProfileAdminRoles(project?: ProjectPalette):
+  project is ProjectPalette & { derivedTokens: Record<AdminRole, string> & Partial<Record<DerivedRole, string>> } {
   return Boolean(project?.derivedTokens?.navBackground);
 }
 

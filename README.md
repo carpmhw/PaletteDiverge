@@ -15,7 +15,6 @@
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)
-![OpenSpec](https://img.shields.io/badge/spec-OpenSpec-black)
 
 [功能](#功能) • [快速開始](#快速開始) • [CLI](#cli) • [Palette Explorer](#palette-explorer) • [專案整合](#專案整合) • [Agent Skill](#agent-skill) • [部署](#部署) • [開發](#開發) • [發佈](#發佈)
 
@@ -71,6 +70,8 @@ node apps/cli/src/index.ts preview ./palette-output --out ./preview.html
 node apps/cli/src/index.ts generate --mode light --seed 20261205 --out ./light
 node apps/cli/src/index.ts generate --mode both --pairing paired --seed 20261205 --out ./dual
 node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
+node apps/cli/src/index.ts preview ./palette-output --layout review --template admin --out ./review.html
+node apps/cli/src/index.ts export ./palette-output --format css --map mapping.json --out ./tokens
 ```
 
 ### 生成選項
@@ -92,6 +93,10 @@ node apps/cli/src/index.ts validate ./dual/pairs/001.json --json
 候選不足時，仍會輸出已產生的合格部分。雙主題以「完整一組」計數，輸出包含 `pairs/`、各自的 palette JSON，以及依模式分開的診斷。
 
 `--force` 會先完整寫好新內容再切換目錄，切換期間目錄可能短暫無法讀取。如果切換中斷而留下 `.palette-backup`，下一次執行 `generate` 時，會先恢復可驗證的舊輸出。
+
+### 批次匯出
+
+`export <generation-dir> --format css --map mapping.json --out <dir>` 會為每個候選寫出一個 `NNN.css`（雙主題檔含兩個模式）。這是全有或全無：只要有候選驗證未通過，就不寫任何檔案、回傳 `3` 並列出失敗的編號；映射沒有涵蓋候選的模式，或輸入錯誤（包含候選數為零的產出目錄）則回傳 `2`。`--force` 只會替換只含 `NNN.css` 的目錄；生成目錄自己的 `tokens/` 也符合，因此不要把 `--out` 指到它。`--integration` 只能搭配 `--map`。
 
 ### 退出碼
 
@@ -128,9 +133,18 @@ node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out
 
 取色只在本機進行。生成時還會輸出 `anchor-report.json`，列出每個主色與最接近的參考色之間的 OKLab 距離。
 
+### 預覽選項
+
+| 選項 | 說明 |
+| --- | --- |
+| `--template dashboard\|admin\|content` | 選擇範例頁面 |
+| `--layout grid\|review` | 預設 `grid` 顯示所有候選；`review` 一次顯示一組，旁邊有候選清單、上一個／下一個，並可釘選一組做兩欄比較。`generate` 寫出的 `preview.html` 一律是 `grid` |
+| `--map <file>` | 每個候選多一個收合的 `Mapped variables` 區塊，列出變數、來源與未映射角色；無法匯出時顯示 `Cannot export:` 與原因 |
+| `--integration <file>` | 以專案設定檔重新驗證映射的角色；只能搭配 `--map`，須與匯出時使用同一份 |
+
 ### 匯出
 
-匯出格式有 CSS、JSON 和 DTCG 2025.10。選定方案後，可以再用 `export --format design --out ./DESIGN.md` 匯出設計文件。CSS 以 `[data-theme="dark"]` 與 `[data-theme="light"]` 限定作用範圍；雙主題可以匯出成一份合併的 CSS，也可以分別匯出兩個 palette。離線的 `preview.html` 可切換為跟隨系統偏好、手動選擇模式，或並排顯示。
+匯出格式有 CSS、JSON 和 DTCG 2025.10。選定方案後，可以再用 `export --format design --out ./DESIGN.md` 匯出設計文件。CSS 以 `[data-theme="dark"]` 與 `[data-theme="light"]` 限定作用範圍；雙主題可以匯出成一份合併的 CSS，也可以分別匯出兩個 palette。顯示的對比值一律無條件捨去到小數第二位（例如 4.499 顯示 4.49），判定仍以原始數值為準。離線的 `preview.html` 可切換為跟隨系統偏好、手動選擇模式，或並排顯示。
 
 ## Palette Explorer
 
@@ -143,7 +157,7 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 
 - **探索**：選擇深色、淺色或雙主題，以 seed 生成配色。常用設定一直顯示，鎖色等進階設定收在可展開的區塊。
 - **預覽**：點一下色票就會開啟預覽，可在 Dashboard、管理後台和內容網站模板之間切換。
-- **比較**：勾選最多四個候選，再按比較並排顯示。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML。
+- **比較**：勾選最多四個候選，再按比較並排顯示；並排最多兩欄，其餘往下排。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML。
 - **檢查**：選擇模式、編輯後重新驗證，或複製、下載 token。
 - **色覺模擬**：protan、deutan、tritan 模擬會標出圖表中可能難以分辨的類別。模擬不會修改原始 tokens 或對比報告，也不能當作診斷工具。
 - **介面語言**：可切換繁體中文或英文，瀏覽器會記住你的選擇。桌面版的色票清單與預覽並排顯示，手機版則分成多個分頁。
@@ -187,10 +201,13 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 | 欄位 | 用途 |
 | --- | --- |
 | `textUsage` | 宣告哪些填色角色會當成文字，放在哪些表面上，並檢查對比 |
-| `avoidHues` | 讓指定角色避開某段色相 |
+| `avoidHues` | 讓指定角色避開某段色相；`roles` 可用群組 `@accents`（主色、hover、active、次要色、連結、focus ring）與 `@charts`（`chart1`–`chart4`） |
 | `maxChroma` | 限制角色的彩度上限 |
-| `fixedColors` | 檢查網站上原有的固定色，與生成配色之間的對比是否足夠 |
-| `roleSet: "admin"` | 額外產生側邊欄、狀態色等管理後台角色 |
+| `fixedColors` | 檢查網站上原有的固定色，與生成配色之間的對比是否足夠；`awayFrom`／`minHueDistance` 可用群組 `@accents`、`@charts` |
+| `accentUsage` | `strict`（預設）或 `split`；`split` 讓 `accent` 只當填色，文字改用另外推導的 `accentText`（需搭配 `textUsage.accent`） |
+| `onText` | `tinted` 或不透明 HEX，推導填色上的文字色 `inkOn*`；任一狀態不通過的角色會退回 `on*` 色 |
+| `fixedColors[].textOn` | 檢查印在固定色上的文字（`{ "color": 角色或 HEX, "minContrast": 3\|4.5 }`）；逐候選檢查；`color` 為 HEX 且不通過時，所有候選都被拒絕；為角色時只拒絕該候選 |
+| `roleSet: "admin"` | 以專案設定檔產生側邊欄、狀態色等管理後台角色 |
 
 **CSS 映射檔**（`mapping.json`）把色票角色或固定 HEX 對應到專案原有的 CSS 變數：
 
@@ -213,8 +230,12 @@ node apps/cli/src/index.ts validate ./palette-output/palettes/001.json --integra
 node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format css --map mapping.json --integration project.json --out ./mapped.css
 ```
 
+- 沒有專案設定檔、或設定檔未指定 `roleSet` 時，管理後台角色會在匯出時即時推導；推導的檢查有任何一項未通過，匯出會拒絕。`accentText` 與 `inkOn*` 不會即時推導，必須先在專案設定檔啟用 `accentUsage: "split"` 或 `onText`。
+- 這些角色、`accentText` 與 `inkOn*` 只出現在專案報告和映射後的 CSS，不會寫進 palette JSON。
+- 映射後的 CSS 在每個模式區塊後，會以 `/* Unmapped … */` 註解列出未映射的角色。
 - 生成時會另外輸出 `integration-report.json`。專案規則的結果和基本對比分開列出，請兩者都看。
 - `--map` 只能搭配 `--format css`，CLI 會列出沒有被映射到的角色。映射裡的固定 HEX 不會因此自動通過檢查。
+- Explorer 的管理後台預覽會顯示狀態行：全部採用專案設定檔、即時推導，或部分採用專案設定檔（X／Y 組）其餘推導；推導的檢查未通過時，會接著列出失敗的檢查 id。
 - Explorer 的 **專案設定**（Project settings）和 **審查 CSS 映射**（Review CSS mapping）也能載入相同的檔案，下載前可以先看映射結果。
 
 完整的欄位說明見 [`skills/color-exploration/references/integration.md`](skills/color-exploration/references/integration.md)。
