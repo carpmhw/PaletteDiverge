@@ -1,6 +1,6 @@
 {
   "name": "@palettediverge/cli",
-  "version": "4.5.1",
+  "version": "4.5.2",
   "private": true,
   "type": "module",
   "bin": { "color-explore": "./src/index.ts" },
