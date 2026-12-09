@@ -126,7 +126,7 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
 }
 
 type ChartRole = typeof chartRoles[number];
-export type ChartHueAdjustment = { ruleId: string; role: ChartRole; from: number; to: number };
+export type ChartHueAdjustment = { ruleId: string; role: ChartRole; hueBefore: number; hueAfter: number };
 
 // 只在生成階段使用：圖表色落在含圖表角色的避開區時，保留 L、C，把色相移到較近邊界外 5°，
 // 不因單一圖表色整組淘汰。鎖定色不動，留給 projectChecks 照舊淘汰；也不處理其他角色與 fixedColors.awayFrom。
@@ -144,7 +144,7 @@ export function adjustChartHues(tokens: Palette['tokens'], profile: ModeIntegrat
       if (c < neutralChroma || !inRange) continue;
       const hue = (h - from + 360) % 360 <= (to - h + 360) % 360 ? from - 5 : to + 5;
       next = { ...next, [role]: mapToGamut({ mode: 'oklch', l, c, h: (hue + 360) % 360 }) };
-      adjusted.push({ ruleId: id, role, from: h, to: toOklch(next[role].hex)!.h ?? 0 });
+      adjusted.push({ ruleId: id, role, hueBefore: h, hueAfter: toOklch(next[role].hex)!.h ?? 0 });
     }
   }
   if (adjusted.length === 0) return { tokens, adjusted };
