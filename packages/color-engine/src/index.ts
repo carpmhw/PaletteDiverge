@@ -8,7 +8,7 @@ export { rejectedFingerprints } from './history.ts';
 export { simulateHex, simulateVision, visionModes } from './color-vision.ts';
 export type { VisionMode } from './color-vision.ts';
 export { closestAnchor } from './anchors.ts';
-export { inspectProjectPalette, projectReport } from './project-integration.ts';
+export { findProjectOutcome, hasProfileAdminRoles, inspectProjectPalette, projectReport } from './project-integration.ts';
 export { adminRolesFor } from './admin-roles.ts';
 export { summarizeCandidates } from './candidate-summary.ts';
 export type { CandidateSummary, SummaryLanguage } from './candidate-summary.ts';

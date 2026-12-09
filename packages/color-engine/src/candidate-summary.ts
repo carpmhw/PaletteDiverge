@@ -2,7 +2,7 @@ import { converter } from 'culori';
 import type { Palette, ProjectPalette } from '@palettediverge/palette-schema';
 import { componentChecks } from './component-checks.ts';
 import { distance } from './exploration.ts';
-import { neutralChroma } from './project-integration.ts';
+import { findProjectOutcome, neutralChroma } from './project-integration.ts';
 
 const toOklch = converter('oklch');
 const names = {
@@ -34,7 +34,7 @@ export function summarizeCandidates(palettes: readonly Palette[], language: Summ
       if (!nearest || separation < nearest.distance) nearest = { id: other.id, distance: separation };
     }
     const lightness = background.l < 0.2 ? 0 : background.l < 0.3 ? 1 : 2;
-    const outcome = project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+    const outcome = findProjectOutcome(palette, project);
     const accentRows = componentChecks(palette, outcome).filter(({ component }) => component === 'accentAsText');
     const accentText = { source: accentRows[0].source as 'project' | 'reference',
       minRatio: Math.min(...accentRows.map(({ ratio }) => ratio)), pass: accentRows.every(({ pass }) => pass) };

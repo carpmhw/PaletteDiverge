@@ -112,7 +112,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .specimen-decision { color: var(--ink); font-weight: 650; }
 .specimen[data-decision="rejected"] .ribbon { opacity: .35; }
 .compare-choice { display: flex; align-items: center; min-block-size: 1.6rem; gap: .25rem; padding-inline: .15rem; color: var(--muted); }
-.distance { font-size: .86rem; font-variant-numeric: tabular-nums; margin-block: .6rem; }
+.comparison-info { font-variant-numeric: tabular-nums; }
 .previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
 .previews[tabindex] { overflow-x: auto; }
 .previews[tabindex]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -151,12 +151,21 @@ footer { padding-block: 1.1rem 2.25rem; border-block-start: 1px solid var(--line
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: .5rem 1rem;
+    gap: .25rem 1rem;
   }
   .candidate-workspace[data-view="preview"] .preview-header :is(h3, .metadata) { margin-block: 0; }
+  /* 中等寬度的控制項左側放不下名稱行，硬擠會折成多行把預覽往下推；因此讓它排在控制列下方、佔滿整列。 */
+  .candidate-workspace[data-view="preview"] .preview-header > div:first-child { display: contents; }
+  .candidate-workspace[data-view="preview"] .preview-header h3 { flex: 1; }
+  .candidate-workspace[data-view="preview"] .preview-header .metadata { order: 1; flex-basis: 100%; line-height: 1.25; }
   /* 最多兩欄並排；三組以上換列，iframe 貼近視窗高度，讓模板內的對話框仍置中在可視範圍。 */
   .previews iframe { min-inline-size: var(--comparison-width, 0); }
   .previews[data-tall] iframe { block-size: max(32rem, calc(100dvh - 5rem)); }
+}
+
+/* 夠寬時名稱行回到控制項左側，省下一列；行距收緊，兩行時仍不高於控制項。 */
+@media (width >= 80rem) {
+  .candidate-workspace[data-view="preview"] .preview-header > div:first-child { display: block; flex: 1 1 11rem; min-inline-size: 0; }
 }
 
 @media (max-width: 48rem) {

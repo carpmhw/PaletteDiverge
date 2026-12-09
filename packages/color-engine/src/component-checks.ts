@@ -1,5 +1,6 @@
 import type { Palette, ProjectCheck, ProjectPalette } from '@palettediverge/palette-schema';
 import { projectContrast, projectSurfaceColor } from './contrast.ts';
+import { hasProfileAdminRoles } from './project-integration.ts';
 
 export type ComponentCheck = {
   component: 'link' | 'primaryButton' | 'accentAsText' | 'statusBadge' | 'fixedColor';
@@ -23,7 +24,7 @@ export function componentChecks(palette: Palette, project?: ProjectPalette, deri
   // split 時實際作文字的是 accentText，主色本身的列只是填色紀錄。
   const accentTextUsage = checks.filter(({ id }) => id.startsWith('textUsage.accentText.'));
   const textUsage = accentTextUsage.length ? accentTextUsage : checks.filter(({ id }) => id.startsWith('textUsage.accent.'));
-  const [adminSource, adminChecks] = project?.derivedTokens?.navBackground ? ['project', checks] as const : ['derived', derived] as const;
+  const [adminSource, adminChecks] = hasProfileAdminRoles(project) ? ['project', checks] as const : ['derived', derived] as const;
   return [
     ...palette.contrast.filter(({ foreground }) => foreground === 'link').map((check) => row('link', 'required', check)),
     row('primaryButton', 'required', palette.contrast.find(({ foreground, background, state }) =>

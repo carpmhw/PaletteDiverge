@@ -1,4 +1,4 @@
-import { adminRolesFor, canonicalJson, inspectProjectPalette } from '@palettediverge/color-engine';
+import { adminRolesFor, canonicalJson, hasProfileAdminRoles, inspectProjectPalette } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, derivedRoles, tokenRoles } from '@palettediverge/palette-schema';
 import type { CssMapping, DerivedRole, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
@@ -65,7 +65,7 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
     }
     // 映射用到後台角色但設定未提供時即時推導；推導值不寫回色票，檢查未過就不匯出。
     // accentText 與 inkOn* 只來自專案設定（split、onText），不即時推導。
-    const profiled = Boolean(project?.derivedTokens?.navBackground);
+    const profiled = hasProfileAdminRoles(project);
     const derived = needsAdmin && !profiled ? adminRolesFor(palette) : undefined;
     if (derived?.checks.some(({ pass }) => !pass)) {
       throw new ContractError('VALIDATION_FAILED', `Admin role checks failed for ${mode}; CSS was not exported.`);

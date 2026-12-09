@@ -121,6 +121,16 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
   return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
 }
 
+// 只認同一候選、模式與色值的專案結果；編輯過的色票不得沿用舊檢查。
+export function findProjectOutcome(palette: Pick<Palette, 'id' | 'mode' | 'tokenHash'>, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
+  return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
+}
+
+// 衍生角色可能只有 accentText 或 inkOn*；後台角色由報告契約保證整組出現，故以 navBackground 代表。
+export function hasProfileAdminRoles(project?: ProjectPalette): boolean {
+  return Boolean(project?.derivedTokens?.navBackground);
+}
+
 // 檢查匯入或編輯後的色票時，以當前角色色碼重算，不沿用先前產物的結果。
 export function inspectProjectPalette(palette: Palette, profile: IntegrationProfile): ProjectPalette {
   const { id, mode, tokenHash } = palette;

@@ -4,7 +4,7 @@ import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, im
 import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
-import { previewTemplates, renderPreview } from '@palettediverge/preview-components';
+import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
 import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
@@ -42,6 +42,7 @@ export function App() {
   const [segment, setSegment] = useState(0);
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 48rem)').matches);
   const [overflowing, setOverflowing] = useState(false);
+  const [hiddenBelow, setHiddenBelow] = useState(0);
   const [view, setView] = useState<WorkspaceView>('preview');
   const [runNumber, setRunNumber] = useState(0);
   const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number; warnings: string[] }>();
@@ -308,6 +309,11 @@ export function App() {
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
   const previewOptions = { template, vision, project };
+  // 名稱的位置依檢視決定：比較時放進 iframe 各欄，單組預覽只寫在上方，避免重複。
+  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
+    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
+  // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
+  const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
   const generatedMessage = generation && (locale === 'zh-TW'
     ? `找到 ${generation.count}／${generation.request.count} 組${generation.request.mode === 'both' ? '主題配對' : '色票'}。`
     : `${generation.count} of ${generation.request.count} ${generation.request.mode === 'both' ? 'theme pairs' : 'palettes'} found.`);
@@ -346,9 +352,10 @@ export function App() {
     setView('inspect');
   }
 
-  // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣。
+  // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣，編號須跟著匯出的集合。
   function downloadPreview() {
-    const url = URL.createObjectURL(new Blob([renderPreview(view === 'compare' ? selectedPalettes : visiblePalettes, false, undefined, { ...previewOptions, summaries })], { type: 'text/html' }));
+    const numbers = (view === 'compare' ? compared : visibleNumbers).map((index) => index + 1);
+    const url = URL.createObjectURL(new Blob([renderPreview(view === 'compare' ? selectedPalettes : visiblePalettes, false, undefined, { ...previewOptions, numbers, summaries })], { type: 'text/html' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `palette-${template}.html`;
@@ -367,9 +374,45 @@ export function App() {
     return () => observer.disconnect();
   }, [view, visiblePalettes.length]);
 
+  useEffect(() => {
+    // 預覽文件或檢視一換，舊數字就不再成立；新文件載入後會自行回報。
+    setHiddenBelow(0);
+  }, [previewDocument, view]);
+
+  useEffect(() => {
+    // 只有桌面比較需要捲動提示；窄畫面一次一組，其他檢視的回報一律忽略。
+    if (view !== 'compare' || narrow) return;
+    const showHidden = (event: MessageEvent<unknown>) => {
+      const data = event.data;
+      if (event.source !== preview.current?.contentWindow || !data || typeof data !== 'object'
+        || !('type' in data) || data.type !== 'palette-preview-visibility'
+        || !('hidden' in data) || typeof data.hidden !== 'number' || !Number.isInteger(data.hidden) || data.hidden < 0) return;
+      setHiddenBelow(data.hidden);
+    };
+    window.addEventListener('message', showHidden);
+    return () => window.removeEventListener('message', showHidden);
+  }, [view, narrow]);
+
   const distances = modes.map((mode) => {
     const samples = selectedPalettes.flatMap((candidate) => 'pairId' in candidate ? [candidate[mode]] : candidate.mode === mode ? [candidate] : []);
     return samples.flatMap((palette, index) => samples.slice(index + 1).map((other) => distance(palette.fingerprint, other.fingerprint)));
+  });
+
+  // 比較區上方只留一行：各主題的最小色距，加上下方還沒捲到的組數。
+  const comparisonInfo = view !== 'compare' ? [] : [
+    ...distances.flatMap((values, index) => values.length > 0 ? [<span key={modes[index]}>
+      {text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong>
+    </span>] : []),
+    ...(!narrow && hiddenBelow > 0 ? [<span key="below">{text(hiddenBelow === 1
+      ? '{count} more compared palette below. Scroll inside the comparison to see it.'
+      : '{count} more compared palettes below. Scroll inside the comparison to see them.').replace('{count}', String(hiddenBelow))}</span>] : []),
+  ];
+  // 單組預覽的名稱併在「正在預覽」後面；匯入的色票沒有摘要，就只顯示編號。
+  const previewingDetails = (activePair ? [activePair.dark, activePair.light] : activePalette ? [activePalette] : []).flatMap((palette) => {
+    const summary = summaries.find(({ id, mode }) => id === palette.id && mode === palette.mode);
+    if (!summary) return [];
+    const side = activePair ? `${text(palette.mode === 'dark' ? 'Dark' : 'Light')}${locale === 'zh-TW' ? '：' : ': '}` : '';
+    return [`${side}${summary.label}`, ...(summary.nearest ? [`${text('Nearest distance')} ${summary.nearest.distance.toFixed(3)}`] : [])];
   });
 
   return (
@@ -548,7 +591,7 @@ export function App() {
                     <div className="preview-header">
                       <div>
                         <h3 ref={previewHeading} tabIndex={-1}>{text(view === 'compare' ? 'Comparison' : 'Preview')}</h3>
-                        {view !== 'compare' && activeCandidate && <p className="metadata">{locale === 'zh-TW' ? '正在預覽' : 'Previewing'} {text(activePair ? 'Theme pair' : 'Palette')} {inspected + 1}</p>}
+                        {view !== 'compare' && activeCandidate && <p className="metadata">{[`${text('Previewing')} ${activeCaption}`, ...previewingDetails].join(' · ')}</p>}
                       </div>
                       <div className="actions preview-controls">
                         <label>{text('Preview template')}<select value={template} onChange={(event) => setTemplate(event.currentTarget.value as PreviewTemplate)}>
@@ -563,27 +606,25 @@ export function App() {
                     <p id="vision-help" className="field-help">{text(vision === 'original'
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
-                    {view === 'compare' && distances.map((values, index) => values.length > 0 && <p key={modes[index]} className="distance">{text('Minimum selected distance')} ({locale === 'en' ? modes[index] : text(index === 0 ? 'Dark' : 'Light')}): <strong>{Math.min(...values).toFixed(3)}</strong></p>)}
+                    {/* 播報區常駐、只換內容，狀態第一次出現時才會被播報；空白時不套樣式，不佔間距。 */}
+                    <p role="status" className={admin && `field-help admin-status${admin.failedThemes ? ' error' : ''}`}>
+                      {admin && (admin.profiled === admin.total ? text('Admin roles: project profile')
+                        : admin.profiled === 0 ? text('Admin roles: derived on demand')
+                          : locale === 'zh-TW' ? `後台角色：專案設定 ${admin.profiled} 組，其餘即時推導`
+                            : `Admin roles: project profile for ${admin.profiled} of ${admin.total}, derived for the rest`)}
+                      {admin && admin.failedThemes > 0 && (locale === 'zh-TW'
+                        ? ` · ${admin.failedThemes} 組有檢查未通過：${admin.failedIds.join(', ')}`
+                        : ` · ${admin.failedThemes} with failing checks: ${admin.failedIds.join(', ')}`)}
+                    </p>
+                    {comparisonInfo.length > 0 && <p className="metadata comparison-info">
+                      {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}
+                    </p>}
                     {view === 'compare' && narrow && compared.length > 1 && <div className="segments actions" role="group" aria-label={text('Compared palettes')}>
                       {compared.map((number, index) => <button type="button" key={number} aria-pressed={index === shownSegment} onClick={() => setSegment(index)}>
                         {text('pairId' in palettes[number] ? 'Theme pair' : 'Palette')} {number + 1}
                       </button>)}
                     </div>}
-                    {visiblePalettes.flatMap((candidate, index) => {
-                      const pair = 'pairId' in candidate;
-                      const number = visibleNumbers[index] + 1;
-                      return (pair ? [candidate.dark, candidate.light] : [candidate]).map((palette) => {
-                        const summary = summaries.find(({ id, mode }) => id === palette.id && mode === palette.mode);
-                        return summary && <p className="metadata preview-summary" key={`${number}:${palette.mode}`}>
-                          {text(pair ? 'Theme pair' : 'Palette')} {number}{pair && ` · ${text(palette.mode === 'dark' ? 'Dark' : 'Light')}`}: {summary.label}
-                          {summary.nearest && ` · ${text('Nearest distance')} ${summary.nearest.distance.toFixed(3)}`}
-                        </p>;
-                      });
-                    })}
                     {view === 'compare' && overflowing && <p className="field-help">{text('Scroll sideways to see every compared palette.')}</p>}
-                    {view === 'compare' && !narrow && compared.length > 2 && <p className="field-help">{locale === 'zh-TW'
-                      ? `下方還有 ${compared.length - 2} 組比較中的色票，請在比較區內往下捲動。`
-                      : `${compared.length - 2} more compared ${compared.length === 3 ? 'palette' : 'palettes'} below. Scroll inside the comparison to see ${compared.length === 3 ? 'it' : 'them'}.`}</p>}
                     {visiblePalettes.length > 0 ? <div className="previews" ref={previewsArea}
                       role={view === 'compare' ? 'region' : undefined}
                       aria-label={view === 'compare' ? text('Fixed comparison preview') : undefined}
@@ -596,7 +637,7 @@ export function App() {
                       }, '*')} title={view === 'compare' ? text('Fixed comparison preview')
                         : locale === 'zh-TW' ? `${text(activePair ? 'Theme pair' : 'Palette')} ${inspected + 1} 預覽`
                           : `${activePair ? 'Theme pair' : 'Palette'} ${inspected + 1} fixed preview`}
-                      sandbox="allow-scripts allow-forms" srcDoc={renderPreview(visiblePalettes, true, undefined, previewOptions)} />
+                      sandbox="allow-scripts allow-forms" srcDoc={previewDocument} />
                     </div> : <p className="empty">{text('Check palettes in the list to add them to the comparison.')}</p>}
                   </div>
                   <div hidden={view !== 'inspect'}>

@@ -40,6 +40,8 @@ export function ProjectMapping({ palette, integration }: { palette: Palette; int
     {result && <div aria-labelledby="mapping-result-title">
       <p id="mapping-result-title">{locale === 'zh-TW' ? `${text(palette.mode === 'dark' ? 'Dark' : 'Light')}・${text('Mapped CSS')}` : `Mapped CSS for ${palette.mode}`}</p>
       <ul>{result.reviews[0].variables.map(({ name, role, hex }) => <li key={name}><code>{name}</code> ← {role ?? text('fixed')} · {hex}</li>)}</ul>
+      {result.reviews[0].adminSource && <p>{text(result.reviews[0].adminSource === 'profile'
+        ? 'Admin role source: project profile' : 'Admin role source: derived on demand')}</p>}
       <p>{text('Unmapped roles:')} {result.reviews[0].unmapped.join(', ') || text('None')}</p>
       <button type="button" onClick={() => download(result.css)}>{text('Download mapped CSS')}</button>
     </div>}
