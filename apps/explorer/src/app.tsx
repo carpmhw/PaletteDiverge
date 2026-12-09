@@ -314,6 +314,8 @@ export function App() {
     { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
   // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
   const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
+  // 檢查頁期間不顯示狀態，回到預覽時才寫入播報區。
+  const adminLine = view !== 'inspect' ? admin : undefined;
   const generatedMessage = generation && (locale === 'zh-TW'
     ? `找到 ${generation.count}／${generation.request.count} 組${generation.request.mode === 'both' ? '主題配對' : '色票'}。`
     : `${generation.count} of ${generation.request.count} ${generation.request.mode === 'both' ? 'theme pairs' : 'palettes'} found.`);
@@ -607,13 +609,13 @@ export function App() {
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
                     {/* 播報區常駐、只換內容，狀態第一次出現時才會被播報；空白時不套樣式，不佔間距。 */}
-                    <p role="status" className={admin && view !== 'inspect' ? `field-help admin-status${admin.failedThemes ? ' error' : ''}` : undefined}>
-                      {admin && view !== 'inspect' && (admin.profiled === admin.total ? text('Admin roles: project profile')
-                        : admin.profiled === 0 ? text('Admin roles: derived on demand')
+                    <p role="status" className={adminLine ? `field-help admin-status${adminLine.failedThemes ? ' error' : ''}` : undefined}>
+                      {adminLine && (adminLine.profiled === adminLine.total ? text('Admin roles: project profile')
+                        : adminLine.profiled === 0 ? text('Admin roles: derived on demand')
                           : text('Admin roles: project profile for {profiled} of {total}, derived for the rest')
-                            .replace('{profiled}', String(admin.profiled)).replace('{total}', String(admin.total)))}
-                      {admin && view !== 'inspect' && admin.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
-                        .replace('{count}', String(admin.failedThemes)).replace('{ids}', admin.failedIds.join(', '))}
+                            .replace('{profiled}', () => String(adminLine.profiled)).replace('{total}', () => String(adminLine.total)))}
+                      {adminLine && adminLine.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
+                        .replace('{count}', () => String(adminLine.failedThemes)).replace('{ids}', () => adminLine.failedIds.join(', '))}
                     </p>
                     {comparisonInfo.length > 0 && <p className="metadata comparison-info">
                       {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}
