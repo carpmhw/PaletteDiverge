@@ -15,7 +15,6 @@
 ![pnpm](https://img.shields.io/badge/pnpm-10.34.9-F69220?logo=pnpm&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.3.1-61DAFB?logo=react&logoColor=black)
-![OpenSpec](https://img.shields.io/badge/spec-OpenSpec-black)
 
 [功能](#功能) • [快速開始](#快速開始) • [CLI](#cli) • [Palette Explorer](#palette-explorer) • [專案整合](#專案整合) • [Agent Skill](#agent-skill) • [部署](#部署) • [開發](#開發) • [發佈](#發佈)
 
