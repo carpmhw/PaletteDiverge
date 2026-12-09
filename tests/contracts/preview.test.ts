@@ -37,7 +37,9 @@ test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () 
   // 圖表色調整讓 12 組選取改變，改從全部合格候選取指定主色。
   const { eligible } = collectCandidates(parseExplorationRequest({ ...request, candidates: 512, integration: profile }));
   const line = (accent: string) => {
-    const palette = eligible.find((entry) => entry.palette.tokens.accent.hex === accent)!.palette;
+    const entry = eligible.find((candidate) => candidate.palette.tokens.accent.hex === accent);
+    expect(entry).toBeDefined();
+    const palette = entry!.palette;
     return renderPreview([palette], false, undefined, { project: [inspectProjectPalette(palette, profile)] })
       .match(/<p class="meta accent-usage">.*?<\/p>/)![0];
   };

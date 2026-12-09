@@ -396,7 +396,10 @@ ${g?a?dA:fA:`<h1>${D}</h1><p>Same layout and content in every palette.</p>${H}${
     // 取消後此按鈕被隱藏，焦點移回釘選按鈕，鍵盤使用者不會掉到頁面開頭。
     pin.focus();
   });
-  wide.addEventListener('change', () => show(current));
+  // 搬動含開啟中 modal 對話框的單位會使其離開頂層，故對話框開著時略過重排，待下次 show() 再排。
+  wide.addEventListener('change', () => {
+    if (!compare.querySelector('dialog[open]')) show(current);
+  });
   list.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;

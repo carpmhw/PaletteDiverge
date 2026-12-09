@@ -906,6 +906,7 @@ test('鎖定的圖表色不調整，違規時整組淘汰', () => {
   const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'yellow', roles: ['@charts'], from: 60, to: 110 }] } } };
   const locked = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 64, count: 12, integration,
     locks: { chart3: '#c8b400' } });
+  expect(locked.palettes).toHaveLength(0);
   expect(locked.palettes.every(({ tokens }) => tokens.chart3.hex === '#c8b400')).toBe(true);
   for (const palette of locked.palettes) expect(chartHues(palette).filter((hue) => insideHues(hue, 60, 110))).toEqual([]);
   expect(locked.integration?.diagnostics.dark).toMatchObject({ status: 'checked', failures: [{ id: 'avoidHues.yellow' }] });

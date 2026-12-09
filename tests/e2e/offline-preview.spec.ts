@@ -391,6 +391,30 @@ test('順序未變時跨斷點縮放不搬動節點，輸入框保有焦點', as
   await expect(filter).toBeFocused();
 });
 
+test('對話框開啟時跨斷點不重排，關閉後下次切換才重排', async ({ context, page }) => {
+  const output = test.info().outputPath('review-dialog');
+  const file = test.info().outputPath('對話框審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.locator('.review article:visible').last().getByRole('button', { name: 'Review', exact: true }).click();
+  const dialog = page.locator('.review dialog[open]');
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(page.locator('.review article:visible').first().locator('h2')).toHaveText('Palette 2');
+});
+
 test('內嵌比較最多兩欄', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.setContent(renderPreview(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 4 }).palettes, true));
