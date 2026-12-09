@@ -306,7 +306,8 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const lowest = formatRatio(Math.min(...accentText.map(({ ratio }) => ratio)));
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
     const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
-      + (outcome?.derivedTokens?.accentText !== undefined && outcome.derivedTokens.accentText !== palette.tokens.accent.hex
+      // 以報告的 fill 列判斷：fitHue 退回主色時 accentText 與主色相同，仍屬只能填色。
+      + (outcome?.checks.some(({ id, usage }) => id.startsWith('textUsage.accent.') && usage === 'fill')
         ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
         : accentText[0].source === 'project'
           ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`

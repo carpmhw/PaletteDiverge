@@ -45,6 +45,19 @@ test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () 
   expect(line('#008aca')).toContain('fill only, text uses accentText');
 });
 
+// 判斷依據是報告中的 fill 列，而非 accentText 是否與主色不同：fitHue 退回主色時仍須稱 fill only。
+test('主色用途行依報告的 fill 列判斷，fitHue 退回主色時仍稱 fill only', () => {
+  const result = explore({ ...request, candidates: 64 });
+  const palette = result.palettes[0];
+  const accent = palette.tokens.accent.hex;
+  const row = (id: string, usage: 'fill' | 'text', foreground: string) =>
+    ({ id, foreground, background: 'surface', state: 'default', usage, ratio: 2, required: 4.5, pass: usage === 'fill' });
+  const outcome = { id: palette.id, mode: palette.mode, tokenHash: palette.tokenHash, status: 'checked', derivedTokens: { accentText: accent },
+    checks: [row('textUsage.accent.surface', 'fill', 'accent'), row('textUsage.accentText.surface', 'text', 'accentText')] };
+  const html = renderPreview([palette], false, undefined, { project: [outcome as never] });
+  expect(html.match(/<p class="meta accent-usage">.*?<\/p>/)![0]).toContain('fill only, text uses accentText');
+});
+
 test('雙主題兩側都有元件對照', () => {
   const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 1 });
   if (!('pairs' in result)) throw new Error('Expected dual themes.');
