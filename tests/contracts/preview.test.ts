@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
-import { parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
+import { engineVersion, explore, exploreThemes, importPalette, importThemePair, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
+import { parseExplorationRequest, parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { adminSummary, adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -33,11 +34,13 @@ test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () 
         minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
       { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
   } } });
-  const result = explore({ ...request, candidates: 512, integration: profile });
+  // 圖表色調整讓 12 組選取改變，改從全部合格候選取指定主色。
+  const { eligible } = collectCandidates(parseExplorationRequest({ ...request, candidates: 512, integration: profile }));
   const line = (accent: string) => {
-    const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
-    expect(index).toBeGreaterThanOrEqual(0);
-    return renderPreview([result.palettes[index]], false, undefined, { project: [result.integration!.palettes[index]] })
+    const entry = eligible.find((candidate) => candidate.palette.tokens.accent.hex === accent);
+    expect(entry).toBeDefined();
+    const palette = entry!.palette;
+    return renderPreview([palette], false, undefined, { project: [inspectProjectPalette(palette, profile)] })
       .match(/<p class="meta accent-usage">.*?<\/p>/)![0];
   };
   expect(line('#00e0ff')).toContain('text checked on background/surface/surfaceRaised');
@@ -182,6 +185,22 @@ test('review 版面保留相同的元件對照數字，並以候選清單切換'
   const strip = [tokens.background, tokens.surface, tokens.accent, tokens.link, tokens.warning]
     .map(({ hex }) => `<span style="background-color:${hex}"></span>`).join('');
   expect(review).toContain(`aria-pressed="true" data-position="Palette 1 of 12"><span class="swatches" aria-hidden="true">${strip}</span>Palette 1</button>`);
+});
+
+test('review 的名稱行與主色用途行在範例之前，且不重複出現在資訊欄', () => {
+  const { palettes } = explore({ ...request, count: 2 });
+  const summaries = summarizeCandidates(palettes, 'en');
+  const html = renderPreview(palettes, false, undefined, { layout: 'review', summaries });
+  const [first] = html.split('<article ').slice(1);
+  const heading = first.match(/<\/h2><div class="review-heading">(.*?)<\/div><div class="review-panel">/s);
+  expect(heading).not.toBeNull();
+  expect(heading![1]).toContain(summaries[0].label);
+  expect(heading![1]).toContain('Accent:');
+  expect(first.indexOf('accent-usage')).toBeLessThan(first.indexOf('class="sample'));
+  expect(first.match(/class="meta accent-usage"/g)).toHaveLength(1);
+  expect(first.split(summaries[0].label).length - 1).toBe(1);
+  expect(renderPreview(palettes, false, undefined, { summaries })).not.toContain('review-heading');
+  expect(renderPreview(palettes, false, undefined, { layout: 'grid' })).not.toContain('review-heading');
 });
 
 test('review 候選項以跳脫後的摘要標籤命名，配對取深色側', () => {

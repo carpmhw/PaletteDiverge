@@ -10,7 +10,8 @@ import manifest from '../package.json' with { type: 'json' };
 import { validateTokens } from './contrast.ts';
 import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
-import { checkedProjectDiagnostics, projectChecks, projectReport } from './project-integration.ts';
+import { adjustChartHues, checkedProjectDiagnostics, projectChecks, projectReport } from './project-integration.ts';
+import type { ChartHueAdjustment } from './project-integration.ts';
 import type { ProjectDiagnostics } from '@palettediverge/palette-schema';
 
 export const engineVersion = manifest.version;
@@ -83,20 +84,36 @@ export function explore(input: unknown): ExplorationResult {
 }
 
 // 保留原取樣序號，讓雙主題能配回同一組品牌輸入，而不只靠事後比對色相。
+// 有專案設定時才嘗試移開撞色的圖表色；adjustments 只記錄合格候選的調整，供報告追溯。
 export function collectCandidates(request: ExplorationRequest) {
   const history = (request.exclude ?? []).filter(({ mode }) => mode === request.mode).map(vector);
   const eligible: { index: number; palette: Palette; samples: Oklab[] }[] = [];
   const ids = new Set<string>();
   const failures = new Map<string, number>();
+  const adjustments = new Map<string, ChartHueAdjustment[]>();
   const projectFailures = new Map<string, number>();
   const profile = request.integration?.modes[request.mode];
   let rejectedConstraint = 0;
   let rejectedContrast = 0;
   let rejectedSimilarity = 0;
   let index = -1;
-  for (const tokens of candidatesFor(request)) {
+  for (const generated of candidatesFor(request)) {
     index++;
-    const contrast = validateTokens(tokens, request.mode);
+    let tokens = generated;
+    let adjusted: ChartHueAdjustment[] = [];
+    let contrast: Palette['contrast'] | undefined;
+    // 先移開撞色的圖表色並在調整後的值上重算對比；調整後仍有任何失敗就退回原色票，
+    // 讓淘汰與診斷維持原本的計數（含原先失敗的 avoidHues 規則）。
+    const adjustment = profile && adjustChartHues(generated, profile, request.locks);
+    if (adjustment?.adjusted.length) {
+      const adjustedContrast = validateTokens(adjustment.tokens, request.mode);
+      if (adjustedContrast.every(({ pass }) => pass)
+        && projectChecks({ mode: request.mode, tokens: adjustment.tokens }, profile!).checks.every(({ pass }) => pass)) {
+        ({ tokens, adjusted } = adjustment);
+        contrast = adjustedContrast;
+      }
+    }
+    contrast ??= validateTokens(tokens, request.mode);
     const failed = contrast.filter((pair) => !pair.pass);
     if (failed.length > 0) {
       rejectedContrast++;
@@ -122,11 +139,12 @@ export function collectCandidates(request: ExplorationRequest) {
       continue;
     }
     ids.add(palette.id);
+    if (adjusted.length) adjustments.set(palette.id, adjusted);
     eligible.push({ index, palette, samples });
   }
   const project: ProjectDiagnostics = profile
     ? checkedProjectDiagnostics(projectFailures, rejectedConstraint) : { status: 'not-applicable' };
-  return { eligible, failures, rejectedContrast, rejectedSimilarity, project };
+  return { eligible, failures, rejectedContrast, rejectedSimilarity, project, adjustments };
 }
 
 // max-min 比較最接近的同模式距離；雙主題以兩側中更嚴格的距離篩選。
@@ -191,6 +209,6 @@ export function exploreRequest(request: ExplorationRequest): ExplorationResult {
   return {
     palettes,
     diagnostics: candidateDiagnostics(request, candidates, selection.selected.length, selection.rejectedSimilarity),
-    ...(request.integration && { integration: projectReport(request.integration, palettes, { [request.mode]: candidates.project }) }),
+    ...(request.integration && { integration: projectReport(request.integration, palettes, { [request.mode]: candidates.project }, candidates.adjustments) }),
   };
 }

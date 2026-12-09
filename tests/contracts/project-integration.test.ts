@@ -395,11 +395,12 @@ const dProfile: IntegrationProfile = parseIntegrationProfile({ schemaVersion: 1,
       minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
     { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
 } } });
+// 圖表色調整讓 D 的 12 組選取改變，改從全部合格候選取指定主色；未調整的候選仍與原本相同。
 const dCandidate = (accent: string) => {
-  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, candidates: 512, integration: dProfile });
-  const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
+  const { eligible } = collectCandidates(parseExplorationRequest({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, candidates: 512, integration: dProfile }));
+  const index = eligible.findIndex(({ palette }) => palette.tokens.accent.hex === accent);
   expect(index).toBeGreaterThanOrEqual(0);
-  return { palette: result.palettes[index], report: result.integration!.palettes[index] };
+  return { palette: eligible[index].palette, report: inspectProjectPalette(eligible[index].palette, dProfile) };
 };
 
 test('主色在每個底色都合格時，accentText 直接沿用主色', () => {
@@ -809,4 +810,131 @@ test('inkOn* 可映射匯出；缺 onText 時拒絕', () => {
 
 test.each(['black', '#0f1620ff', '#123'])('拒絕無效 onText %s', (onText) => {
   expect(() => inkProfile(onText)).toThrow(/onText/);
+});
+
+// verifyTest D 的設定：@accents 與 @charts 都避開 60–110 的膠帶黃。
+const yellowTapeProfile = {
+  schemaVersion: 1,
+  modes: { dark: {
+    roleSet: 'admin',
+    textUsage: { accent: ['background', 'surface', 'surfaceRaised'] },
+    accentUsage: 'split',
+    onText: 'tinted',
+    avoidHues: [
+      { id: 'avoid-tape-yellow', roles: ['@accents', '@charts'], from: 60, to: 110 },
+      { id: 'reserve-success', roles: ['accent', 'background', 'surface'], from: 130, to: 160 },
+      { id: 'reserve-danger', roles: ['accent', 'background', 'surface'], from: 10, to: 40 },
+    ],
+    maxChroma: { background: 0.05, surface: 0.05 },
+    fixedColors: [
+      { id: 'address-tape', hex: '#f6e27a', on: ['surface', 'background'], minContrast: 3, awayFrom: ['accent', 'link'],
+        minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
+      { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } },
+    ],
+  } },
+};
+const chartList = ['chart1', 'chart2', 'chart3', 'chart4'] as const;
+const engineOklch: (hex: string) => { l: number; c: number; h?: number } = createRequire(
+  new URL('../../packages/color-engine/package.json', import.meta.url))('culori').converter('oklch');
+const insideHues = (hue: number, from: number, to: number) => from < to ? hue >= from && hue <= to : hue >= from || hue <= to;
+// 只比較彩度足以辨識色相的圖表色，與引擎的中性判定一致。
+const chartHues = (palette: { tokens: Record<string, { hex: string }> }) => chartList
+  .map((role) => engineOklch(palette.tokens[role].hex)).filter(({ c }) => c >= 0.02).map(({ h }) => h ?? 0);
+const minChartSeparation = (palette: { tokens: Record<string, { hex: string }> }) => {
+  const hues = chartHues(palette);
+  let separation = 180;
+  for (const [index, left] of hues.entries()) {
+    for (const right of hues.slice(index + 1)) {
+      const delta = Math.abs(left - right);
+      separation = Math.min(separation, delta, 360 - delta);
+    }
+  }
+  return separation;
+};
+
+test('圖表色撞到避開區時移開色相，保留候選與主色多樣性', () => {
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 512, count: 12, integration: yellowTapeProfile });
+  expect(result.palettes).toHaveLength(12);
+  const classes = new Set(result.palettes.map(({ tokens }) => Math.floor((engineOklch(tokens.accent.hex).h ?? 0) / 30)));
+  expect(classes.size).toBeGreaterThanOrEqual(6);
+  for (const palette of result.palettes) {
+    expect(chartHues(palette).filter((hue) => insideHues(hue, 60, 110))).toEqual([]);
+    expect(minChartSeparation(palette)).toBeGreaterThanOrEqual(30);
+    for (const role of chartList) {
+      expect(contrastRatio(palette.tokens[role].hex, palette.tokens.surfaceRaised.hex)).toBeGreaterThanOrEqual(3);
+    }
+    // 生成結果以最終色碼重算，身分與對比必須和產出一致；驗證時也不需調整就能通過。
+    const restored = importPalette(JSON.parse(JSON.stringify(palette)));
+    expect(restored.tokenHash).toBe(palette.tokenHash);
+    expect(restored.contrast).toEqual(palette.contrast);
+    expect(inspectProjectPalette(restored, parseIntegrationProfile(yellowTapeProfile)).checks.every(({ pass }) => pass)).toBe(true);
+  }
+  const adjusted = result.integration!.palettes.filter(({ checks }) => checks.some(({ id }) => id === 'avoidHues.avoid-tape-yellow.adjusted'));
+  expect(adjusted.length).toBeGreaterThan(0);
+  expect(adjusted[0].checks.find(({ id }) => id === 'avoidHues.avoid-tape-yellow.adjusted')).toEqual({
+    id: 'avoidHues.avoid-tape-yellow.adjusted', foreground: expect.stringMatching(/^chart[1-4]$/), pass: true,
+    reason: 'Hue moved out of 60–110.',
+  });
+}, 30_000);
+
+test('跨零度的避開區也會把圖表色移出', () => {
+  const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'red', roles: ['@charts'], from: 350, to: 10 }] } } };
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 128, count: 12, integration });
+  expect(result.palettes.length).toBeGreaterThan(0);
+  for (const palette of result.palettes) expect(chartHues(palette).filter((hue) => insideHues(hue, 350, 10))).toEqual([]);
+  expect(result.integration!.palettes.some(({ checks }) => checks.some(({ id }) => id === 'avoidHues.red.adjusted'))).toBe(true);
+});
+
+test('寬避開區下圖表色仍兩兩相差 30°，候選不足時 CLI 以 4 結束', () => {
+  const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'wide', roles: ['@charts'], from: 60, to: 210 }] } } };
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 128, count: 12, integration });
+  for (const palette of result.palettes) {
+    expect(chartHues(palette).filter((hue) => insideHues(hue, 60, 210))).toEqual([]);
+    expect(minChartSeparation(palette)).toBeGreaterThanOrEqual(30);
+  }
+  const { cwd, run } = reviewWorkspace();
+  try {
+    writeFileSync(join(cwd, 'wide.json'), JSON.stringify(integration));
+    const generated = run('generate', '--seed', '20261205', '--candidates', '8', '--count', '12', '--integration', 'wide.json', '--out', 'out');
+    expect(generated.status, generated.stderr).toBe(4);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+}, 30_000);
+
+test('鎖定的圖表色不調整，違規時整組淘汰', () => {
+  const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'yellow', roles: ['@charts'], from: 60, to: 110 }] } } };
+  const locked = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', candidates: 64, count: 12, integration,
+    locks: { chart3: '#c8b400' } });
+  expect(locked.palettes).toHaveLength(0);
+  expect(locked.palettes.every(({ tokens }) => tokens.chart3.hex === '#c8b400')).toBe(true);
+  for (const palette of locked.palettes) expect(chartHues(palette).filter((hue) => insideHues(hue, 60, 110))).toEqual([]);
+  expect(locked.integration?.diagnostics.dark).toMatchObject({ status: 'checked', failures: [{ id: 'avoidHues.yellow' }] });
+});
+
+test('雙主題只調整有規則的一側，另一側圖表色不變', () => {
+  const input = { schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', candidates: 128, count: 6, harmony: 'analogous' };
+  const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'yellow', roles: ['@charts'], from: 60, to: 110 }] } } };
+  const result = exploreThemes({ ...input, integration });
+  if (!('pairs' in result)) throw new Error('Expected theme pairs');
+  expect(result.pairs.length).toBeGreaterThan(0);
+  const { pairing: _pairing, ...single } = input;
+  void _pairing;
+  const plainLight = new Map(collectCandidates(parseExplorationRequest({ ...single, mode: 'light' }))
+    .eligible.map(({ palette }) => [palette.id, palette]));
+  for (const { dark, light } of result.pairs) {
+    expect(chartHues(dark).filter((hue) => insideHues(hue, 60, 110))).toEqual([]);
+    expect(plainLight.get(light.id)?.tokens).toEqual(light.tokens);
+  }
+  expect(result.integration!.palettes.some(({ mode, checks }) => mode === 'dark' && checks.some(({ id }) => id === 'avoidHues.yellow.adjusted'))).toBe(true);
+});
+
+test('獨立配對的專案報告沿用各模式生成時的調整紀錄', () => {
+  const integration = { schemaVersion: 1, modes: { dark: { avoidHues: [{ id: 'yellow', roles: ['@charts'], from: 60, to: 110 }] } } };
+  const input = { schemaVersion: 1, seed: '20261205', candidates: 128, count: 6, integration };
+  const result = exploreThemes({ ...input, mode: 'both', pairing: 'independent' });
+  if (!('pairs' in result)) throw new Error('Expected theme pairs');
+  const dark = explore({ ...input, mode: 'dark', seed: '20261205:dark' });
+  expect(result.integration!.palettes.filter(({ mode }) => mode === 'dark')).toEqual(dark.integration!.palettes.slice(0, result.pairs.length));
+  expect(result.integration!.palettes.some(({ checks }) => checks.some(({ id }) => id === 'avoidHues.yellow.adjusted'))).toBe(true);
 });

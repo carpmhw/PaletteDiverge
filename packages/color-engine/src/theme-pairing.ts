@@ -27,6 +27,7 @@ export function exploreThemes(input: unknown): ThemeResult {
 }
 
 // 先各自通過對比與多樣性檢查，再用同色相傾向或獨立排序建立完整配對。
+// 專案報告須帶上各模式生成時的圖表色調整紀錄，兩種配對方式各自接上。
 export function exploreThemeRequest(request: ThemeRequest): ThemeResult {
   if (request.mode !== 'both') return exploreRequest(request);
   const { pairing, mode: _mode, ...settings } = request;
@@ -57,6 +58,7 @@ export function exploreThemeRequest(request: ThemeRequest): ThemeResult {
       updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, light));
     return { pairs, diagnostics, ...(settings.integration && { integration: projectReport(
       settings.integration, pairs.flatMap(({ dark, light }) => [dark, light]), { dark: dark.project, light: light.project },
+      new Map([...dark.adjustments, ...light.adjustments]),
     ) }) };
   }
   const darkResult = exploreRequest(darkRequest);
@@ -64,8 +66,12 @@ export function exploreThemeRequest(request: ThemeRequest): ThemeResult {
   const diagnostics = { dark: darkResult.diagnostics, light: lightResult.diagnostics };
   const pairs = darkResult.palettes.slice(0, lightResult.palettes.length).map((dark, index) =>
     updateThemePair({ schemaVersion: 1, strategy: pairing, anchors, engineVersion, diagnostics }, dark, lightResult.palettes[index]));
-  return { pairs, diagnostics, ...(settings.integration && { integration: projectReport(
-    settings.integration, pairs.flatMap(({ dark, light }) => [dark, light]),
-    { dark: darkResult.integration?.diagnostics.dark, light: lightResult.integration?.diagnostics.light },
-  ) }) };
+  // 沿用各模式已產生的檢查列（含生成時的圖表色調整紀錄），只依配對順序重組。
+  const reported = new Map([...darkResult.integration?.palettes ?? [], ...lightResult.integration?.palettes ?? []]
+    .map((entry) => [entry.id, entry]));
+  return { pairs, diagnostics, ...(settings.integration && { integration: {
+    ...projectReport(settings.integration, [],
+      { dark: darkResult.integration?.diagnostics.dark, light: lightResult.integration?.diagnostics.light }),
+    palettes: pairs.flatMap(({ dark, light }) => [reported.get(dark.id)!, reported.get(light.id)!]),
+  } }) };
 }

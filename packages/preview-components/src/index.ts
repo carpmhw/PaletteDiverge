@@ -129,7 +129,7 @@ const embeddedStyles = `
 
 // 只附加於 review 版面，grid 與嵌入版的輸出不受影響。
 const reviewStyles = `
-  .review { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+  .review { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
   /* .pair-views 自帶 display: grid，會蓋掉 hidden 的預設樣式。 */
   .review [hidden] { display: none; }
   .candidate-list { position: sticky; inset-block-start: 0; display: flex; flex-direction: column; gap: .35rem; max-block-size: 100vh; overflow: auto; padding: .25rem; background: #18181b; }
@@ -324,9 +324,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${formatRatio(ratio)}</td><td>${required}:1</td>`
         + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
       + '</tbody></table></div>';
-    const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
-      + accentUsage + checkTable + (mapped[index] ?? '')
-      + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
+    const summaryLine = summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : '';
+    const projectStatus = `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
+    const details = summaryLine + accentUsage + checkTable + (mapped[index] ?? '') + projectStatus;
+    // review 版面把這兩行移到範例上方，資訊欄只留其餘內容。
+    const reviewDetails = checkTable + (mapped[index] ?? '') + projectStatus;
     const view = sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
     if (bareSample) return content;
@@ -342,7 +344,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details>`;
     // 審閱時範例排最前，切換後不必捲過數字就能看到畫面。
-    if (review) return `${article}<div class="review-panel"><div>${view}</div><div>${origin}${details}${contrastReport}</div></div></article>`;
+    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
     return `${article}
       ${origin}
       ${content}
@@ -370,11 +372,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const label = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode)?.label ?? `${kind} ${index + 1}`;
     const swatches = (['background', 'surface', 'accent', 'link', 'warning'] as const)
       .map((role) => `<span style="background-color:${simulateHex(palette.tokens[role].hex, vision)}"></span>`).join('');
-    return { position: `${kind} ${index + 1} of ${themes.length}`, content: `<span class="swatches" aria-hidden="true">${swatches}</span>${escapeText(label)}` };
+    return { position: `${kind} ${index + 1} of ${themes.length}`, label: `${kind} ${numbers?.[index] ?? index + 1}`, content: `<span class="swatches" aria-hidden="true">${swatches}</span>${escapeText(label)}` };
   }) : [];
   const views = !review ? `${selector}${compare}` : `${selector}<div class="review"><nav class="candidate-list" aria-label="Candidates">${
-    candidates.map(({ position, content }, index) => `<button type="button" aria-pressed="${index === 0}" data-position="${position}">${content}</button>`).join('')
-  }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button></div>${compare}</div></div>`;
+    candidates.map(({ position, label, content }, index) => `<button type="button" data-label="${label}" aria-pressed="${index === 0}" data-position="${position}">${content}</button>`).join('')
+  }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button><button type="button" class="unpin-other" hidden></button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
@@ -444,6 +446,8 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
   const units = [...compare.children];
   const position = document.querySelector('.position');
   const pin = document.querySelector('.pin');
+  const unpinOther = document.querySelector('.unpin-other');
+  const wide = matchMedia('(min-width: 64rem)');
   // 只有一個標記節點，跟著唯一的釘選項目移動，讓輔助名稱也帶有狀態。
   const note = document.createElement('span');
   note.className = 'visually-hidden';
@@ -458,7 +462,16 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       items[i].setAttribute('aria-pressed', String(i === current));
       if (unit.hidden) unit.querySelector('dialog[open]')?.close();
     });
-    compare.classList.toggle('two-up', pinned !== undefined && pinned !== current);
+    const paired = pinned !== undefined && pinned !== current;
+    compare.classList.toggle('two-up', paired);
+    // 以原始順序為基準放置釘選組：並排時在目前組之前，上下排列時在其之後。
+    // 順序與現況相同就不搬節點，避免搬動造成輸入框失焦或對話框離開頂層。
+    const order = units.filter((_, i) => !paired || i !== pinned);
+    if (paired) order.splice(order.indexOf(units[current]) + (wide.matches ? 0 : 1), 0, units[pinned]);
+    if (order.some((unit, i) => compare.children[i] !== unit)) compare.append(...order);
+    pin.textContent = pinned === undefined ? 'Pin for comparison' : pinned === current ? 'Unpin' : 'Pin this instead';
+    unpinOther.hidden = !paired;
+    if (paired) unpinOther.textContent = 'Unpin ' + items[pinned].dataset.label;
     position.textContent = items[current].dataset.position;
     const box = list.getBoundingClientRect();
     const item = items[current].getBoundingClientRect();
@@ -469,20 +482,29 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
   for (const button of document.querySelectorAll('[data-step]')) {
     button.addEventListener('click', () => show(current + Number(button.dataset.step)));
   }
-  // 最多釘選一組，已有釘選時一律取消；釘選的面板移到最前，讓閱讀順序與左右位置一致。
+  // 最多釘選一組：未釘選時釘目前組，目前即釘選組時取消，否則改釘目前組；標記節點跟著移動。
   pin.addEventListener('click', () => {
-    if (pinned === undefined) {
-      pinned = current;
+    if (pinned !== undefined) items[pinned].removeAttribute('data-pinned');
+    pinned = pinned === current ? undefined : current;
+    if (pinned === undefined) note.remove();
+    else {
       items[pinned].setAttribute('data-pinned', '');
       items[pinned].append(note);
-      compare.prepend(units[pinned]);
-    } else {
-      items[pinned].removeAttribute('data-pinned');
-      note.remove();
-      pinned = undefined;
     }
-    pin.textContent = pinned === undefined ? 'Pin for comparison' : 'Unpin';
     show(current);
+  });
+  // 取消另一組的釘選，目前組不變。
+  unpinOther.addEventListener('click', () => {
+    items[pinned].removeAttribute('data-pinned');
+    note.remove();
+    pinned = undefined;
+    show(current);
+    // 取消後此按鈕被隱藏，焦點移回釘選按鈕，鍵盤使用者不會掉到頁面開頭。
+    pin.focus();
+  });
+  // 搬動含開啟中 modal 對話框的單位會使其離開頂層，故對話框開著時略過重排，待下次 show() 再排。
+  wide.addEventListener('change', () => {
+    if (!compare.querySelector('dialog[open]')) show(current);
   });
   list.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];

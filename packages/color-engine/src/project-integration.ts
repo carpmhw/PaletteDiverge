@@ -1,5 +1,5 @@
 import { converter } from 'culori';
-import { inkRoles } from '@palettediverge/palette-schema';
+import { chartRoles, inkRoles } from '@palettediverge/palette-schema';
 import type { AdminRole, DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
 import { paint, projectContrast, projectSurfaceColor, validateTokens } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
@@ -125,6 +125,37 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
   return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
 }
 
+type ChartRole = typeof chartRoles[number];
+export type ChartHueAdjustment = { ruleId: string; role: ChartRole; hueBefore: number; hueAfter: number };
+
+// 只在生成階段使用：圖表色落在含圖表角色的避開區時，保留 L、C，把色相移到較近邊界外 5°，
+// 不因單一圖表色整組淘汰。鎖定色不動，留給 projectChecks 照舊淘汰；也不處理其他角色與 fixedColors.awayFrom。
+// 規則依序套用，移入後續規則的避開區會再被移動；最終是否仍在避開區、對比是否合格由呼叫端重檢。
+// 有調整時要求 4 個有彩度的圖表色兩兩相差 ≥ 30°，否則回傳 undefined 讓呼叫端以原色票淘汰。
+export function adjustChartHues(tokens: Palette['tokens'], profile: ModeIntegration, locks?: Partial<Record<TokenRole, string>>):
+  { tokens: Palette['tokens']; adjusted: ChartHueAdjustment[] } | undefined {
+  let next = tokens;
+  const adjusted: ChartHueAdjustment[] = [];
+  for (const { id, roles, from, to } of profile.avoidHues ?? []) {
+    for (const role of chartRoles) {
+      if (!roles.includes(role) || locks?.[role]) continue;
+      const { l, c, h = 0 } = toOklch(next[role].hex)!;
+      const inRange = from < to ? h >= from && h <= to : h >= from || h <= to;
+      if (c < neutralChroma || !inRange) continue;
+      const hue = (h - from + 360) % 360 <= (to - h + 360) % 360 ? from - 5 : to + 5;
+      next = { ...next, [role]: mapToGamut({ mode: 'oklch', l, c, h: (hue + 360) % 360 }) };
+      adjusted.push({ ruleId: id, role, hueBefore: h, hueAfter: toOklch(next[role].hex)!.h ?? 0 });
+    }
+  }
+  if (adjusted.length === 0) return { tokens, adjusted };
+  const hues = chartRoles.map((role) => toOklch(next[role].hex)!).filter(({ c }) => c >= neutralChroma).map(({ h }) => h ?? 0);
+  const separated = hues.every((left, index) => hues.slice(index + 1).every((right) => {
+    const delta = Math.abs(left - right);
+    return Math.min(delta, 360 - delta) >= 30;
+  }));
+  return separated ? { tokens: next, adjusted } : undefined;
+}
+
 // 只認同一候選、模式與色值的專案結果；編輯過的色票不得沿用舊檢查。
 export function findProjectOutcome(palette: Pick<Palette, 'id' | 'mode' | 'tokenHash'>, project?: readonly ProjectPalette[]): ProjectPalette | undefined {
   return project?.find(({ id, mode, tokenHash }) => id === palette.id && mode === palette.mode && tokenHash === palette.tokenHash);
@@ -138,11 +169,17 @@ export function hasProfileAdminRoles(project?: ProjectPalette):
 }
 
 // 檢查匯入或編輯後的色票時，以當前角色色碼重算，不沿用先前產物的結果。
-export function inspectProjectPalette(palette: Palette, profile: IntegrationProfile): ProjectPalette {
+// adjusted 只由生成流程傳入，記錄已移動的圖表色；不從色值反推，因為落在邊界附近的色相不一定是調整來的。
+export function inspectProjectPalette(palette: Palette, profile: IntegrationProfile, adjusted: readonly ChartHueAdjustment[] = []): ProjectPalette {
   const { id, mode, tokenHash } = palette;
   const settings = profile.modes[mode];
-  return settings ? { id, mode, tokenHash, status: 'checked', ...projectChecks(palette, settings) }
-    : { id, mode, tokenHash, status: 'not-applicable', checks: [] };
+  if (!settings) return { id, mode, tokenHash, status: 'not-applicable', checks: [] };
+  const { checks, ...derived } = projectChecks(palette, settings);
+  for (const { ruleId, role } of adjusted) {
+    const { from, to } = settings.avoidHues!.find((rule) => rule.id === ruleId)!;
+    checks.push({ id: `avoidHues.${ruleId}.adjusted`, foreground: role, pass: true, reason: `Hue moved out of ${from}–${to}.` });
+  }
+  return { id, mode, tokenHash, status: 'checked', checks, ...derived };
 }
 
 // 次數相同時依固定碼位排序，診斷不受主機語系影響。
@@ -153,6 +190,9 @@ export function checkedProjectDiagnostics(failures: ReadonlyMap<string, number>,
 }
 
 // 報告身分以正規化設定及當前 palette 識別建立，保持 base JSON 不變。
-export function projectReport(profile: IntegrationProfile, palettes: Palette[], diagnostics: IntegrationReport['diagnostics'] = {}): IntegrationReport {
-  return { schemaVersion: 1, profileHash: canonicalHash(profile), palettes: palettes.map((palette) => inspectProjectPalette(palette, profile)), diagnostics };
+// adjustments 以 palette id（含模式）對應生成時的圖表色調整，讓報告可追溯；validate 不傳入，只做檢查。
+export function projectReport(profile: IntegrationProfile, palettes: Palette[], diagnostics: IntegrationReport['diagnostics'] = {},
+  adjustments: ReadonlyMap<string, readonly ChartHueAdjustment[]> = new Map()): IntegrationReport {
+  return { schemaVersion: 1, profileHash: canonicalHash(profile),
+    palettes: palettes.map((palette) => inspectProjectPalette(palette, profile, adjustments.get(palette.id))), diagnostics };
 }
