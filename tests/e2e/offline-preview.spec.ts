@@ -180,6 +180,37 @@ test('雙主題審閱每步移動一組配對', async ({ context, page }) => {
   await expect(visible).toHaveAttribute('data-preview-group', '0');
 });
 
+test('審閱頁兩組並排時名稱與主色用途在範例之上，中文候選項只佔一行', async ({ context, page }) => {
+  const output = test.info().outputPath('review-heading');
+  const file = test.info().outputPath('標題審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--summary', '--lang', 'zh-TW', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const articles = page.locator('.review article:visible');
+  await expect(articles).toHaveCount(2);
+  for (const index of [0, 1]) {
+    const article = articles.nth(index);
+    const sample = (await article.locator('.sample').boundingBox())!;
+    const meta = (await article.locator('.review-heading .meta').first().boundingBox())!;
+    const accent = (await article.locator('.review-heading .accent-usage').boundingBox())!;
+    expect(meta.y).toBeLessThan(sample.y);
+    expect(accent.y).toBeLessThan(sample.y);
+  }
+  // 每個候選項的文字只佔一列。
+  const lines = await page.locator('.candidate-list button').evaluateAll((buttons) => buttons.map((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button.lastChild!);
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+  }));
+  expect(lines).toHaveLength(3);
+  expect(Math.max(...lines)).toBe(1);
+});
+
 test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => {
   const output = test.info().outputPath('review-pin');
   const file = test.info().outputPath('釘選審閱.html');

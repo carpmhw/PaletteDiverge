@@ -184,6 +184,22 @@ test('review 版面保留相同的元件對照數字，並以候選清單切換'
   expect(review).toContain(`aria-pressed="true" data-position="Palette 1 of 12"><span class="swatches" aria-hidden="true">${strip}</span>Palette 1</button>`);
 });
 
+test('review 的名稱行與主色用途行在範例之前，且不重複出現在資訊欄', () => {
+  const { palettes } = explore({ ...request, count: 2 });
+  const summaries = summarizeCandidates(palettes, 'en');
+  const html = renderPreview(palettes, false, undefined, { layout: 'review', summaries });
+  const [first] = html.split('<article ').slice(1);
+  const heading = first.match(/<\/h2><div class="review-heading">(.*?)<\/div><div class="review-panel">/s);
+  expect(heading).not.toBeNull();
+  expect(heading![1]).toContain(summaries[0].label);
+  expect(heading![1]).toContain('Accent:');
+  expect(first.indexOf('accent-usage')).toBeLessThan(first.indexOf('class="sample'));
+  expect(first.match(/class="meta accent-usage"/g)).toHaveLength(1);
+  expect(first.split(summaries[0].label).length - 1).toBe(1);
+  expect(renderPreview(palettes, false, undefined, { summaries })).not.toContain('review-heading');
+  expect(renderPreview(palettes, false, undefined, { layout: 'grid' })).not.toContain('review-heading');
+});
+
 test('review 候選項以跳脫後的摘要標籤命名，配對取深色側', () => {
   const result = exploreThemes({ schemaVersion: 1, mode: 'both', seed: '20261205', count: 2 });
   if (!('pairs' in result)) throw new Error('Expected dual themes.');

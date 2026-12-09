@@ -129,7 +129,7 @@ const embeddedStyles = `
 
 // 只附加於 review 版面，grid 與嵌入版的輸出不受影響。
 const reviewStyles = `
-  .review { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+  .review { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
   /* .pair-views 自帶 display: grid，會蓋掉 hidden 的預設樣式。 */
   .review [hidden] { display: none; }
   .candidate-list { position: sticky; inset-block-start: 0; display: flex; flex-direction: column; gap: .35rem; max-block-size: 100vh; overflow: auto; padding: .25rem; background: #18181b; }
@@ -324,9 +324,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${formatRatio(ratio)}</td><td>${required}:1</td>`
         + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
       + '</tbody></table></div>';
-    const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
-      + accentUsage + checkTable + (mapped[index] ?? '')
-      + `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
+    const summaryLine = summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : '';
+    const projectStatus = `${project ? `<p class="meta">${status}</p>${projectRows ? `<details><summary>Project validation</summary><ul>${projectRows}</ul></details>` : ''}` : ''}`;
+    const details = summaryLine + accentUsage + checkTable + (mapped[index] ?? '') + projectStatus;
+    // review 版面把這兩行移到範例上方，資訊欄只留其餘內容。
+    const reviewDetails = checkTable + (mapped[index] ?? '') + projectStatus;
     const view = sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
     if (bareSample) return content;
@@ -342,7 +344,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
         <table><caption>Color pairs</caption><thead><tr><th scope="col">Pair</th><th scope="col">Usage</th><th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>${rows}</tbody></table>
       </div></details>`;
     // 審閱時範例排最前，切換後不必捲過數字就能看到畫面。
-    if (review) return `${article}<div class="review-panel"><div>${view}</div><div>${origin}${details}${contrastReport}</div></div></article>`;
+    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
     return `${article}
       ${origin}
       ${content}
