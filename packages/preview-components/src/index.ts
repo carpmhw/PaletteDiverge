@@ -464,9 +464,11 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     });
     const paired = pinned !== undefined && pinned !== current;
     compare.classList.toggle('two-up', paired);
-    // 先還原原始順序，再依斷點放置釘選組：並排時在前，上下排列時在目前組之後。
-    for (const unit of units) compare.append(unit);
-    if (paired) units[current][wide.matches ? 'before' : 'after'](units[pinned]);
+    // 以原始順序為基準放置釘選組：並排時在目前組之前，上下排列時在其之後。
+    // 順序與現況相同就不搬節點，避免搬動造成輸入框失焦或對話框離開頂層。
+    const order = units.filter((_, i) => !paired || i !== pinned);
+    if (paired) order.splice(order.indexOf(units[current]) + (wide.matches ? 0 : 1), 0, units[pinned]);
+    if (order.some((unit, i) => compare.children[i] !== unit)) compare.append(...order);
     pin.textContent = pinned === undefined ? 'Pin for comparison' : pinned === current ? 'Unpin' : 'Pin this instead';
     unpinOther.hidden = !paired;
     if (paired) unpinOther.textContent = 'Unpin ' + items[pinned].dataset.label;
@@ -497,6 +499,8 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     note.remove();
     pinned = undefined;
     show(current);
+    // 取消後此按鈕被隱藏，焦點移回釘選按鈕，鍵盤使用者不會掉到頁面開頭。
+    pin.focus();
   });
   wide.addEventListener('change', () => show(current));
   list.addEventListener('keydown', (event) => {

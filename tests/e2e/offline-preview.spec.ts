@@ -314,6 +314,7 @@ test('釘選可一鍵改釘，並可從其他組取消', async ({ context, page 
   await next.click();
   await expect(headings).toHaveText(['Palette 2', 'Palette 3']);
   await page.getByRole('button', { name: 'Unpin Palette 2', exact: true }).click();
+  await expect(page.locator('.pin')).toBeFocused();
   await expect(headings).toHaveText(['Palette 3']);
   await expect(list.locator('[data-pinned]')).toHaveCount(0);
 });
@@ -371,6 +372,23 @@ test('窄螢幕目前組在上，跨斷點順序跟著改變', async ({ context,
   await expect(articles.first().locator('h2')).toHaveText('Palette 1');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(articles.first().locator('h2')).toHaveText('Palette 2');
+});
+
+test('順序未變時跨斷點縮放不搬動節點，輸入框保有焦點', async ({ context, page }) => {
+  const output = test.info().outputPath('review-focus');
+  const file = test.info().outputPath('焦點審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '2', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  const filter = page.getByLabel('Filter tasks').first();
+  await filter.focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filter).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(filter).toBeFocused();
 });
 
 test('內嵌比較最多兩欄', async ({ page }) => {
