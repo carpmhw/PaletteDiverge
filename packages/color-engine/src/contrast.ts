@@ -96,7 +96,7 @@ export function contrastUsage(check: ContrastResult): 'text' | 'fill' | 'border'
 export { paint };
 
 // 顯示用的對比值一律無條件捨去到兩位：四捨五入會把 4.4955 顯示成 4.50，卻標為未通過。
-// 加 1e-9 只為吸收浮點誤差（例如 4.5 乘 100 可能略小於 450）；合格判定與 JSON 仍用原值。
+// 加 1e-9 只為吸收浮點誤差（例如 4.56 乘 100 得到 455.99999999999994）；合格判定與 JSON 仍用原值。
 export function formatRatio(ratio: number): string {
   return (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2);
 }
