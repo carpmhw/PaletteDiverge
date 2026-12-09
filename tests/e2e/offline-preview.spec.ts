@@ -201,14 +201,22 @@ test('審閱頁兩組並排時名稱與主色用途在範例之上，中文候�
     expect(meta.y).toBeLessThan(sample.y);
     expect(accent.y).toBeLessThan(sample.y);
   }
-  // 每個候選項的文字只佔一列。
-  const lines = await page.locator('.candidate-list button').evaluateAll((buttons) => buttons.map((button) => {
-    const range = document.createRange();
-    range.selectNodeContents(button.lastChild!);
-    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+  // 每個候選項可見文字只佔一列；排除色條與隱藏的 (pinned) 標記，另以按鈕高度涵蓋釘選項。
+  const measure = () => page.locator('.candidate-list button').evaluateAll((buttons) => buttons.map((button) => {
+    const rows = new Set<number>();
+    for (const node of button.childNodes) {
+      if (node instanceof Element && node.matches('.swatches, .visually-hidden')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const { top, width } of range.getClientRects()) if (width > 0) rows.add(Math.round(top));
+    }
+    return { rows: rows.size, height: button.getBoundingClientRect().height, pinned: button.hasAttribute('data-pinned') };
   }));
-  expect(lines).toHaveLength(3);
-  expect(Math.max(...lines)).toBe(1);
+  const measured = await measure();
+  expect(measured).toHaveLength(3);
+  expect(Math.max(...measured.map(({ rows }) => rows))).toBe(1);
+  expect(measured.filter(({ pinned }) => pinned)).toHaveLength(1);
+  expect(new Set(measured.map(({ height }) => Math.round(height))).size).toBe(1);
 });
 
 test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => {
@@ -245,13 +253,15 @@ test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => 
   await page.getByLabel('Filter tasks').first().fill('Release');
   await expect(page.getByLabel('Filter tasks').nth(1)).toHaveValue('Release');
 
-  // 較窄時上下排列，釘選的一組在上。
+  // 較窄時上下排列，目前組（Palette 2）在上、釘選組在下。
   await page.setViewportSize({ width: 900, height: 900 });
+  await expect(headings).toHaveText(['Palette 2', 'Palette 1']);
   const top = (await samples.nth(0).boundingBox())!;
   const bottom = (await samples.nth(1).boundingBox())!;
   expect(bottom.x).toBe(top.x);
   expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(headings).toHaveText(['Palette 1', 'Palette 2']);
 
   // 目前組即釘選組時只顯示一份。
   await previous.click();
@@ -267,9 +277,100 @@ test('釘選後兩組並排，同一徽章同高', async ({ context, page }) => 
   await expect(headings).toHaveText(['Palette 3', 'Palette 1']);
   await next.click();
   await expect(headings).toHaveText(['Palette 3', 'Palette 2']);
-  await unpin.click();
+  await page.getByRole('button', { name: 'Unpin Palette 3', exact: true }).click();
   await expect(headings).toHaveText(['Palette 2']);
   await expect(page.getByRole('button', { name: 'Pin for comparison', exact: true })).toBeVisible();
+});
+
+test('釘選可一鍵改釘，並可從其他組取消', async ({ context, page }) => {
+  const output = test.info().outputPath('review-repin');
+  const file = test.info().outputPath('改釘審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(file).href);
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const headings = page.locator('.review h2:visible');
+  const list = page.getByRole('navigation', { name: 'Candidates' });
+  const pinThis = page.getByRole('button', { name: 'Pin this instead', exact: true });
+  const unpinOther = page.getByRole('button', { name: /^Unpin Palette \d$/ });
+
+  await expect(unpinOther).toBeHidden();
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await expect(unpinOther).toBeHidden();
+  await next.click();
+  await expect(pinThis).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unpin Palette 1', exact: true })).toBeVisible();
+  await pinThis.click();
+  await expect(list.getByRole('button', { name: 'Palette 2 (pinned)', exact: true })).toHaveAttribute('data-pinned', '');
+  await expect(list.getByRole('button', { name: 'Palette 1', exact: true })).not.toHaveAttribute('data-pinned', '');
+  await expect(list.locator('[data-pinned]')).toHaveCount(1);
+  await expect(headings).toHaveText(['Palette 2']);
+  await expect(page.getByRole('button', { name: 'Unpin', exact: true })).toBeVisible();
+  await expect(pinThis).toBeHidden();
+  await expect(unpinOther).toBeHidden();
+  await next.click();
+  await expect(headings).toHaveText(['Palette 2', 'Palette 3']);
+  await page.getByRole('button', { name: 'Unpin Palette 2', exact: true }).click();
+  await expect(headings).toHaveText(['Palette 3']);
+  await expect(list.locator('[data-pinned]')).toHaveCount(0);
+});
+
+test('只有一組時釘選後取消不會出錯', async ({ context, page }) => {
+  const output = test.info().outputPath('review-single');
+  const file = test.info().outputPath('單組審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '1', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(pathToFileURL(file).href);
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await expect(page.locator('.unpin-other')).toBeHidden();
+  await page.getByRole('button', { name: 'Unpin', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pin for comparison', exact: true })).toBeVisible();
+  await expect(page.locator('.unpin-other')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('配對審閱的取消按鈕使用 Theme pair 編號', async ({ context, page }) => {
+  const output = test.info().outputPath('review-pair-pin');
+  const file = test.info().outputPath('配對釘選.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--mode', 'both', '--seed', '20261205', '--count', '2', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Unpin Theme pair 1', exact: true })).toBeVisible();
+});
+
+test('窄螢幕目前組在上，跨斷點順序跟著改變', async ({ context, page }) => {
+  const output = test.info().outputPath('review-narrow');
+  const file = test.info().outputPath('窄螢幕審閱.html');
+  const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
+  execFileSync(process.execPath, [cli, 'generate', '--seed', '20261205', '--count', '3', '--out', output]);
+  execFileSync(process.execPath, [cli, 'preview', output, '--layout', 'review', '--out', file]);
+  await context.setOffline(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pathToFileURL(file).href);
+  await page.getByRole('button', { name: 'Pin for comparison', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const articles = page.locator('.review article:visible');
+  await expect(articles).toHaveCount(2);
+  await expect(articles.first().locator('h2')).toHaveText('Palette 2');
+  const box = (await articles.first().locator('.sample').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeLessThan(844);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(articles.first().locator('h2')).toHaveText('Palette 1');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(articles.first().locator('h2')).toHaveText('Palette 2');
 });
 
 test('內嵌比較最多兩欄', async ({ page }) => {

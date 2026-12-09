@@ -372,11 +372,11 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const label = summaries?.find(({ id, mode }) => id === palette.id && mode === palette.mode)?.label ?? `${kind} ${index + 1}`;
     const swatches = (['background', 'surface', 'accent', 'link', 'warning'] as const)
       .map((role) => `<span style="background-color:${simulateHex(palette.tokens[role].hex, vision)}"></span>`).join('');
-    return { position: `${kind} ${index + 1} of ${themes.length}`, content: `<span class="swatches" aria-hidden="true">${swatches}</span>${escapeText(label)}` };
+    return { position: `${kind} ${index + 1} of ${themes.length}`, label: `${kind} ${numbers?.[index] ?? index + 1}`, content: `<span class="swatches" aria-hidden="true">${swatches}</span>${escapeText(label)}` };
   }) : [];
   const views = !review ? `${selector}${compare}` : `${selector}<div class="review"><nav class="candidate-list" aria-label="Candidates">${
-    candidates.map(({ position, content }, index) => `<button type="button" aria-pressed="${index === 0}" data-position="${position}">${content}</button>`).join('')
-  }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button></div>${compare}</div></div>`;
+    candidates.map(({ position, label, content }, index) => `<button type="button" data-label="${label}" aria-pressed="${index === 0}" data-position="${position}">${content}</button>`).join('')
+  }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button><button type="button" class="unpin-other" hidden></button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}</style></head>
@@ -446,6 +446,8 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
   const units = [...compare.children];
   const position = document.querySelector('.position');
   const pin = document.querySelector('.pin');
+  const unpinOther = document.querySelector('.unpin-other');
+  const wide = matchMedia('(min-width: 64rem)');
   // 只有一個標記節點，跟著唯一的釘選項目移動，讓輔助名稱也帶有狀態。
   const note = document.createElement('span');
   note.className = 'visually-hidden';
@@ -460,7 +462,14 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       items[i].setAttribute('aria-pressed', String(i === current));
       if (unit.hidden) unit.querySelector('dialog[open]')?.close();
     });
-    compare.classList.toggle('two-up', pinned !== undefined && pinned !== current);
+    const paired = pinned !== undefined && pinned !== current;
+    compare.classList.toggle('two-up', paired);
+    // 先還原原始順序，再依斷點放置釘選組：並排時在前，上下排列時在目前組之後。
+    for (const unit of units) compare.append(unit);
+    if (paired) units[current][wide.matches ? 'before' : 'after'](units[pinned]);
+    pin.textContent = pinned === undefined ? 'Pin for comparison' : pinned === current ? 'Unpin' : 'Pin this instead';
+    unpinOther.hidden = !paired;
+    if (paired) unpinOther.textContent = 'Unpin ' + items[pinned].dataset.label;
     position.textContent = items[current].dataset.position;
     const box = list.getBoundingClientRect();
     const item = items[current].getBoundingClientRect();
@@ -471,21 +480,25 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
   for (const button of document.querySelectorAll('[data-step]')) {
     button.addEventListener('click', () => show(current + Number(button.dataset.step)));
   }
-  // 最多釘選一組，已有釘選時一律取消；釘選的面板移到最前，讓閱讀順序與左右位置一致。
+  // 最多釘選一組：未釘選時釘目前組，目前即釘選組時取消，否則改釘目前組；標記節點跟著移動。
   pin.addEventListener('click', () => {
-    if (pinned === undefined) {
-      pinned = current;
+    if (pinned !== undefined) items[pinned].removeAttribute('data-pinned');
+    pinned = pinned === current ? undefined : current;
+    if (pinned === undefined) note.remove();
+    else {
       items[pinned].setAttribute('data-pinned', '');
       items[pinned].append(note);
-      compare.prepend(units[pinned]);
-    } else {
-      items[pinned].removeAttribute('data-pinned');
-      note.remove();
-      pinned = undefined;
     }
-    pin.textContent = pinned === undefined ? 'Pin for comparison' : 'Unpin';
     show(current);
   });
+  // 取消另一組的釘選，目前組不變。
+  unpinOther.addEventListener('click', () => {
+    items[pinned].removeAttribute('data-pinned');
+    note.remove();
+    pinned = undefined;
+    show(current);
+  });
+  wide.addEventListener('change', () => show(current));
   list.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
