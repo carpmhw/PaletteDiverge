@@ -44,7 +44,7 @@
     },
     {
       "path": "references/token-contract.md",
-      "sha256": "5bb4aa887c25fd3b3b9758666132bbdc7ced88c2639ee8a44da142c304a2494e"
+      "sha256": "81076f1c34c5e7befc08fd4cceb670b455bcb0444c7f5becc4d8cba39e8eeb31"
     },
     {
       "path": "scripts/color-explore.mjs",
