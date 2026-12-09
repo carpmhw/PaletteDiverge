@@ -582,7 +582,20 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     }
   });
   for (const frame of document.querySelectorAll('.template-frame')) {
-    frame.addEventListener('load', () => fit(frame));
+    // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
+    // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
+    // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
+    frame.addEventListener('load', () => {
+      const doc = frame.contentDocument;
+      doc?.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        const href = link.getAttribute('href');
+        if (href.startsWith('#')) doc.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView();
+      });
+      fit(frame);
+    });
     resized.observe(frame);
   }` : ''}
 </script></body></html>`;

@@ -509,3 +509,21 @@ test('繞過檢查的外部圖片被 CSP 擋下，頁面沒有外部請求完成
   await page.waitForLoadState('networkidle');
   expect(external).toEqual([]);
 });
+
+// CSP 不管導覽：範本內的外部連結（含以字元參照繞過文字檢查者）點擊後不得讓 iframe 前往該網址。
+test('自訂範本內的外部連結不會導覽，# 錨點仍可用', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const template = '<a id="ext" href="&#104;ttps://e.test/x">x</a><a id="local" href="#s">s</a><p id="s">s</p>';
+  const finished: string[] = [];
+  await context.route(/^https?:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: '<p id="foreign">foreign</p>' }));
+  page.on('requestfinished', (request) => finished.push(request.url()));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template }));
+  const frame = page.frameLocator('.template-frame').first();
+  await frame.locator('#ext').click();
+  await page.waitForTimeout(500);
+  expect(finished.filter((url) => url.includes('e.test'))).toEqual([]);
+  await expect(frame.locator('#ext')).toHaveCount(1);
+  await frame.locator('#local').click();
+  await expect(frame.locator('#ext')).toHaveCount(1);
+  await expect(frame.locator('#foreign')).toHaveCount(0);
+});
