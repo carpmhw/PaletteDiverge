@@ -589,6 +589,15 @@ export function App() {
                       : locale === 'zh-TW' ? `已將${activeCaption} 記錄為「${text(decision.status)}」。`
                         : `${activeCaption} recorded as ${decision.status}.`)}</p>
                   </div>}
+                  {/* 播報區放在 hidden 容器之外，檢查頁期間仍在無障礙樹內、內容為空；切回預覽才寫入，才會被播報。空白時不套樣式，不佔間距。無法留在 vision-help 之後，故置於預覽面板最上方。 */}
+                  <p role="status" className={adminLine ? `field-help admin-status${adminLine.failedThemes ? ' error' : ''}` : undefined}>
+                    {adminLine && (adminLine.profiled === adminLine.total ? text('Admin roles: project profile')
+                      : adminLine.profiled === 0 ? text('Admin roles: derived on demand')
+                        : text('Admin roles: project profile for {profiled} of {total}, derived for the rest')
+                          .replace('{profiled}', () => String(adminLine.profiled)).replace('{total}', () => String(adminLine.total)))}
+                    {adminLine && adminLine.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
+                      .replace('{count}', () => String(adminLine.failedThemes)).replace('{ids}', () => adminLine.failedIds.join(', '))}
+                  </p>
                   <div hidden={view === 'inspect'}>
                     <div className="preview-header">
                       <div>
@@ -608,15 +617,6 @@ export function App() {
                     <p id="vision-help" className="field-help">{text(vision === 'original'
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
                       : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
-                    {/* 播報區常駐、只換內容，狀態第一次出現時才會被播報；空白時不套樣式，不佔間距。 */}
-                    <p role="status" className={adminLine ? `field-help admin-status${adminLine.failedThemes ? ' error' : ''}` : undefined}>
-                      {adminLine && (adminLine.profiled === adminLine.total ? text('Admin roles: project profile')
-                        : adminLine.profiled === 0 ? text('Admin roles: derived on demand')
-                          : text('Admin roles: project profile for {profiled} of {total}, derived for the rest')
-                            .replace('{profiled}', () => String(adminLine.profiled)).replace('{total}', () => String(adminLine.total)))}
-                      {adminLine && adminLine.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
-                        .replace('{count}', () => String(adminLine.failedThemes)).replace('{ids}', () => adminLine.failedIds.join(', '))}
-                    </p>
                     {comparisonInfo.length > 0 && <p className="metadata comparison-info">
                       {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}
                     </p>}

@@ -28,7 +28,7 @@ test('後台版型顯示角色來源與推導失敗，其他版型不顯示', as
   await generate(page, '1');
   const line = page.locator('.admin-status');
   // 播報區要先於文字存在，第一次出現的狀態才會被螢幕報讀播報。
-  const region = page.locator('#vision-help + [role="status"]');
+  const region = page.locator('.workspace-panel > [role="status"]');
   await expect(region).toHaveCount(1);
   await expect(region).toBeEmpty();
   await expect(line).toHaveCount(0);
@@ -40,6 +40,9 @@ test('後台版型顯示角色來源與推導失敗，其他版型不顯示', as
   await blackenBackground(page);
   // 檢查頁期間播報區保持常駐但清空，回到預覽才寫入失敗文案。
   await expect(region).toHaveText('');
+  // 播報區要留在無障礙樹內：仍在 DOM，且祖先沒有 [hidden]（否則切回預覽時容器重現與寫入同時發生，不會播報）。
+  await expect(region).toBeAttached();
+  await expect(region.locator('xpath=ancestor-or-self::*[@hidden]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(line).toContainText('with failing checks: admin.navBackground');
   await expect(line).toHaveClass(/\berror\b/);

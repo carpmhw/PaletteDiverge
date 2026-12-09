@@ -202,12 +202,12 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 | 欄位 | 用途 |
 | --- | --- |
 | `textUsage` | 宣告哪些填色角色會當成文字，放在哪些表面上，並檢查對比 |
-| `avoidHues` | 讓指定角色避開某段色相；`roles`（及 `awayFrom`）可用群組 `@accents`（主色、hover、active、次要色、連結、focus ring）與 `@charts`（`chart1`–`chart4`） |
+| `avoidHues` | 讓指定角色避開某段色相；`roles` 可用群組 `@accents`（主色、hover、active、次要色、連結、focus ring）與 `@charts`（`chart1`–`chart4`） |
 | `maxChroma` | 限制角色的彩度上限 |
-| `fixedColors` | 檢查網站上原有的固定色，與生成配色之間的對比是否足夠 |
+| `fixedColors` | 檢查網站上原有的固定色，與生成配色之間的對比是否足夠；`awayFrom`／`minHueDistance` 可用群組 `@accents`、`@charts` |
 | `accentUsage` | `strict`（預設）或 `split`；`split` 讓 `accent` 只當填色，文字改用另外推導的 `accentText`（需搭配 `textUsage.accent`） |
 | `onText` | `tinted` 或不透明 HEX，推導填色上的文字色 `inkOn*`；任一狀態不通過的角色會退回 `on*` 色 |
-| `fixedColors[].textOn` | 檢查印在固定色上的文字（`{ "color": 角色或 HEX, "minContrast": 3\|4.5 }`）；逐候選檢查，不通過時所有候選都被拒絕 |
+| `fixedColors[].textOn` | 檢查印在固定色上的文字（`{ "color": 角色或 HEX, "minContrast": 3\|4.5 }`）；逐候選檢查；`color` 為 HEX 且不通過時，所有候選都被拒絕；為角色時只拒絕該候選 |
 | `roleSet: "admin"` | 以專案設定檔產生側邊欄、狀態色等管理後台角色 |
 
 **CSS 映射檔**（`mapping.json`）把色票角色或固定 HEX 對應到專案原有的 CSS 變數：
