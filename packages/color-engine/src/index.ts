@@ -1,6 +1,6 @@
 export { canonicalHash, canonicalJson, paletteIdentity, seededRandom } from './reproducibility.ts';
 export { generateCandidates, mapToGamut } from './generation.ts';
-export { contrastRatio, contrastUsage, previewPairs, validateTokens } from './contrast.ts';
+export { contrastRatio, contrastUsage, formatRatio, previewPairs, validateTokens } from './contrast.ts';
 export { buildPalette, distance, engineVersion, explore, exploreRequest, importPalette, restorePalette } from './exploration.ts';
 export { exploreThemes, exploreThemeRequest, importThemePair, updateThemePair } from './theme-pairing.ts';
 export type { ThemeResult } from './theme-pairing.ts';

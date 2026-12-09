@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "a9da474c8061770259c9f78ee8c9389b7a854c5488e55e28017a82d8e8ee1fa3",
+  "bundleSha256": "edbc0182a019bd922730a77fd58f23f1b7a5bb1bff5216d22d4fe71603a065bd",
   "resources": [
     {
       "path": "LICENSE",
@@ -24,11 +24,11 @@
     },
     {
       "path": "assets/preview-template.html",
-      "sha256": "7ce73df8731cec87020f3de83f26a3175d343ebbadda2f07cbfdd9bf028e2697"
+      "sha256": "705a8fa93aef7e1a25b035efd69346d0f63d2f4e876c42c41da7da39211b0252"
     },
     {
       "path": "references/accessibility.md",
-      "sha256": "bf75507dae2ba35d96656efc96981d585efe225c030bfc035ab389b5e1b94e1d"
+      "sha256": "4e22d05b7fe859536e61de09c7b27f0df346eb26372ee9af80c2359c4d054c93"
     },
     {
       "path": "references/algorithm.md",
@@ -40,7 +40,7 @@
     },
     {
       "path": "references/integration.md",
-      "sha256": "e6a91a4b476192ae34851b69c95df20cc055946b03c56df772283f5fb6439f03"
+      "sha256": "67cc1f3cf824b7e32c24a31dc4e24c5088812247121c8fd20286bc1a2c61e67d"
     },
     {
       "path": "references/token-contract.md",
@@ -48,7 +48,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "a9da474c8061770259c9f78ee8c9389b7a854c5488e55e28017a82d8e8ee1fa3"
+      "sha256": "edbc0182a019bd922730a77fd58f23f1b7a5bb1bff5216d22d4fe71603a065bd"
     }
   ]
 }

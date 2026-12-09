@@ -1,5 +1,5 @@
 import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
-import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
 import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { AdminRole, CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
@@ -296,17 +296,17 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       : !outcome ? 'Project checks unverified' : outcome.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed';
     const projectRows = outcome?.checks.map((check) => `<li>${escapeText(check.foreground)}${check.background ? ` / ${escapeText(check.background)}` : ''}: `
       + `${check.pass ? 'Pass' : 'Fail'}${check.usage ? ` (${escapeText(check.usage)})` : ''}`
-      + `${check.ratio === undefined ? '' : ` · ${check.ratio.toFixed(2)} / ${check.required}:1`}`
+      + `${check.ratio === undefined ? '' : ` · ${formatRatio(check.ratio)} / ${check.required}:1`}`
       + `${check.reason ? ` · ${escapeText(check.reason)}` : ''}</li>`).join('');
     const checks = componentChecks(palette, outcome, admin[index]?.checks);
     // 同一元件有多個底色時，任一列未達標就不能標示通過。
     const mark = (component: ComponentCheck['component']) =>
       checks.every((check) => check.component !== component || check.pass) ? '✓' : '✗';
     const accentText = checks.filter(({ component }) => component === 'accentAsText');
-    const lowest = Math.min(...accentText.map(({ ratio }) => ratio)).toFixed(2);
+    const lowest = formatRatio(Math.min(...accentText.map(({ ratio }) => ratio)));
     // 主色可作填色不代表可作文字，兩者分開陳述，並註明文字數字是否經專案檢查。
     const accentUsage = `<p class="meta accent-usage">Accent: fill ${mark('primaryButton')} · `
-      + (accentText[0].foreground === 'accentText'
+      + (outcome?.derivedTokens?.accentText !== undefined && outcome.derivedTokens.accentText !== palette.tokens.accent.hex
         ? `fill only, text uses accentText (lowest ${lowest}:1 ${mark('accentAsText')})`
         : accentText[0].source === 'project'
           ? `text checked on ${accentText.map(({ background }) => escapeText(background)).join('/')}, lowest ${lowest}:1 ${mark('accentAsText')}`
@@ -318,7 +318,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + '<th scope="col">Ratio</th><th scope="col">Required</th><th scope="col">Result</th></tr></thead><tbody>'
       + checks.map(({ component, foreground, background, ratio, required, source, pass }) =>
         `<tr><th scope="row">${component === 'fixedColor' ? `Fixed color · ${escapeText(foreground)}` : componentLabels[component]}</th>`
-        + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${ratio.toFixed(2)}</td><td>${required}:1</td>`
+        + `<td>${escapeText(foreground)} / ${escapeText(background)}</td><td>${formatRatio(ratio)}</td><td>${required}:1</td>`
         + `<td>${source === 'reference' ? 'Reference · not checked' : pass ? 'Pass' : 'Fail'}</td></tr>`).join('')
       + '</tbody></table></div>';
     const details = `${summary ? `<p class="meta">${escapeText(summary.label)}${summary.nearest ? ` · Nearest distance ${summary.nearest.distance.toFixed(3)}` : ''}</p>` : ''}`
@@ -332,7 +332,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>
-      `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${check.ratio.toFixed(2)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
+      `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${formatRatio(check.ratio)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
     ).join('');
     const origin = `<p class="meta">Seed: ${escapeText(palette.seed)} · Engine: ${escapeText(palette.engineVersion)}</p>`;
     const contrastReport = `<details class="report"><summary>Contrast report</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Contrast report">

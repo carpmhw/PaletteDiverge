@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adminRolesFor, componentChecks, explore, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { adminRolesFor, componentChecks, explore, formatRatio, importPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
 
@@ -109,7 +109,7 @@ test('split 的元件對照、摘要與主色行都改用 accentText', () => {
   expect(summarizeCandidates([palette], 'en', [project])[0].accentText)
     .toEqual({ source: 'project', minRatio: Math.min(...ratios), pass: true });
   const html = renderPreview([palette], false, undefined, { template: 'admin', project: [project] });
-  expect(html).toContain(`Accent: fill ✓ · fill only, text uses accentText (lowest ${Math.min(...ratios).toFixed(2)}:1 ✓) · links use link ✓`);
+  expect(html).toContain(`Accent: fill ✓ · fill only, text uses accentText (lowest ${formatRatio(Math.min(...ratios))}:1 ✓) · links use link ✓`);
   // 只有 accentText 的報告不算帶有後台角色，版型仍須即時推導。
   expect(html).toContain('19 admin roles derived on demand');
 });

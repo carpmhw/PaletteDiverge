@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { canonicalJson } from '../../packages/color-engine/src/index.ts';
+import { canonicalJson, formatRatio } from '../../packages/color-engine/src/index.ts';
 
 test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ context, page }) => {
   await page.goto('/');
@@ -154,4 +154,19 @@ test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bu
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: test.info().outputPath('dual-mobile.png'), fullPage: true });
+});
+
+// 檢查頁的對比表顯示無條件捨去的數字；JSON 內仍是原值，兩者以 formatRatio 對照。
+test('檢查頁的對比值無條件捨去，與四捨五入不同', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Preview palette/ })).toHaveCount(12);
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const request = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  const palette = JSON.parse(await readFile((await (await request).path())!, 'utf8')) as { contrast: { ratio: number }[] };
+  const index = palette.contrast.findIndex(({ ratio }) => formatRatio(ratio) !== ratio.toFixed(2));
+  expect(index).toBeGreaterThanOrEqual(0);
+  const ratio = palette.contrast[index].ratio;
+  await expect(page.getByRole('region', { name: 'Contrast matrix' }).locator('tbody tr').nth(index).locator('td').nth(2)).toHaveText(formatRatio(ratio));
 });

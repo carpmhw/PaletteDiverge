@@ -9,7 +9,7 @@ import { adminRoles, integrationReportSchema, parseCssMapping, parseExplorationR
 import type { IntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
 import { renderPreview } from '../../packages/preview-components/src/index.ts';
-import { componentChecks, contrastRatio, explore, exploreThemes, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { componentChecks, contrastRatio, explore, exploreThemes, formatRatio, importPalette, inspectProjectPalette, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
 import { collectCandidates } from '../../packages/color-engine/src/exploration.ts';
 import { projectContrast, projectSurfaceColor } from '../../packages/color-engine/src/contrast.ts';
 import { canonicalHash } from '../../packages/color-engine/src/reproducibility.ts';
@@ -383,6 +383,59 @@ test('split 的 accentText 可映射匯出，並可與後台角色並存', () =>
   }
 });
 
+const dProfile: IntegrationProfile = parseIntegrationProfile({ schemaVersion: 1, modes: { dark: {
+  roleSet: 'admin', textUsage: { accent: ['background', 'surface', 'surfaceRaised'] }, accentUsage: 'split', onText: 'tinted',
+  avoidHues: [
+    { id: 'avoid-tape-yellow', roles: ['@accents', '@charts'], from: 60, to: 110 },
+    { id: 'reserve-success', roles: ['accent', 'background', 'surface'], from: 130, to: 160 },
+    { id: 'reserve-danger', roles: ['accent', 'background', 'surface'], from: 10, to: 40 }],
+  maxChroma: { background: 0.05, surface: 0.05 },
+  fixedColors: [
+    { id: 'address-tape', hex: '#f6e27a', on: ['surface', 'background'], minContrast: 3, awayFrom: ['accent', 'link'],
+      minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
+    { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
+} } });
+const dCandidate = (accent: string) => {
+  const result = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12, candidates: 512, integration: dProfile });
+  const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
+  expect(index).toBeGreaterThanOrEqual(0);
+  return { palette: result.palettes[index], report: result.integration!.palettes[index] };
+};
+
+test('主色在每個底色都合格時，accentText 直接沿用主色', () => {
+  const { report } = dCandidate('#00e0ff');
+  expect(report.derivedTokens?.accentText).toBe('#00e0ff');
+  const row = report.checks.find(({ id }) => id === 'textUsage.accent.surface')!;
+  expect(row).toMatchObject({ usage: 'text', required: 4.5, pass: true });
+  expect(row).not.toHaveProperty('reason');
+  const rows = report.checks.filter(({ id }) => id.startsWith('textUsage.accentText.'));
+  expect(rows).toHaveLength(3);
+  for (const text of rows) expect(text.ratio).toBe(report.checks.find(({ id }) => id === `textUsage.accent.${text.background}`)!.ratio);
+});
+
+test('主色未在每個底色合格時，仍推導不同的 accentText 並記為 fill only', () => {
+  const { report } = dCandidate('#008aca');
+  expect(report.derivedTokens?.accentText).not.toBe('#008aca');
+  const rows = report.checks.filter(({ id }) => id.startsWith('textUsage.accentText.'));
+  expect(rows).toHaveLength(3);
+  for (const row of rows) expect(row.ratio).toBeGreaterThanOrEqual(4.5);
+  expect(report.checks.find(({ id }) => id === 'textUsage.accent.surface')).toMatchObject({
+    usage: 'fill', pass: true, reason: 'Fill only; use accentText for text.' });
+});
+
+test('主色只有部分底色合格時推導不同的 accentText', () => {
+  const { palette } = dCandidate('#00e0ff');
+  const adjusted = importPalette({ ...palette, tokens: { ...palette.tokens,
+    surface: { ...palette.tokens.surface, hex: '#4a8a9a' } } });
+  const { checks, derivedTokens } = inspectProjectPalette(adjusted, { schemaVersion: 1, modes: { dark: {
+    textUsage: { accent: ['background', 'surface'] }, accentUsage: 'split' } } });
+  const accentRows = checks.filter(({ id }) => id.startsWith('textUsage.accent.') && !id.includes('accentText'));
+  expect(accentRows.some(({ ratio }) => ratio! < 4.5)).toBe(true);
+  expect(accentRows.find(({ background }) => background === 'background')!.ratio).toBeGreaterThanOrEqual(4.5);
+  expect(derivedTokens?.accentText).not.toBe('#00e0ff');
+  expect(accentRows.every(({ reason }) => reason === 'Fill only; use accentText for text.')).toBe(true);
+});
+
 test('找不到合格 accentText 時檢查失敗', () => {
   const [source] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
   const palette = importPalette({ ...source, tokens: { ...source.tokens,
@@ -496,7 +549,7 @@ test('不寫組頁腳本即可重現 verifyTest C 的示範', () => {
         const source = component === 'Link text' || component === 'Primary button text' ? requiredChecks : projectChecks;
         const check = source.find((entry: { foreground: string; background?: string; state?: string }) =>
           entry.foreground === foreground && entry.background === background && (entry.state ?? 'default') === 'default');
-        expect(ratio, `${name} ${foreground} / ${background}`).toBe(check.ratio.toFixed(2));
+        expect(ratio, `${name} ${foreground} / ${background}`).toBe(formatRatio(check.ratio));
       }
     }
   } finally {

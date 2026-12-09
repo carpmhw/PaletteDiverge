@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { engineVersion, explore, exploreThemes, importPalette, importThemePair, summarizeCandidates } from '../../packages/color-engine/src/index.ts';
+import { parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 import { adminThemeSummary, renderPreview } from '../../packages/preview-components/src/index.ts';
 
 const request = { schemaVersion: 1, mode: 'dark', seed: '20261205', count: 12 } as const;
@@ -13,10 +14,35 @@ test('離線預覽列出元件對照，嵌入版只有主色行', () => {
   expect(file).toContain('(reference, not checked)');
   expect(file).toContain('<caption>Component checks</caption>');
   expect(file).toContain('<p class="meta accent-usage">Accent: fill ✓ · text 3.02:1 ✗ (reference, not checked) · links use link ✓</p>');
-  expect(file).toContain('<th scope="row">Accent as text</th><td>accent / surface</td><td>3.31</td><td>4.5:1</td><td>Reference · not checked</td>');
+  expect(file).toContain('<th scope="row">Accent as text</th><td>accent / surface</td><td>3.30</td><td>4.5:1</td><td>Reference · not checked</td>');
   const embedded = renderPreview([palette], true);
   expect(embedded).toContain('class="meta accent-usage"');
   expect(embedded).not.toContain('component-checks');
+});
+
+test('split 時主色已合格不稱 fill only，未合格才稱 fill only', () => {
+  const profile = parseIntegrationProfile({ schemaVersion: 1, modes: { dark: {
+    roleSet: 'admin', textUsage: { accent: ['background', 'surface', 'surfaceRaised'] }, accentUsage: 'split', onText: 'tinted',
+    avoidHues: [
+      { id: 'avoid-tape-yellow', roles: ['@accents', '@charts'], from: 60, to: 110 },
+      { id: 'reserve-success', roles: ['accent', 'background', 'surface'], from: 130, to: 160 },
+      { id: 'reserve-danger', roles: ['accent', 'background', 'surface'], from: 10, to: 40 }],
+    maxChroma: { background: 0.05, surface: 0.05 },
+    fixedColors: [
+      { id: 'address-tape', hex: '#f6e27a', on: ['surface', 'background'], minContrast: 3, awayFrom: ['accent', 'link'],
+        minHueDistance: 40, textOn: { color: '#2b2300', minContrast: 4.5 } },
+      { id: 'address-tape-private', hex: '#f4d3d0', on: ['surface'], minContrast: 3, textOn: { color: '#3a1714', minContrast: 4.5 } }],
+  } } });
+  const result = explore({ ...request, candidates: 512, integration: profile });
+  const line = (accent: string) => {
+    const index = result.palettes.findIndex(({ tokens }) => tokens.accent.hex === accent);
+    expect(index).toBeGreaterThanOrEqual(0);
+    return renderPreview([result.palettes[index]], false, undefined, { project: [result.integration!.palettes[index]] })
+      .match(/<p class="meta accent-usage">.*?<\/p>/)![0];
+  };
+  expect(line('#00e0ff')).toContain('text checked on background/surface/surfaceRaised');
+  expect(line('#00e0ff')).not.toContain('fill only');
+  expect(line('#008aca')).toContain('fill only, text uses accentText');
 });
 
 test('雙主題兩側都有元件對照', () => {
@@ -113,7 +139,19 @@ test('grid 輸出不含審閱版面，且與加入審閱版面前逐位元相同
   }
   // 基準取自 0b3b054 的 renderPreview；版號隨發佈變動，雜湊前先固定。刻意修改 grid 版面時才更新。
   const stable = renderPreview(palettes).replaceAll(`Engine: ${engineVersion}`, 'Engine: x');
-  expect(createHash('sha256').update(stable).digest('hex')).toBe('9779d681d3f6f33181c8f2e91f2919c649c9bb50e0fbf89e5b45d40f42b524a4');
+  expect(createHash('sha256').update(stable).digest('hex')).toBe('e7489942165ee4279d09705b57b837de49ae6b694c7fcd763594b62d8da2083e');
+});
+
+test('顯示的對比值無條件捨去，未達標的 4.4965 不會顯示成 4.50', () => {
+  const [source] = explore({ ...request, count: 1 }).palettes;
+  const { tokens } = source;
+  // 主色 #008cb5 在 #001d27 上為 4.4965；三個底色都設為同色，最低值行與對照表才會一致。
+  const edge = importPalette({ ...source, tokens: { ...tokens, accent: { ...tokens.accent, hex: '#008cb5' },
+    background: { ...tokens.background, hex: '#001d27' }, surface: { ...tokens.surface, hex: '#001d27' }, surfaceRaised: { ...tokens.surfaceRaised, hex: '#001d27' } } });
+  const html = renderPreview([edge]);
+  expect(html).toContain('<td>accent / surface</td><td>4.49</td><td>4.5:1</td><td>Reference · not checked</td>');
+  expect(html).toMatch(/class="meta accent-usage">[^<]*text 4\.49:1 ✗/);
+  expect(html).not.toContain('4.50');
 });
 
 test('review 版面保留相同的元件對照數字，並以候選清單切換', () => {
