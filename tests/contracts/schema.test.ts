@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import {
+  ContractError,
   fingerprintSchema,
+  locksSchema,
+  parseAnchorsFile,
   paletteSchema,
   parseExplorationRequest,
   resultSchema,
@@ -61,4 +64,17 @@ test('空結果須提供完整 diagnostics，無法將任意物件當 palette', 
   expect(resultSchema.safeParse({ palettes: [], diagnostics }).success).toBe(true);
   expect(resultSchema.safeParse({ palettes: [], diagnostics: { ...diagnostics, valid: -1 } }).success).toBe(false);
   expect(paletteSchema.safeParse({ id: 'incomplete', tokens: {} }).success).toBe(false);
+});
+
+test('參考色檔接受 HEX 陣列或色彩資料集物件，資料集套用與 Explorer 相同的限制', () => {
+  expect(parseAnchorsFile(['#AABBCC'])).toEqual(['#aabbcc']);
+  expect(parseAnchorsFile({ colors: ['#5e6ad2'], source: 's', license: 'l' })).toEqual(['#5e6ad2']);
+  for (const invalid of [{ colors: [] }, { colors: ['#5e6ad2ff'] }, { colors: Array(33).fill('#5e6ad2') }, { source: 's' }]) {
+    expect(() => parseAnchorsFile(invalid)).toThrow(ContractError);
+  }
+});
+
+test('鎖色只接受已知角色', () => {
+  expect(locksSchema.safeParse({ border: '#000000' }).success).toBe(false);
+  expect(locksSchema.safeParse({ surface: '#141517' }).success).toBe(true);
 });

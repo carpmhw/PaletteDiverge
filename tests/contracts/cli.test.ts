@@ -186,3 +186,22 @@ test('preview --template 讀取自訂範本檔，並在不合規或缺少 review
     rmSync(directory, { recursive: true, force: true });
   }
 }, cliTimeout);
+
+test('generate --anchors 接受色彩資料集物件，拒絕空的 colors', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'palette-anchors-'));
+  const run = (...args: string[]) => spawnSync(process.execPath, [entry, ...args], { cwd: directory, encoding: 'utf8' });
+  try {
+    writeFileSync(join(directory, 'anchors.json'), JSON.stringify({ colors: ['#5e6ad2'], source: 's', license: 'l' }));
+    const flags = ['generate', '--mode', 'dark', '--seed', '20261211', '--count', '1', '--anchors', 'anchors.json'];
+    expect(run(...flags, '--out', 'out').status).toBe(0);
+    expect(existsSync(join(directory, 'out', 'anchor-report.json'))).toBe(true);
+    writeFileSync(join(directory, 'anchors.json'), JSON.stringify({ colors: [] }));
+    expect(run(...flags, '--out', 'empty').status).toBe(2);
+    writeFileSync(join(directory, 'anchors.json'), JSON.stringify({ colors: ['#5e6ad2ff'] }));
+    const translucent = run(...flags, '--out', 'translucent');
+    expect(translucent.status).toBe(2);
+    expect(translucent.stderr).toContain('#RRGGBB');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, cliTimeout);

@@ -68,7 +68,7 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 | `--mode dark\|light\|both` | 預設 `dark`；`both` 搭配 `--pairing paired\|independent` |
 | `--candidates` / `--count` | 嘗試生成的組數（預設 512，1–4096）／最多回傳組數（預設 12，1–32） |
 | `--harmony`、`--min-distance` | 色彩和諧方式；候選間的最小差異（預設 0.06） |
-| `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；HEX 陣列形式的參考色（雙主題需 `paired`） |
+| `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；參考色可為 HEX 陣列或色彩資料集 `{ colors, source, license }`（雙主題需 `paired`） |
 | `--exclude <JSON>`、`--history <file>` | 排除指定 fingerprint 或歷史中已拒絕的候選；`--ignore-history` 略過歷史檔 |
 | `--integration <file>` | 套用專案設定檔，見[專案整合](#專案整合) |
 | `--summary`、`--lang en\|zh-TW` | 附上候選摘要與其語言 |
@@ -90,6 +90,8 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 node apps/cli/src/index.ts extract inspiration.webp --seed 20261205 --count 5 --out anchors.json
 node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out ./palette-output
 ```
+
+**從風格參考開始**：[`examples/references/`](examples/references/) 有 10 組常見設計語言的背景、卡片、邊框鎖色與強調色，可直接傳給 `--locks`／`--anchors`。
 
 **預覽**：`--layout grid`（預設）列出全部候選，`review` 一次一組並可釘選比較；`--template` 可選 `dashboard`、`admin`、`content` 或自訂 HTML 檔。
 
@@ -206,6 +208,7 @@ packages/palette-export/  CSS、JSON、DTCG、DESIGN.md 匯出
 packages/preview-components/  預覽模板
 skills/color-exploration/ Agent Skill
 examples/explorer/        Explorer 範例檔
+examples/references/      風格參考的鎖色與參考色
 tests/contracts/、tests/e2e/  Vitest 契約測試、Playwright 驗收
 ```
 
