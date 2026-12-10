@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "modes": {
+    "dark": {
+      "textUsage": { "accent": ["surface"] },
+      "avoidHues": [{ "id": "keep-links-off-red", "roles": ["link"], "from": 350, "to": 20 }],
+      "maxChroma": { "background": 0.05 },
+      "fixedColors": [{ "id": "highlight-tag", "hex": "#f6e27a", "on": ["surface"], "minContrast": 3 }]
+    },
+    "light": {
+      "maxChroma": { "background": 0.03 },
+      "fixedColors": [{ "id": "highlight-tag", "hex": "#8a6d00", "on": ["background"], "minContrast": 4.5 }]
+    }
+  }
+}

@@ -163,6 +163,9 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 - **比較**：勾選最多四個候選，再按比較並排顯示；並排最多兩欄，其餘往下排，下方還有候選時會提示。手機一次顯示一組，用分段按鈕切換。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML（包含全部勾選的候選）。
 - **檢查**：選擇模式、編輯後重新驗證，或複製、下載 token。在檢查中改過顏色的色票視為另一組，不沿用原本的決策狀態。
 - **輔助工具**：頁面下方可展開「歷史紀錄工具」（搜尋、開啟、刪除、匯入匯出歷史 JSON、清空）、「圖片取色工具」（從本機圖片取參考色）與「色彩資料集工具」（見下節）。
+
+> [!TIP]
+> [`examples/explorer/`](examples/explorer/) 為每個會讀檔的工具準備了範例：色票、雙主題配對、專案設定、CSS 映射、色彩資料集、歷史紀錄與取色圖片，可直接載入試用，也可當成格式參考。
 - **色覺模擬**：protan、deutan、tritan 模擬會標出圖表中可能難以分辨的類別。模擬不會修改原始 tokens 或對比報告，也不能當作診斷工具。
 - **介面語言**：可切換繁體中文或英文，瀏覽器會記住你的選擇。桌面版的色票清單與預覽並排顯示，手機版則分成多個分頁。
 
@@ -358,6 +361,7 @@ packages/
   palette-export/       CSS、JSON、DTCG、DESIGN.md 匯出
   preview-components/   預覽模板元件
 skills/color-exploration/  Agent Skill（打包後的單檔腳本與參考文件）
+examples/explorer/      Explorer 各工具的範例檔
 scripts/                Skill 打包、覆蓋率、安裝與部署驗收、發佈版號腳本
 tests/
   contracts/            Vitest 契約測試
