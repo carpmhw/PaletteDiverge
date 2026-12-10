@@ -199,6 +199,14 @@ const templateStyles = `
   /* 固定保留捲軸空間：傳統捲軸下，外框變寬→縮放後變高→頁面出現捲軸→外框變窄→變矮→捲軸消失，會來回振盪。 */
   html { scrollbar-gutter: stable; }
   .template-frame > iframe { display: block; border: 0; transform-origin: 0 0; }
+  /* 原尺寸對話框：標題列固定，只有範本區捲動。display 只在開啟時設定，避免蓋掉關閉狀態的隱藏。 */
+  .full-size { padding: 0; background: #18181b; color: #f3f3f5; border: 1px solid #707076; }
+  .full-size[open] { display: flex; flex-direction: column; }
+  .full-size header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem .75rem; }
+  .full-size h3 { margin: 0; font-size: 1rem; }
+  .full-size-scroll { overflow: auto; min-block-size: 0; }
+  .full-size iframe { display: block; border: 0; }
+  :is(.open-full, .full-size button) { font: inherit; padding: .35em .65em; min-block-size: 2.25rem; cursor: pointer; }
   .fixed-colors { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 `;
 
@@ -405,7 +413,12 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const fixed = new Map(custom ? outcome?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
     const fixedLine = fixed.size ? `<p class="meta fixed-colors">${Array.from(fixed, ([name, hex]) =>
       `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join(' ')}</p>` : '';
-    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
+    // 原尺寸檢視刻意留在同頁：新分頁是頂層頁面，沒有沙箱與連結攔截。放在單位內，既有的開啟中對話框防護與隱藏時關閉同樣適用。
+    // iframe 開啟時才由 script 建立，避免每組的 srcdoc 在檔案中重複一份。
+    const openFull = custom ? '<button type="button" class="open-full" hidden>Open at full size</button>' : '';
+    const fullSize = custom ? `<dialog class="full-size" aria-labelledby="full-size-${index}"><header><h3 id="full-size-${index}">${heading} full size</h3>`
+      + '<form method="dialog"><button>Close</button></form></header><div class="full-size-scroll" tabindex="0" role="region" aria-label="Full size template"></div></dialog>' : '';
+    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}${openFull}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div>${fullSize}</article>`;
     return `${article}
       ${origin}
       ${content}
@@ -576,17 +589,21 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
   });
   show(0);` : ''}${custom ? `
   // iframe 維持設計寬度、高度設成該寬度下的內容高度，框內不需捲動；先歸零再量，內容變矮時才會跟著縮。
-  // 外框寬度即可用寬度，依比例縮小 iframe（不放大），外框高度跟著縮放後的高度，版面不留空白。
+  const stretch = (frame, root) => {
+    frame.style.blockSize = '0';
+    frame.style.blockSize = root.scrollHeight + 'px';
+  };
+  // 外框寬度即可用寬度，依比例縮小 iframe（不放大），外框高度跟著縮放後的高度，版面不留空白；有縮小才提供原尺寸檢視。
   // 隱藏的組寬度為 0，不量；顯示時寬度改變，由觀察器補量。offsetWidth 不受 transform 影響，即設計寬度。
   const fit = (box) => {
     const frame = box.firstElementChild;
     const root = frame.contentDocument?.documentElement;
     if (!root || box.clientWidth === 0) return;
     const scale = Math.min(1, box.clientWidth / frame.offsetWidth);
-    frame.style.blockSize = '0';
-    frame.style.blockSize = root.scrollHeight + 'px';
+    stretch(frame, root);
     frame.style.transform = scale < 1 ? 'scale(' + scale + ')' : '';
     box.style.blockSize = root.scrollHeight * scale + 'px';
+    box.closest('article').querySelector('.open-full').hidden = scale === 1;
   };
   // 觀察外框，視窗縮放、切換組別、釘選並排與 Preview mode 切換都會改變其寬度；高度是 fit 自己設的，不據此重量以免循環。
   const widths = new WeakMap();
@@ -597,28 +614,45 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       fit(target);
     }
   });
+  // 縮放版與原尺寸版共用：每個範本 iframe 載入後都要攔截連結，再依各自版面調整高度。
+  // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
+  // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
+  // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
+  const prepare = (frame, size) => frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    doc?.addEventListener('click', (event) => {
+      // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
+      const link = event.target.closest('a[href], a[*|href], area[href]');
+      if (!link) return;
+      event.preventDefault();
+      const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      if (!href.startsWith('#')) return;
+      // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
+      let id = href.slice(1);
+      try { id = decodeURIComponent(id); } catch {}
+      (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
+    });
+    size(doc);
+  });
   for (const box of document.querySelectorAll('.template-frame')) {
     const frame = box.firstElementChild;
-    // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
-    // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
-    // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
-    frame.addEventListener('load', () => {
-      const doc = frame.contentDocument;
-      doc?.addEventListener('click', (event) => {
-        // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
-        const link = event.target.closest('a[href], a[*|href], area[href]');
-        if (!link) return;
-        event.preventDefault();
-        const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        if (!href.startsWith('#')) return;
-        // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
-        let id = href.slice(1);
-        try { id = decodeURIComponent(id); } catch {}
-        (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
-      });
-      fit(box);
-    });
+    prepare(frame, () => fit(box));
     resized.observe(box);
+    const article = box.closest('article');
+    const dialog = article.querySelector('.full-size');
+    // 每次開啟都複製縮放版的 iframe，srcdoc、沙箱與設計寬度必然一致；只清掉縮放用的行內樣式。
+    // 關閉後焦點由原生 dialog 還給觸發按鈕。
+    article.querySelector('.open-full').addEventListener('click', () => {
+      const full = frame.cloneNode();
+      full.removeAttribute('style');
+      prepare(full, (doc) => {
+        stretch(full, doc.documentElement);
+        // 框內的按鍵不會傳到外層，焦點在範本內時由這裡讓 Escape 關閉對話框。
+        doc.addEventListener('keydown', (event) => { if (event.key === 'Escape') dialog.close(); });
+      });
+      dialog.querySelector('.full-size-scroll').replaceChildren(full);
+      dialog.showModal();
+    });
   }` : ''}
 </script></body></html>`;
 }

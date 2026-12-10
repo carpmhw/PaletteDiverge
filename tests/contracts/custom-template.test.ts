@@ -162,3 +162,13 @@ test('沒帶自訂範本時 templateWidth 不影響輸出', () => {
     expect(renderPreview(palettes, false, undefined, { ...options, templateWidth: 390 })).toBe(renderPreview(palettes, false, undefined, options));
   }
 });
+
+test('只有自訂範本保留捲軸空間並提供原尺寸檢視', () => {
+  const { palettes } = explore({ ...request, count: 3 });
+  const plain = renderPreview(palettes, false, undefined, { layout: 'review' });
+  const custom = renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>' });
+  for (const marker of ['scrollbar-gutter: stable', 'Open at full size']) {
+    expect(custom).toContain(marker);
+    expect(plain).not.toContain(marker);
+  }
+});

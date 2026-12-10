@@ -613,3 +613,88 @@ test('自訂範本內的影像地圖與 SVG 連結不會導覽，name 錨點仍�
   await expect(frame.locator('#img')).toHaveCount(1);
   await expect(frame.locator('#foreign')).toHaveCount(0);
 });
+
+test('縮放的範本可在同頁以原尺寸檢視，關閉後焦點回到觸發按鈕', async ({ context, page }) => {
+  const output = test.info().outputPath('full-size');
+  const run = (...args: string[]) => execFileSync(process.execPath, [cliEntry, ...args]);
+  run('generate', '--mode', 'dark', '--seed', '20261205', '--count', '3', '--out', output);
+  run('preview', output, '--layout', 'review', '--template', fixture('review-template-equipment.html'), '--out', join(output, 'review.html'));
+  await context.setOffline(true);
+  const external: string[] = [];
+  page.on('requestfinished', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(pathToFileURL(join(output, 'review.html')).href);
+  const trigger = page.getByRole('button', { name: 'Open at full size' });
+  const dialog = page.getByRole('dialog', { name: 'Palette 1 full size' });
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(true);
+  // 原寬、不縮放、高度等於內容高度，由對話框內的容器捲動；srcdoc 與沙箱和縮放版相同。
+  const scaled = page.locator('article:visible .template-frame > iframe');
+  await expect.poll(() => dialog.locator('iframe').evaluate((frame: HTMLIFrameElement) => ({
+    innerWidth: frame.contentWindow!.innerWidth, width: frame.getBoundingClientRect().width,
+    fits: Math.abs(frame.offsetHeight - frame.contentDocument!.documentElement.scrollHeight) <= 2,
+  }))).toEqual({ innerWidth: 1280, width: 1280, fits: true });
+  await expect(dialog.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin');
+  expect(await dialog.locator('iframe').getAttribute('srcdoc')).toBe(await scaled.getAttribute('srcdoc'));
+  const scroller = dialog.getByRole('region', { name: 'Full size template' });
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight && getComputedStyle(element).overflow === 'auto')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  // 焦點在範本內時 Escape 也要能關閉。
+  await trigger.click();
+  await dialog.frameLocator('iframe').locator('input').first().click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  // 開啟中跨斷點不重排，對話框仍是 modal。
+  await page.getByRole('button', { name: 'Pin for comparison' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  // 新顯示那組的按鈕要等量完比例才出現，兩顆都在才點得到目前組的。
+  await expect(trigger).toHaveCount(2);
+  await trigger.last().click();
+  const second = page.getByRole('dialog', { name: 'Palette 2 full size' });
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(second).toBeVisible();
+  expect(await second.evaluate((element) => element.matches(':modal'))).toBe(true);
+  expect(external).toEqual([]);
+});
+
+test('可用寬度足夠時不顯示原尺寸按鈕，視窗變窄開始縮放才顯示', async ({ page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>', templateWidth: 600 }));
+  await expect.poll(async () => (await measureTemplates(page))[0]?.scale).toBe(1);
+  const trigger = page.getByRole('button', { name: 'Open at full size' });
+  await expect(trigger).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(trigger).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(trigger).toBeHidden();
+});
+
+test('原尺寸對話框內的外部連結不會導覽，# 錨點捲動對話框內容', async ({ context, page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  const template = '<a id="ext" href="&#104;ttps://e.test/x">x</a><a id="local" href="#s">s</a><div style="height:3000px"></div><p id="s">s</p>';
+  const finished: string[] = [];
+  await context.route(/^https?:\/\//, (route) => route.fulfill({ contentType: 'text/html', body: '<p id="foreign">foreign</p>' }));
+  page.on('requestfinished', (request) => finished.push(request.url()));
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: template }));
+  await page.getByRole('button', { name: 'Open at full size' }).click();
+  const dialog = page.getByRole('dialog');
+  const frame = dialog.frameLocator('iframe');
+  await frame.locator('#ext').click();
+  await page.waitForTimeout(500);
+  expect(finished.filter((url) => url.includes('e.test'))).toEqual([]);
+  await expect(frame.locator('#ext')).toHaveCount(1);
+  await frame.locator('#local').click();
+  await expect.poll(() => dialog.getByRole('region', { name: 'Full size template' }).evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
+  await expect(frame.locator('#foreign')).toHaveCount(0);
+});
