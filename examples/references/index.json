@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "seed": "20261211",
+  "references": [
+    {
+      "id": "precise-dark",
+      "mode": "dark",
+      "count": 3,
+      "anchors": true
+    },
+    {
+      "id": "monochrome",
+      "mode": "dark",
+      "count": 2,
+      "anchors": false
+    },
+    {
+      "id": "fintech-grid",
+      "mode": "light",
+      "count": 2,
+      "anchors": false
+    },
+    {
+      "id": "warm-document",
+      "mode": "light",
+      "count": 3,
+      "anchors": true
+    },
+    {
+      "id": "airy-gallery",
+      "mode": "light",
+      "count": 2,
+      "anchors": false
+    },
+    {
+      "id": "industrial-hardware",
+      "mode": "light",
+      "count": 3,
+      "anchors": true
+    },
+    {
+      "id": "dark-glass",
+      "mode": "dark",
+      "count": 2,
+      "anchors": false
+    },
+    {
+      "id": "dot-matrix",
+      "mode": "dark",
+      "count": 3,
+      "anchors": true
+    },
+    {
+      "id": "mood-pastel",
+      "mode": "light",
+      "count": 2,
+      "anchors": false
+    },
+    {
+      "id": "swiss-functional",
+      "mode": "light",
+      "count": 2,
+      "anchors": false
+    }
+  ]
+}
