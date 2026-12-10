@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
-import { harmonySchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
-import type { History, HistoryStatus, IntegrationProfile, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { harmonySchema, locksSchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
+import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
@@ -33,7 +33,11 @@ function candidateKey(theme: Candidate) {
 // 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
-  const [locks, setLocks] = useState({ background: '', accent: '' });
+  const [locks, setLocks] = useState<Locks>({});
+  const [lockError, setLockError] = useState('');
+  // 手動欄位清空後會留下空字串；只有非空的值才送出並算作已啟用。
+  const activeLocks = Object.entries(locks).filter((entry): entry is [string, string] => Boolean(entry[1]));
+  const otherLocks = activeLocks.filter(([role]) => role !== 'background' && role !== 'accent');
   const [{ palettes, inspected }, setCandidates] = useState<{ palettes: Candidate[]; inspected: number }>({ palettes: [], inspected: 0 });
   const [mode, setMode] = useState<ThemeRequest['mode']>('dark');
   const [pairing, setPairing] = useState<ThemePair['strategy']>('paired');
@@ -223,9 +227,7 @@ export function App() {
       ...(excluded && { exclude: excluded }),
       ...(anchors.length && (mode !== 'both' || pairing === 'paired') && { anchors }),
       ...(integration && { integration }),
-      locks: locks.background || locks.accent
-        ? { ...(locks.background && { background: locks.background }), ...(locks.accent && { accent: locks.accent }) }
-        : undefined,
+      locks: activeLocks.length ? Object.fromEntries(activeLocks) : undefined,
     });
   }
 
@@ -249,7 +251,8 @@ export function App() {
     setVision('original');
     setIntegration(undefined);
     setInspiration({ colors: [] });
-    setLocks({ background: '', accent: '' });
+    setLocks({});
+    setLockError('');
     importEpoch.current += 1;
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
@@ -280,6 +283,28 @@ export function App() {
       setError('Could not read that palette file.');
       setErrorDetails(failure instanceof Error ? failure.message : '');
     }
+  }
+
+  // 鎖色檔代表一整組設定，成功時取代全部鎖色；任何失敗都保留原鎖色，避免半套用。
+  async function importLocks(file: File) {
+    setLockError('');
+    if (file.size > 64 * 1024) {
+      setLockError('Lock file exceeds 64 KiB.');
+      return;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(await file.text());
+    } catch {
+      setLockError('Lock file is not valid JSON.');
+      return;
+    }
+    const parsed = locksSchema.safeParse(value);
+    if (!parsed.success) {
+      setLockError('Lock file must map color roles to HEX values.');
+      return;
+    }
+    setLocks(parsed.data);
   }
 
   const activeCandidate = palettes[inspected];
@@ -487,12 +512,27 @@ export function App() {
                 </div>
               </div>
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
-                 <summary>{text('Advanced generation')}{(locks.background || locks.accent || excludeRejected) && ` · ${text('Active')}`}</summary>
+                 <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}</summary>
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
-                   <label>{text('Background HEX')}<input value={locks.background} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => setLocks({ ...locks, background: event.currentTarget.value })} /></label>
-                   <label>{text('Accent HEX')}<input value={locks.accent} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => setLocks({ ...locks, accent: event.currentTarget.value })} /></label>
+                   <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => setLocks({ ...locks, background: event.currentTarget.value })} /></label>
+                   <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => setLocks({ ...locks, accent: event.currentTarget.value })} /></label>
+                   <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
+                     aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {
+                       const file = event.currentTarget.files?.[0];
+                       event.currentTarget.value = '';
+                       if (file) void importLocks(file);
+                     }} /></label>
+                   <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
+                   {otherLocks.length > 0 && <ul aria-label={text('Other locked roles')} className="anchor-swatches">
+                     {otherLocks.map(([role, hex]) => <li key={role}>
+                       <span aria-hidden="true" style={{ backgroundColor: hex }} />{role} {hex}
+                       <button type="button" aria-label={`${text('Remove lock')} ${role}`} onClick={() => {
+                         setLocks(Object.fromEntries(Object.entries(locks).filter(([key]) => key !== role)) as Locks);
+                       }}>×</button>
+                     </li>)}
+                   </ul>}
                  </fieldset>
                  <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> {text('Exclude rejected history')}</label>
                </details>

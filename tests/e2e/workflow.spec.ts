@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -479,4 +481,53 @@ test('頁尾連到 GitHub 儲存庫，語言切換時一併翻譯', async ({ pag
   await expect(link).toHaveAttribute('rel', /noopener/);
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
   await expect(page.getByRole('contentinfo').getByRole('link', { name: '原始碼、CLI 與範例（GitHub）' })).toBeVisible();
+});
+
+test('匯入鎖色檔取代全部鎖色，生成結果保留檔中角色', async ({ page }) => {
+  const references = fileURLToPath(new URL('../../examples/references/', import.meta.url));
+  // 從檢查檢視下載第 1 組 JSON，以實際生成的 token 驗證鎖色有送進 Worker。
+  const firstTokens = async () => {
+    // 上一批的色票仍在畫面上；等生成訊息消失，才不會下載到舊批次。
+    await expect(page.getByText('Generating palettes…')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Preview palette 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+    const request = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download JSON' }).click();
+    return JSON.parse(await readFile(await (await request).path(), 'utf8')).tokens as Record<string, { hex: string }>;
+  };
+  await page.goto('/');
+  await page.getByLabel('Results').fill('3');
+  await page.getByText('Advanced generation', { exact: true }).click();
+  await page.getByLabel('Import lock JSON').setInputFiles(join(references, 'precise-dark', 'locks.json'));
+  const others = page.getByRole('list', { name: 'Other locked roles' });
+  await expect(page.getByLabel('Background HEX')).toHaveValue('#08090a');
+  await expect(others.getByRole('listitem')).toHaveText([/^surface #141517/, /^borderSubtle #26272b/]);
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const locked = await firstTokens();
+  expect([locked.background.hex, locked.surface.hex, locked.borderSubtle.hex]).toEqual(['#08090a', '#141517', '#26272b']);
+
+  await page.getByRole('button', { name: 'Remove lock surface' }).click();
+  await expect(others.getByRole('listitem')).toHaveText([/^borderSubtle #26272b/]);
+  await page.getByLabel('Background HEX').fill('');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const unlocked = await firstTokens();
+  expect(unlocked.background.hex).not.toBe('#08090a');
+  expect(unlocked.surface.hex).not.toBe('#141517');
+  expect(unlocked.borderSubtle.hex).toBe('#26272b');
+
+  await page.getByLabel('Import lock JSON').setInputFiles({
+    name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"border":"#000000"}'),
+  });
+  await expect(page.getByRole('alert').filter({ hasText: 'Lock file must map color roles to HEX values.' })).toBeVisible();
+  await expect(others.getByRole('listitem')).toHaveText([/^borderSubtle #26272b/]);
+
+  await page.getByLabel('Import lock JSON').setInputFiles(join(references, 'fintech-grid', 'locks.json'));
+  await expect(others.getByRole('listitem')).toHaveText([/^surface #ffffff/, /^borderSubtle #e3e8ee/]);
+  await expect(page.getByLabel('Background HEX')).toHaveValue('#f6f9fc');
+  await expect(page.getByLabel('Accent HEX')).toHaveValue('#635bff');
+
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(others).toHaveCount(0);
+  await expect(page.getByText('Advanced generation', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Background HEX')).toHaveValue('');
 });
