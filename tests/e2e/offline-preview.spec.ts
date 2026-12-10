@@ -659,6 +659,9 @@ test('縮放的範本可在同頁以原尺寸檢視，關閉後焦點回到觸�
   await page.getByRole('button', { name: 'Next' }).click();
   // 新顯示那組的按鈕要等量完比例才出現，兩顆都在才點得到目前組的。
   await expect(trigger).toHaveCount(2);
+  // 並排時按鈕文字相同，靠面板標題的描述區分。
+  await expect(trigger.first()).toHaveAccessibleDescription('Palette 1');
+  await expect(trigger.last()).toHaveAccessibleDescription('Palette 2');
   await trigger.last().click();
   const second = page.getByRole('dialog', { name: 'Palette 2 full size' });
   await page.setViewportSize({ width: 800, height: 900 });
@@ -697,4 +700,17 @@ test('原尺寸對話框內的外部連結不會導覽，# 錨點捲動對話框
   await frame.locator('#local').click();
   await expect.poll(() => dialog.getByRole('region', { name: 'Full size template' }).evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
   await expect(frame.locator('#foreign')).toHaveCount(0);
+});
+
+test('對話框開著時觸發按鈕被隱藏，關閉後焦點移到釘選按鈕', async ({ page }) => {
+  const { palettes } = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 2 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>', templateWidth: 600 }));
+  const trigger = page.getByRole('button', { name: 'Open at full size' });
+  await trigger.click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.open-full').first()).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.pin')).toBeFocused();
 });

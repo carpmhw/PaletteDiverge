@@ -399,7 +399,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
+    const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2${custom ? ` id="panel-title-${index}"` : ''}>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>
       `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${formatRatio(check.ratio)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
@@ -415,7 +415,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join(' ')}</p>` : '';
     // 原尺寸檢視刻意留在同頁：新分頁是頂層頁面，沒有沙箱與連結攔截。放在單位內，既有的開啟中對話框防護與隱藏時關閉同樣適用。
     // iframe 開啟時才由 script 建立，避免每組的 srcdoc 在檔案中重複一份。
-    const openFull = custom ? '<button type="button" class="open-full" hidden>Open at full size</button>' : '';
+    const openFull = custom ? `<button type="button" class="open-full" aria-describedby="panel-title-${index}" hidden>Open at full size</button>` : '';
     const fullSize = custom ? `<dialog class="full-size" aria-labelledby="full-size-${index}"><header><h3 id="full-size-${index}">${heading} full size</h3>`
       + '<form method="dialog"><button>Close</button></form></header><div class="full-size-scroll" tabindex="0" role="region" aria-label="Full size template"></div></dialog>' : '';
     if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}${openFull}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div>${fullSize}</article>`;
@@ -641,14 +641,16 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     const article = box.closest('article');
     const dialog = article.querySelector('.full-size');
     // 每次開啟都複製縮放版的 iframe，srcdoc、沙箱與設計寬度必然一致；只清掉縮放用的行內樣式。
-    // 關閉後焦點由原生 dialog 還給觸發按鈕。
-    article.querySelector('.open-full').addEventListener('click', () => {
+    // 關閉後焦點由原生 dialog 還給觸發按鈕；按鈕已看不到（放大到不需縮放、或該組被隱藏）時改移到常駐的釘選按鈕。
+    const opener = article.querySelector('.open-full');
+    dialog.addEventListener('close', () => { if (!opener.checkVisibility()) pin.focus(); });
+    opener.addEventListener('click', () => {
       const full = frame.cloneNode();
       full.removeAttribute('style');
       prepare(full, (doc) => {
         stretch(full, doc.documentElement);
         // 框內的按鍵不會傳到外層，焦點在範本內時由這裡讓 Escape 關閉對話框。
-        doc.addEventListener('keydown', (event) => { if (event.key === 'Escape') dialog.close(); });
+        doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.isComposing) dialog.close(); });
       });
       dialog.querySelector('.full-size-scroll').replaceChildren(full);
       dialog.showModal();
