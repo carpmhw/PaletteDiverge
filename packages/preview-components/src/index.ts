@@ -29,7 +29,8 @@ export const previewTemplates = {
 } as const;
 export type PreviewTemplate = keyof typeof previewTemplates;
 // customTemplate 須先經 parseCustomTemplate 檢查；只在離線 review 版面生效。
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; customTemplate?: string };
+// templateWidth 是自訂範本看到的視窗寬度（CSS px），範圍由呼叫端驗證；沒有自訂範本時不影響輸出。
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; customTemplate?: string; templateWidth?: number };
 
 // 依文件位置排序的禁止項；外部網址只看 src、href 與 url( 的開頭，data: 與 # 錨點不受影響。
 const templateRules = [
@@ -154,6 +155,13 @@ const embeddedStyles = `
 `;
 
 // 只附加於 review 版面，grid 與嵌入版的輸出不受影響。
+// 自訂範本要保留整個寬度給縮放後的範本，因此不加入這段分欄；拆出來讓內建範本的輸出與原本位元相同。
+const reviewSplitStyles = `  @media (min-width: 72rem) {
+    /* 配對或兩組並排時單側寬度不足以再分欄；只剩一側顯示時才分。 */
+    .review :is(.compare:not(.two-up) > article, .compare:not(.two-up) > .pair-views:has(> [hidden]) > article) > .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+`;
+
 const reviewStyles = `
   .review { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; gap: 1.25rem; }
   /* .pair-views 自帶 display: grid，會蓋掉 hidden 的預設樣式。 */
@@ -176,20 +184,29 @@ const reviewStyles = `
   @media (min-width: 64rem) {
     .review .compare.two-up { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
-  @media (min-width: 72rem) {
-    /* 配對或兩組並排時單側寬度不足以再分欄；只剩一側顯示時才分。 */
-    .review :is(.compare:not(.two-up) > article, .compare:not(.two-up) > .pair-views:has(> [hidden]) > article) > .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  }
-  @media (width < 40rem) {
+${reviewSplitStyles}  @media (width < 40rem) {
     /* 改為區塊排版，sticky 清單的可停留範圍才涵蓋整個審閱區。 */
     .review { display: block; }
     .candidate-list { z-index: 1; flex-direction: row; }
   }
 `;
 
-// 只附加於使用自訂範本的 review 版面；高度由審閱 script 依內容設定。
+// 只附加於使用自訂範本的 review 版面。iframe 固定為設計寬度，外框填滿可用寬度並裁掉縮放前的版面寬度；
+// 縮放比例與兩者高度由審閱 script 依內容設定。
 const templateStyles = `
-  .template-frame { display: block; inline-size: 100%; border: 0; }
+  .template-frame { overflow: clip; }
+  /* 外框用 clip 而非 hidden：hidden 仍是捲動容器，範本內的 # 錨點 scrollIntoView 會捲動外框，裁掉上方且無法捲回。 */
+  /* 固定保留捲軸空間：傳統捲軸下，外框變寬→縮放後變高→頁面出現捲軸→外框變窄→變矮→捲軸消失，會來回振盪。 */
+  html { scrollbar-gutter: stable; }
+  .template-frame > iframe { display: block; border: 0; transform-origin: 0 0; }
+  /* 原尺寸對話框：標題列固定，只有範本區捲動。display 只在開啟時設定，避免蓋掉關閉狀態的隱藏。 */
+  .full-size { padding: 0; background: #18181b; color: #f3f3f5; border: 1px solid #707076; }
+  .full-size[open] { display: flex; flex-direction: column; }
+  .full-size header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .5rem .75rem; }
+  .full-size h3 { margin: 0; font-size: 1rem; }
+  .full-size-scroll { overflow: auto; min-block-size: 0; }
+  .full-size iframe { display: block; border: 0; }
+  :is(.open-full, .full-size button) { font: inherit; padding: .35em .65em; min-block-size: 2.25rem; cursor: pointer; }
   .fixed-colors { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 `;
 
@@ -314,8 +331,9 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 // 父頁讀不到沙箱 iframe 的版面，嵌入版比較多組時由本頁回報下方還沒捲到的組數。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 // 自訂範本以無 script 的沙箱 iframe 取代內建範例；同源只為讓審閱頁讀取內容高度。未提供範本時輸出與原本位元相同。
+// 自訂範本固定以設計寬度渲染再等比縮小，窄欄與並排時仍看到專案的桌面版面；面板也因此不分欄。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, customTemplate }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, customTemplate, templateWidth = 1280 }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
@@ -376,12 +394,12 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + `}</style>${customTemplate}`;
     const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
     const view = frameDoc
-      ? `<iframe class="template-frame" title="${heading} template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`
+      ? `<div class="template-frame"><iframe width="${templateWidth}" title="${heading} template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe></div>`
       : sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;
-    const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2>${heading}</h2>`;
+    const article = `<article data-preview-mode="${palette.mode}"${groupAttr}><h2${custom ? ` id="panel-title-${index}"` : ''}>${heading}</h2>`;
     if (embedded) return `${article}${content}</article>`;
     const rows = palette.contrast.map((check) =>
       `<tr><th scope="row">${check.foreground} / ${check.background}</th><td>${contrastUsage(check)}</td><td>${formatRatio(check.ratio)}</td><td>${check.required}</td><td>${check.required === 0 ? 'Decorative · not required' : check.pass ? 'Pass' : 'Fail'}</td></tr>`,
@@ -395,7 +413,12 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
     const fixed = new Map(custom ? outcome?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
     const fixedLine = fixed.size ? `<p class="meta fixed-colors">${Array.from(fixed, ([name, hex]) =>
       `<span><span class="project-swatch" style="background-color:${simulateHex(hex, vision)}" aria-hidden="true"></span> ${escapeText(name)}</span>`).join(' ')}</p>` : '';
-    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div></article>`;
+    // 原尺寸檢視刻意留在同頁：新分頁是頂層頁面，沒有沙箱與連結攔截。放在單位內，既有的開啟中對話框防護與隱藏時關閉同樣適用。
+    // iframe 開啟時才由 script 建立，避免每組的 srcdoc 在檔案中重複一份。
+    const openFull = custom ? `<button type="button" class="open-full" aria-describedby="panel-title-${index}" hidden>Open at full size</button>` : '';
+    const fullSize = custom ? `<dialog class="full-size" aria-labelledby="full-size-${index}"><header><h3 id="full-size-${index}">${heading} full size</h3>`
+      + '<form method="dialog"><button>Close</button></form></header><div class="full-size-scroll" tabindex="0" role="region" aria-label="Full size template"></div></dialog>' : '';
+    if (review) return `${article}<div class="review-heading">${summaryLine}${accentUsage}${fixedLine}${openFull}</div><div class="review-panel"><div>${view}</div><div>${origin}${reviewDetails}${contrastReport}</div></div>${fullSize}</article>`;
     return `${article}
       ${origin}
       ${content}
@@ -430,7 +453,7 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
   }</nav><div class="review-main"><div class="stepper"><button type="button" data-step="-1">Previous</button><output class="position">${candidates[0].position}</output><button type="button" data-step="1">Next</button><button type="button" class="pin">Pin for comparison</button><button type="button" class="unpin-other" hidden></button></div>${compare}</div></div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? reviewStyles : ''}${custom ? templateStyles : ''}</style></head>
+<title>${title}</title><style>${previewStyles}${embedded ? embeddedStyles : '  .component-checks { font-variant-numeric: tabular-nums; }\n'}${review ? (custom ? reviewStyles.replace(reviewSplitStyles, '') : reviewStyles) : ''}${custom ? templateStyles : ''}</style></head>
 <body><main class="${embedded ? (dual ? 'embedded dual' : 'embedded') : 'page'}">
 ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same layout and content in every palette.</p>${roleStatus}${views}`}
 </main><script>
@@ -565,14 +588,24 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     items[current].focus({ preventScroll: true });
   });
   show(0);` : ''}${custom ? `
-  // iframe 高度設成內容高度，框內不需捲動。先歸零再量，內容變矮時才會跟著縮；隱藏的組顯示時寬度改變，由觀察器補量。
-  const fit = (frame) => {
-    const root = frame.contentDocument?.documentElement;
-    if (!root || frame.closest('[hidden]')) return;
+  // iframe 維持設計寬度、高度設成該寬度下的內容高度，框內不需捲動；先歸零再量，內容變矮時才會跟著縮。
+  const stretch = (frame, root) => {
     frame.style.blockSize = '0';
     frame.style.blockSize = root.scrollHeight + 'px';
   };
-  // 只在寬度改變時重量；高度是 fit 自己設的，不據此重量以免循環。
+  // 外框寬度即可用寬度，依比例縮小 iframe（不放大），外框高度跟著縮放後的高度，版面不留空白；有縮小才提供原尺寸檢視。
+  // 隱藏的組寬度為 0，不量；顯示時寬度改變，由觀察器補量。offsetWidth 不受 transform 影響，即設計寬度。
+  const fit = (box) => {
+    const frame = box.firstElementChild;
+    const root = frame.contentDocument?.documentElement;
+    if (!root || box.clientWidth === 0) return;
+    const scale = Math.min(1, box.clientWidth / frame.offsetWidth);
+    stretch(frame, root);
+    frame.style.transform = scale < 1 ? 'scale(' + scale + ')' : '';
+    box.style.blockSize = root.scrollHeight * scale + 'px';
+    box.closest('article').querySelector('.open-full').hidden = scale === 1;
+  };
+  // 觀察外框，視窗縮放、切換組別、釘選並排與 Preview mode 切換都會改變其寬度；高度是 fit 自己設的，不據此重量以免循環。
   const widths = new WeakMap();
   const resized = new ResizeObserver((entries) => {
     for (const { target, contentRect } of entries) {
@@ -581,27 +614,51 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
       fit(target);
     }
   });
-  for (const frame of document.querySelectorAll('.template-frame')) {
-    // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
-    // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
-    // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
-    frame.addEventListener('load', () => {
-      const doc = frame.contentDocument;
-      doc?.addEventListener('click', (event) => {
-        // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
-        const link = event.target.closest('a[href], a[*|href], area[href]');
-        if (!link) return;
-        event.preventDefault();
-        const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        if (!href.startsWith('#')) return;
-        // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
-        let id = href.slice(1);
-        try { id = decodeURIComponent(id); } catch {}
-        (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
-      });
-      fit(frame);
+  // 縮放版與原尺寸版共用：每個範本 iframe 載入後都要攔截連結，再依各自版面調整高度。
+  // CSP 只擋資源載入，不管導覽；範本內的連結（含以字元參照寫成的網址）點擊後會讓 iframe 前往外站。
+  // srcdoc 的基底網址是外層頁面，連到 #錨點 也會讓 iframe 導覽到外層網址而換掉範本內容，
+  // 所以一律擋下預設行為；# 錨點改由這裡捲動到對應元素，維持可用。
+  const prepare = (frame, size) => frame.addEventListener('load', () => {
+    const doc = frame.contentDocument;
+    doc?.addEventListener('click', (event) => {
+      // 導覽入口不只 <a href>：影像地圖的 <area> 與 SVG 的 xlink:href（屬性選擇器要用 *| 才比對得到命名空間）也算。
+      const link = event.target.closest('a[href], a[*|href], area[href]');
+      if (!link) return;
+      event.preventDefault();
+      const href = link.getAttribute('href') ?? link.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      if (!href.startsWith('#')) return;
+      // 片段文字來自不可信範本，含殘缺的 % 時 decodeURIComponent 會丟例外，這時改用原文；找不到 id 再找 name 錨點。
+      let id = href.slice(1);
+      try { id = decodeURIComponent(id); } catch {}
+      (doc.getElementById(id) ?? doc.querySelector('[name="' + CSS.escape(id) + '"]'))?.scrollIntoView();
     });
-    resized.observe(frame);
+    size(doc);
+  });
+  for (const box of document.querySelectorAll('.template-frame')) {
+    const frame = box.firstElementChild;
+    prepare(frame, () => fit(box));
+    resized.observe(box);
+    const article = box.closest('article');
+    const dialog = article.querySelector('.full-size');
+    // 每次開啟都複製縮放版的 iframe，srcdoc、沙箱與設計寬度必然一致；只清掉縮放用的行內樣式。
+    // 關閉後焦點由原生 dialog 還給觸發按鈕；按鈕已看不到（放大到不需縮放、或該組被隱藏）時改移到常駐的釘選按鈕。
+    const opener = article.querySelector('.open-full');
+    // 關閉時清掉複製的 iframe，釋放它載入的文件；下次開啟會重新複製。
+    dialog.addEventListener('close', () => {
+      dialog.querySelector('.full-size-scroll').replaceChildren();
+      if (!opener.checkVisibility()) pin.focus();
+    });
+    opener.addEventListener('click', () => {
+      const full = frame.cloneNode();
+      full.removeAttribute('style');
+      prepare(full, (doc) => {
+        stretch(full, doc.documentElement);
+        // 框內的按鍵不會傳到外層，焦點在範本內時由這裡讓 Escape 關閉對話框。
+        doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.isComposing) dialog.close(); });
+      });
+      dialog.querySelector('.full-size-scroll').replaceChildren(full);
+      dialog.showModal();
+    });
   }` : ''}
 </script></body></html>`;
 }

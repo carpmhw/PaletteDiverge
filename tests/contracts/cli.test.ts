@@ -166,6 +166,22 @@ test('preview --template 讀取自訂範本檔，並在不合規或缺少 review
     expect(pair.status).toBe(0);
     expect(run('preview', 'pairs', '--layout', 'review', '--template', example, '--out', 'pairs.html').status).toBe(0);
     expect(readFileSync(join(directory, 'pairs.html'), 'utf8').match(/<iframe /g)).toHaveLength(4);
+    // 設計寬度只收 320–2560 的整數，且只能搭配自訂範本檔。
+    for (const width of ['319', '2561', '12.5', 'abc', '']) {
+      const wrong = run('preview', 'out', '--layout', 'review', '--template', example, '--template-width', width, '--out', `w-${width}.html`);
+      expect(wrong.status).toBe(2);
+      expect(wrong.stderr).toContain('--template-width must be an integer from 320 to 2560.');
+    }
+    for (const template of [['--template', 'admin'], []]) {
+      const unpaired = run('preview', 'out', '--layout', 'review', ...template, '--template-width', '1024', '--out', 'unpaired.html');
+      expect(unpaired.status).toBe(2);
+      expect(unpaired.stderr).toContain('--template-width requires a custom template file.');
+    }
+    expect(run('preview', 'out', '--layout', 'review', '--template', example, '--template-width', '390', '--out', 'w390.html').status).toBe(0);
+    for (const width of ['320', '2560']) {
+      expect(run('preview', 'out', '--layout', 'review', '--template', example, '--template-width', width, '--out', `edge-${width}.html`).status).toBe(0);
+    }
+    expect(readFileSync(join(directory, 'w390.html'), 'utf8').match(/<iframe [^>]*width="390"/g)).toHaveLength(12);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

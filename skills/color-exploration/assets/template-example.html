@@ -13,6 +13,8 @@
     --success --successText 等。
   - 要改用專案自己的變數（例如 --paper）：預覽時加 `--map map.json`，並把下面的角色變數換成映射後的名稱。
   - 範本自己的 :root 規則會覆寫非顏色變數（間距、字型等）。
+  - 審閱頁以設計寬度（--template-width，預設 1280）渲染範本再縮小；設計寬度在 640px 以下時，
+    側欄改為橫列、表格在容器內水平捲動，內容不會被截掉。
 -->
 <style>
 :root { --gap: 16px; --radius: 8px; }
@@ -23,13 +25,14 @@ nav { background: var(--navBackground); color: var(--navText); padding: var(--ga
 nav a { color: var(--navTextMuted); text-decoration: none; padding: 6px 10px; border-radius: var(--radius); }
 nav a:hover { background: var(--navHover); color: var(--navText); }
 nav a[aria-current] { background: var(--navActive); color: var(--navText); }
-main { padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
+main { min-width: 0; padding: var(--gap); display: flex; flex-direction: column; gap: var(--gap); }
 header { display: flex; align-items: center; gap: var(--gap); }
 h1 { margin: 0; font-size: 20px; flex: 1; }
 input { font: inherit; color: var(--text); background: var(--surfaceSunken); border: 1px solid var(--borderSubtle); border-radius: var(--radius); padding: 6px 10px; }
 input::placeholder { color: var(--textMuted); }
 button { font: inherit; border: 0; border-radius: var(--radius); padding: 7px 14px; background: var(--accent); color: var(--onAccent); cursor: pointer; }
-table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; min-width: 480px; border-collapse: collapse; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
 th { background: var(--surfaceSunken); color: var(--textMuted); text-align: left; font-weight: 600; }
 th, td { padding: 8px 12px; border-bottom: 1px solid var(--borderSubtle); }
 tbody tr:hover { background: var(--surfaceHover); }
@@ -39,6 +42,12 @@ a { color: var(--link); }
 .badge.warn { color: var(--warningText); background: var(--warningSubtle); border-color: var(--warning); }
 .badge.bad { color: var(--danger); background: var(--dangerSubtle); border-color: var(--dangerBorder); }
 .muted { color: var(--textDisabled); }
+@media (max-width: 640px) {
+  .app { grid-template-columns: 1fr; min-height: 0; }
+  nav { flex-direction: row; flex-wrap: wrap; }
+  header { flex-wrap: wrap; }
+  th, td { white-space: nowrap; }
+}
 </style>
 </head>
 <body>
@@ -55,6 +64,7 @@ a { color: var(--link); }
       <input type="search" placeholder="Search orders" aria-label="Search">
       <button type="button">New order</button>
     </header>
+    <div class="table-wrap">
     <table>
       <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Updated</th></tr></thead>
       <tbody>
@@ -64,6 +74,7 @@ a { color: var(--link); }
         <tr><td><a href="#">#1045</a></td><td>Umbrella</td><td><span class="muted">Draft</span></td><td class="muted">—</td></tr>
       </tbody>
     </table>
+    </div>
   </main>
 </div>
 </body>

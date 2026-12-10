@@ -296,12 +296,21 @@ program.command('preview <input>')
   .addOption(new Option('--layout <layout>').choices(['grid', 'review']).default('grid'))
   .option('--map <file>', 'List the mapped CSS variables for each candidate')
   .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
+  .option('--template-width <px>', 'Viewport width the custom template is rendered at before scaling (320-2560, default 1280)')
   // 依檔名排序維持初始候選順序；部分結果的空目錄也能呈現。
   // --template 為內建名稱時沿用內建範本；其他值視為檔案路徑，讀入後交給共用套件檢查（規則只在 preview-components）。
-  .action(async (input: string, options: OutputOptions & { template?: string; layout: 'grid' | 'review'; map?: string; integration?: string }) => {
+  // --template-width 只在這裡驗證範圍與搭配，縮放規則在共用套件。
+  .action(async (input: string, options: OutputOptions & { template?: string; layout: 'grid' | 'review'; map?: string; integration?: string; templateWidth?: string }) => {
     const builtIn = options.template === undefined ? undefined : Object.keys(previewTemplates).includes(options.template) ? options.template as PreviewTemplate : undefined;
     if (options.template !== undefined && !builtIn && options.layout !== 'review') {
       throw new ContractError('INVALID_INPUT', 'A custom template requires --layout review.');
+    }
+    const templateWidth = options.templateWidth === undefined ? undefined : Number(options.templateWidth);
+    if (templateWidth !== undefined && !(/^\d+$/.test(options.templateWidth!) && templateWidth >= 320 && templateWidth <= 2560)) {
+      throw new ContractError('INVALID_INPUT', '--template-width must be an integer from 320 to 2560.');
+    }
+    if (templateWidth !== undefined && (options.template === undefined || builtIn)) {
+      throw new ContractError('INVALID_INPUT', '--template-width requires a custom template file.');
     }
     const customTemplate = options.template !== undefined && !builtIn ? parseCustomTemplate(await readFile(options.template, 'utf8')) : undefined;
     const { mapping, profile: mappingProfile } = await readMapping(options);
@@ -341,7 +350,7 @@ program.command('preview <input>')
     }
     const sides = palettes.flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]);
     const summaries = summaryLanguage && summarizeCandidates(sides, summaryLanguage, project);
-    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: builtIn, customTemplate, summaries, project, layout: options.layout, mapping, profile: mappingProfile })]]), { force: options.force === true, directory: false, skillRoot });
+    await writeArtifacts(options.out, new Map([['output', renderPreview(palettes, false, emptyMode, { template: builtIn, customTemplate, templateWidth, summaries, project, layout: options.layout, mapping, profile: mappingProfile })]]), { force: options.force === true, directory: false, skillRoot });
     // 僅提醒不視為失敗；走 stderr 讓 --json 的 stdout 仍是單一文件。
     const { failedPalettes, failedIds } = adminSummary(builtIn === 'admin' ? sides : [], project);
     if (failedPalettes) console.error(`${failedPalettes} palettes have failing admin role checks: ${failedIds}.`);

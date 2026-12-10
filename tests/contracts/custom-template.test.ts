@@ -140,3 +140,35 @@ test('自訂範本只在離線 review 版面生效，審閱 script 隨之調整 
   expect(html).toContain('ResizeObserver');
   expect(html).toContain('scrollHeight');
 });
+
+test('範本 iframe 以設計寬度輸出並包在 .template-frame 內，預設 1280', () => {
+  const { palettes } = explore({ ...request, count: 3 });
+  const widths = (html: string) => [...html.matchAll(/<div class="template-frame"><iframe [^>]*width="(\d+)"/g)].map(([, width]) => width);
+  expect(widths(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>' }))).toEqual(['1280', '1280', '1280']);
+  expect(widths(renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>', templateWidth: 390 }))).toEqual(['390', '390', '390']);
+});
+
+test('使用自訂範本時審閱面板不分欄，內建範本仍分欄', () => {
+  const { palettes } = explore({ ...request, count: 3 });
+  expect(renderPreview(palettes, false, undefined, { layout: 'review' })).toContain('> .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }');
+  const html = renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>' });
+  expect(html).not.toContain('> .review-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }');
+  expect(html).not.toContain('72rem');
+});
+
+test('沒帶自訂範本時 templateWidth 不影響輸出', () => {
+  const { palettes } = explore({ ...request, count: 3 });
+  for (const options of [{}, { layout: 'review' as const }, { layout: 'review' as const, template: 'admin' as const }]) {
+    expect(renderPreview(palettes, false, undefined, { ...options, templateWidth: 390 })).toBe(renderPreview(palettes, false, undefined, options));
+  }
+});
+
+test('只有自訂範本保留捲軸空間並提供原尺寸檢視', () => {
+  const { palettes } = explore({ ...request, count: 3 });
+  const plain = renderPreview(palettes, false, undefined, { layout: 'review' });
+  const custom = renderPreview(palettes, false, undefined, { layout: 'review', customTemplate: '<p>x</p>' });
+  for (const marker of ['scrollbar-gutter: stable', 'Open at full size']) {
+    expect(custom).toContain(marker);
+    expect(plain).not.toContain(marker);
+  }
+});
