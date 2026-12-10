@@ -471,3 +471,12 @@ test('中等寬度的單組預覽不因名稱行把 iframe 往下推', async ({ 
     expect(area!.y - title!.y).toBeLessThanOrEqual(base);
   }
 });
+
+test('頁尾連到 GitHub 儲存庫，語言切換時一併翻譯', async ({ page }) => {
+  await page.goto('/');
+  const link = page.getByRole('contentinfo').getByRole('link', { name: 'Source, CLI and examples on GitHub' });
+  await expect(link).toHaveAttribute('href', 'https://github.com/carpmhw/PaletteDiverge');
+  await expect(link).toHaveAttribute('rel', /noopener/);
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: '原始碼、CLI 與範例（GitHub）' })).toBeVisible();
+});
