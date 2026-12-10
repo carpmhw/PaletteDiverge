@@ -14,7 +14,7 @@ import type { ExportFormat } from '@palettediverge/palette-export';
 import { previewTemplates, adminSummary, parseCustomTemplate, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
-  ContractError, integrationProfileSchema, integrationReportSchema, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
+  ContractError, integrationProfileSchema, integrationReportSchema, parseAnchorsFile, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
 } from '@palettediverge/palette-schema';
 import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { generationFormat, readJson, writeArtifacts } from './files.ts';
@@ -104,7 +104,7 @@ program.command('generate')
       minDistance: options.minDistance === undefined ? undefined : Number(options.minDistance),
       exclude: options.exclude === undefined ? undefined : await readJson(options.exclude),
       locks: options.locks === undefined ? undefined : await readJson(options.locks),
-      anchors: options.anchors === undefined ? undefined : await readJson(options.anchors),
+      anchors: options.anchors === undefined ? undefined : parseAnchorsFile(await readJson(options.anchors)),
       integration: options.integration === undefined ? undefined : await readJson(options.integration),
       ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });

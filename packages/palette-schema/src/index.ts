@@ -159,6 +159,9 @@ export const fingerprintSchema = z.strictObject({
   roles: z.record(z.enum(distanceRoles), hexSchema),
 });
 export const exclusionSchema = z.array(fingerprintSchema);
+// CLI 的 --locks 檔與 Explorer 匯入的鎖色檔共用同一格式；未知角色會被拒絕。
+export const locksSchema = z.partialRecord(tokenRoleSchema, hexSchema);
+export type Locks = z.infer<typeof locksSchema>;
 
 export const requestSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -169,7 +172,7 @@ export const requestSchema = z.strictObject({
   strategy: strategySchema.default('diverse'),
   harmony: harmonySchema.default('any'),
   gamut: z.literal('srgb').default('srgb'),
-  locks: z.partialRecord(tokenRoleSchema, hexSchema).optional(),
+  locks: locksSchema.optional(),
   anchors: z.array(hexSchema).optional(),
   exclude: exclusionSchema.optional(),
   minDistance: z.number().min(0).default(0.06),
@@ -283,6 +286,21 @@ export class ContractError extends Error {
 // 專案設定可用於驗證及匯出，不必為了讀取設定建立生成請求。
 export function parseIntegrationProfile(input: unknown): IntegrationProfile {
   const parsed = integrationProfileSchema.safeParse(input);
+  if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
+const anchorsFileSchema = z.union([
+  z.array(hexSchema),
+  z.object({
+    colors: z.array(hexSchema.refine((hex) => hex.length === 7, { message: 'Dataset colors must use opaque #RRGGBB.' })).min(1).max(32),
+  }).transform(({ colors }) => colors),
+]);
+
+// 參考色檔可為 HEX 陣列，或 Explorer 色彩資料集物件以便同一份檔案保留出處；
+// 資料集的 colors 沿用 Explorer 匯入限制，source／license 只供人閱讀，這裡不讀。
+export function parseAnchorsFile(input: unknown): string[] {
+  const parsed = anchorsFileSchema.safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
   return parsed.data;
 }

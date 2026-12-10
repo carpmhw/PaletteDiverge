@@ -68,7 +68,7 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 | `--mode dark\|light\|both` | 預設 `dark`；`both` 搭配 `--pairing paired\|independent` |
 | `--candidates` / `--count` | 嘗試生成的組數（預設 512，1–4096）／最多回傳組數（預設 12，1–32） |
 | `--harmony`、`--min-distance` | 色彩和諧方式；候選間的最小差異（預設 0.06） |
-| `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；HEX 陣列形式的參考色（雙主題需 `paired`） |
+| `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；參考色可為 HEX 陣列或色彩資料集 `{ colors, source, license }`（雙主題需 `paired`） |
 | `--exclude <JSON>`、`--history <file>` | 排除指定 fingerprint 或歷史中已拒絕的候選；`--ignore-history` 略過歷史檔 |
 | `--integration <file>` | 套用專案設定檔，見[專案整合](#專案整合) |
 | `--summary`、`--lang en\|zh-TW` | 附上候選摘要與其語言 |
