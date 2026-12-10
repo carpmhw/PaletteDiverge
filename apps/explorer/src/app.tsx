@@ -34,6 +34,7 @@ function candidateKey(theme: Candidate) {
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
   const [locks, setLocks] = useState<Locks>({});
+  // 錯誤只描述最近一次匯入；之後任何手動修改都會清除，避免殘留誤導。
   const [lockError, setLockError] = useState('');
   // 手動欄位清空後會留下空字串；只有非空的值才送出並算作已啟用。
   const activeLocks = Object.entries(locks).filter((entry): entry is [string, string] => Boolean(entry[1]));
@@ -516,8 +517,8 @@ export function App() {
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
-                   <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => setLocks({ ...locks, background: event.currentTarget.value })} /></label>
-                   <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => setLocks({ ...locks, accent: event.currentTarget.value })} /></label>
+                   <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
+                   <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
                    <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
                      aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {
                        const file = event.currentTarget.files?.[0];
@@ -530,6 +531,7 @@ export function App() {
                        <span aria-hidden="true" style={{ backgroundColor: hex }} />{role} {hex}
                        <button type="button" aria-label={`${text('Remove lock')} ${role}`} onClick={() => {
                          setLocks(Object.fromEntries(Object.entries(locks).filter(([key]) => key !== role)) as Locks);
+                         setLockError('');
                        }}>×</button>
                      </li>)}
                    </ul>}

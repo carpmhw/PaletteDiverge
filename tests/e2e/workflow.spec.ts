@@ -522,8 +522,17 @@ test('匯入鎖色檔取代全部鎖色，生成結果保留檔中角色', async
   await page.getByLabel('Import lock JSON').setInputFiles({
     name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"border":"#000000"}'),
   });
-  await expect(page.getByRole('alert').filter({ hasText: 'Lock file must map color roles to HEX values.' })).toBeVisible();
+  const lockError = page.getByRole('alert').filter({ hasText: 'Lock file must map color roles to HEX values.' });
+  const invalidLocks = { name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"border":"#000000"}') };
+  await expect(lockError).toBeVisible();
   await expect(others.getByRole('listitem')).toHaveText([/^borderSubtle #26272b/]);
+  // 錯誤只描述上一次匯入；使用者改用手動欄位或移除角色後就不再適用。
+  await page.getByRole('button', { name: 'Remove lock borderSubtle' }).click();
+  await expect(lockError).toBeHidden();
+  await page.getByLabel('Import lock JSON').setInputFiles(invalidLocks);
+  await expect(lockError).toBeVisible();
+  await page.getByLabel('Accent HEX').fill('#635bff');
+  await expect(lockError).toBeHidden();
 
   await page.getByLabel('Import lock JSON').setInputFiles(join(references, 'fintech-grid', 'locks.json'));
   await expect(others.getByRole('listitem')).toHaveText([/^surface #ffffff/, /^borderSubtle #e3e8ee/]);
