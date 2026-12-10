@@ -89,6 +89,7 @@ const zh = {
   'Image tools': '圖片取色工具',
   'Dataset tools': '色彩資料集工具',
   'Local color exploration. Contrast figures apply to tested color pairs, not the entire site.': '配色探索在本機進行。對比數值只適用於已測試的色對。',
+  'Source, CLI and examples on GitHub': '原始碼、CLI 與範例（GitHub）',
   'Generating palettes…': '正在生成色票…',
   'Cancelled. Previous palettes are still available.': '已取消，仍可使用上一批色票。',
   'Palette imported.': '已匯入色票。',

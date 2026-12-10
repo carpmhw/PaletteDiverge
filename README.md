@@ -80,7 +80,7 @@ node apps/cli/src/index.ts export ./palette-output --format css --map mapping.js
 | --- | --- |
 | `--mode dark\|light\|both` | 預設為 `dark` |
 | `--pairing paired\|independent` | 雙主題的配對策略；`paired` 共用品牌方向，`independent` 分開取樣 |
-| `--candidates` / `--count` | 候選數量預設 512，最多回傳 12 組 |
+| `--candidates` / `--count` | `--candidates` 是嘗試生成的組數，預設 512（1–4096）；`--count` 是最多回傳幾組，預設 12（1–32） |
 | `--harmony`、`--min-distance` | 色彩和諧方式與候選之間的最小差異 |
 | `--locks <JSON>` | 角色對應 HEX 的鎖色設定 |
 | `--anchors <JSON>` | HEX 陣列形式的參考色；雙主題時需搭配 `paired` |
@@ -157,10 +157,15 @@ corepack pnpm --filter explorer dev     # 開發伺服器
 corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透過靜態 HTTP 服務開啟
 ```
 
-- **探索**：選擇深色、淺色或雙主題，以 seed 生成配色。常用設定一直顯示，鎖色等進階設定收在可展開的區塊。
+- **探索**：選擇深色、淺色或雙主題，以 seed 生成配色。常用設定一直顯示，鎖色等進階設定收在可展開的區塊。生成後畫面會捲到色票工作區，焦點移到預覽。
 - **預覽**：點一下色票就會開啟預覽，可在 Dashboard、管理後台和內容網站模板之間切換。
-- **比較**：勾選最多四個候選，再按比較並排顯示；並排最多兩欄，其餘往下排。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML。
-- **檢查**：選擇模式、編輯後重新驗證，或複製、下載 token。
+- **決定**：預覽旁有「接受／拒絕／儲存候選」與「匯出」。每組色票只有一個目前狀態：按另一個狀態即取代，再按一次已按下的按鈕即撤銷。狀態記在本機歷史，重新載入或以相同設定重新生成後仍會顯示，卡片上也會標示「已接受／已拒絕／已儲存」。「匯出」會切到檢查並聚焦匯出格式。
+- **比較**：勾選最多四個候選，再按比較並排顯示；並排最多兩欄，其餘往下排，下方還有候選時會提示。手機一次顯示一組，用分段按鈕切換。雙主題可以切換或並排，外框維持固定以便比較；也可以下載目前比較內容的離線 HTML（包含全部勾選的候選）。
+- **檢查**：選擇模式、編輯後重新驗證，或複製、下載 token。在檢查中改過顏色的色票視為另一組，不沿用原本的決策狀態。
+- **輔助工具**：頁面下方可展開「歷史紀錄工具」（搜尋、開啟、刪除、匯入匯出歷史 JSON、清空）、「圖片取色工具」（從本機圖片取參考色）與「色彩資料集工具」（見下節）。
+
+> [!TIP]
+> [`examples/explorer/`](examples/explorer/) 為每個會讀檔的工具準備了範例：色票、雙主題配對、專案設定、CSS 映射、色彩資料集、歷史紀錄與取色圖片，可直接載入試用，也可當成格式參考。
 - **色覺模擬**：protan、deutan、tritan 模擬會標出圖表中可能難以分辨的類別。模擬不會修改原始 tokens 或對比報告，也不能當作診斷工具。
 - **介面語言**：可切換繁體中文或英文，瀏覽器會記住你的選擇。桌面版的色票清單與預覽並排顯示，手機版則分成多個分頁。
 
@@ -356,9 +361,15 @@ packages/
   palette-export/       CSS、JSON、DTCG、DESIGN.md 匯出
   preview-components/   預覽模板元件
 skills/color-exploration/  Agent Skill（打包後的單檔腳本與參考文件）
-openspec/               規格與變更紀錄
-docs/                   實作規格與 ADR
+examples/explorer/      Explorer 各工具的範例檔
+scripts/                Skill 打包、覆蓋率、安裝與部署驗收、發佈版號腳本
+tests/
+  contracts/            Vitest 契約測試
+  e2e/                  Playwright 瀏覽器與部署驗收
 ```
+
+> [!NOTE]
+> 規格（`openspec/`）與設計文件（`docs/`）只保存在維護者本機，不隨儲存庫發佈。
 
 ### 常用指令
 

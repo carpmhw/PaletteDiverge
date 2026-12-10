@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "selector": "data-theme",
+  "modes": {
+    "dark": { "variables": [
+      { "name": "--page-bg", "role": "background" },
+      { "name": "--card-bg", "role": "surface" },
+      { "name": "--text", "role": "text" },
+      { "name": "--text-muted", "role": "textMuted" },
+      { "name": "--brand", "role": "accent" },
+      { "name": "--on-brand", "role": "onAccent" },
+      { "name": "--link", "role": "link" },
+      { "name": "--focus", "role": "focusRing" },
+      { "name": "--tag", "hex": "#f6e27a" }
+    ] },
+    "light": { "variables": [
+      { "name": "--page-bg", "role": "background" },
+      { "name": "--card-bg", "role": "surface" },
+      { "name": "--text", "role": "text" },
+      { "name": "--text-muted", "role": "textMuted" },
+      { "name": "--brand", "role": "accent" },
+      { "name": "--on-brand", "role": "onAccent" },
+      { "name": "--link", "role": "link" },
+      { "name": "--focus", "role": "focusRing" },
+      { "name": "--tag", "hex": "#8a6d00" }
+    ] }
+  }
+}

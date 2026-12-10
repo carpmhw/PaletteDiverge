@@ -21,7 +21,7 @@ h2 { font-size: 1.3rem; letter-spacing: -.025em; }
 h3 { font-size: 1.04rem; }
 code, pre { font-family: ui-monospace, monospace; }
 button, input, select { font: inherit; color: inherit; }
-:where(button, input, select, summary, .table-scroll, iframe):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+:where(a, button, input, select, summary, .table-scroll, iframe):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 ::selection { color: var(--white); background: var(--ink); }
 
 .shell { inline-size: min(100% - clamp(1.5rem, 7vw, 7rem), 96rem); margin-inline: auto; }
@@ -140,6 +140,7 @@ tbody tr + tr :is(th, td) { border-block-start: 1px solid var(--line); }
 .section-heading .error, .error { color: var(--negative); font-weight: 650; overflow-wrap: anywhere; }
 .section-heading .pass { color: #325540; font-weight: 650; }
 footer { padding-block: 1.1rem 2.25rem; border-block-start: 1px solid var(--line); }
+footer a { color: var(--ink); text-underline-offset: .2em; }
 
 @media (max-width: 53rem) {
   .inspect-grid { grid-template-columns: minmax(0, 1fr); }

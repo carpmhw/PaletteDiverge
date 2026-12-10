@@ -693,7 +693,10 @@ export function App() {
             onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
         </details>
       </main>
-      <footer>{text('Local color exploration. Contrast figures apply to tested color pairs, not the entire site.')}</footer>
+      {/* 連到儲存庫首頁而非版本 tag：本機開發或自架時版號可能尚未發佈，tag 連結會失效。 */}
+      <footer>{text('Local color exploration. Contrast figures apply to tested color pairs, not the entire site.')}{' '}
+        <a href="https://github.com/carpmhw/PaletteDiverge" target="_blank" rel="noopener noreferrer">{text('Source, CLI and examples on GitHub')}</a>
+      </footer>
     </div></ExplorerLanguage.Provider>
   );
 }
