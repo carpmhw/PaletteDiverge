@@ -502,6 +502,10 @@ test('匯入鎖色檔取代全部鎖色，生成結果保留檔中角色', async
   const others = page.getByRole('list', { name: 'Other locked roles' });
   await expect(page.getByLabel('Background HEX')).toHaveValue('#08090a');
   await expect(others.getByRole('listitem')).toHaveText([/^surface #141517/, /^borderSubtle #26272b/]);
+  await page.getByText('Dataset tools', { exact: true }).click();
+  await page.getByLabel('Import color dataset').setInputFiles(join(references, 'precise-dark', 'anchors.json'));
+  await page.getByRole('button', { name: 'Use dataset anchors' }).click();
+  await expect(page.getByText('Applied dataset:', { exact: false })).toContainText('社群整理的科技產品設計語言圖鑑（強調色）');
   await page.getByRole('button', { name: 'Generate' }).click();
   const locked = await firstTokens();
   expect([locked.background.hex, locked.surface.hex, locked.borderSubtle.hex]).toEqual(['#08090a', '#141517', '#26272b']);

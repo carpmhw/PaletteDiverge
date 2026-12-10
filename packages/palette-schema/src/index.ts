@@ -290,17 +290,15 @@ export function parseIntegrationProfile(input: unknown): IntegrationProfile {
   return parsed.data;
 }
 
-const anchorsFileSchema = z.union([
-  z.array(hexSchema),
-  z.object({
-    colors: z.array(hexSchema.refine((hex) => hex.length === 7, { message: 'Dataset colors must use opaque #RRGGBB.' })).min(1).max(32),
-  }).transform(({ colors }) => colors),
-]);
+const anchorDatasetSchema = z.object({
+  colors: z.array(hexSchema.refine((hex) => hex.length === 7, { message: 'Dataset colors must use opaque #RRGGBB.' })).min(1).max(32),
+}).transform(({ colors }) => colors);
 
 // 參考色檔可為 HEX 陣列，或 Explorer 色彩資料集物件以便同一份檔案保留出處；
 // 資料集的 colors 沿用 Explorer 匯入限制，source／license 只供人閱讀，這裡不讀。
+// 先依形狀選 schema 而不用 union，錯誤訊息才會指出 colors 的具體問題。
 export function parseAnchorsFile(input: unknown): string[] {
-  const parsed = anchorsFileSchema.safeParse(input);
+  const parsed = (Array.isArray(input) ? z.array(hexSchema) : anchorDatasetSchema).safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
   return parsed.data;
 }
