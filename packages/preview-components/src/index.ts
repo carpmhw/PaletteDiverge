@@ -643,7 +643,11 @@ ${embedded ? (bareSample ? groupedPanels : views) : `<h1>${title}</h1><p>Same la
     // 每次開啟都複製縮放版的 iframe，srcdoc、沙箱與設計寬度必然一致；只清掉縮放用的行內樣式。
     // 關閉後焦點由原生 dialog 還給觸發按鈕；按鈕已看不到（放大到不需縮放、或該組被隱藏）時改移到常駐的釘選按鈕。
     const opener = article.querySelector('.open-full');
-    dialog.addEventListener('close', () => { if (!opener.checkVisibility()) pin.focus(); });
+    // 關閉時清掉複製的 iframe，釋放它載入的文件；下次開啟會重新複製。
+    dialog.addEventListener('close', () => {
+      dialog.querySelector('.full-size-scroll').replaceChildren();
+      if (!opener.checkVisibility()) pin.focus();
+    });
     opener.addEventListener('click', () => {
       const full = frame.cloneNode();
       full.removeAttribute('style');
