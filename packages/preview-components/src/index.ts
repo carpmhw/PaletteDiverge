@@ -194,7 +194,10 @@ ${reviewSplitStyles}  @media (width < 40rem) {
 // 只附加於使用自訂範本的 review 版面。iframe 固定為設計寬度，外框填滿可用寬度並裁掉縮放前的版面寬度；
 // 縮放比例與兩者高度由審閱 script 依內容設定。
 const templateStyles = `
-  .template-frame { overflow: hidden; }
+  .template-frame { overflow: clip; }
+  /* 外框用 clip 而非 hidden：hidden 仍是捲動容器，範本內的 # 錨點 scrollIntoView 會捲動外框，裁掉上方且無法捲回。 */
+  /* 固定保留捲軸空間：傳統捲軸下，外框變寬→縮放後變高→頁面出現捲軸→外框變窄→變矮→捲軸消失，會來回振盪。 */
+  html { scrollbar-gutter: stable; }
   .template-frame > iframe { display: block; border: 0; transform-origin: 0 0; }
   .fixed-colors { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 `;

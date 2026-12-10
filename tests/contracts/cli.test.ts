@@ -178,6 +178,9 @@ test('preview --template 讀取自訂範本檔，並在不合規或缺少 review
       expect(unpaired.stderr).toContain('--template-width requires a custom template file.');
     }
     expect(run('preview', 'out', '--layout', 'review', '--template', example, '--template-width', '390', '--out', 'w390.html').status).toBe(0);
+    for (const width of ['320', '2560']) {
+      expect(run('preview', 'out', '--layout', 'review', '--template', example, '--template-width', width, '--out', `edge-${width}.html`).status).toBe(0);
+    }
     expect(readFileSync(join(directory, 'w390.html'), 'utf8').match(/<iframe [^>]*width="390"/g)).toHaveLength(12);
   } finally {
     rmSync(directory, { recursive: true, force: true });

@@ -451,7 +451,7 @@ const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, i
 // 轉成 rgb(r, g, b)，與 getComputedStyle 的格式比對。
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16)).join(', ')})`;
 
-// 每個可見範本：外框寬度與所在欄的可用寬度、縮放比例、範本看到的視窗寬度、內容高度與側欄方向。
+// 每個可見範本：外框寬度與所在欄的可用寬度、縮放比例、範本看到的視窗寬度、iframe 自身高度、內容高度與側欄方向。
 const measureTemplates = (page: Page) => page.locator('article:visible .template-frame').evaluateAll((boxes) => boxes.map((box) => {
   const frame = box.querySelector('iframe')!;
   const doc = frame.contentDocument!;
@@ -459,7 +459,7 @@ const measureTemplates = (page: Page) => page.locator('article:visible .template
   return {
     available: box.parentElement!.clientWidth, width: box.getBoundingClientRect().width, height: box.getBoundingClientRect().height,
     scale: frame.getBoundingClientRect().width / frame.offsetWidth, innerWidth: frame.contentWindow!.innerWidth,
-    content: doc.documentElement.scrollHeight, side: side ? getComputedStyle(side).flexDirection : undefined,
+    frameHeight: frame.offsetHeight, content: doc.documentElement.scrollHeight, side: side ? getComputedStyle(side).flexDirection : undefined,
   };
 }));
 
@@ -485,8 +485,8 @@ test('自訂範本在審閱頁以各組變數呈現，離線、無外部請求�
   await expect(inner.locator('body')).toHaveCSS('background-color', rgb(await paper('001.css')));
   // 範本看到設計寬度而呈現桌面版（側欄直排）；外框填滿可用寬度，高度為內容高度乘上縮放比例。
   await expect.poll(async () => {
-    const [{ available, width, height, scale, innerWidth, content, side }] = await measureTemplates(page);
-    return innerWidth === 1280 && side === 'column' && Math.abs(width - available) <= 2 && scale < 1
+    const [{ available, width, height, scale, innerWidth, frameHeight, content, side }] = await measureTemplates(page);
+    return innerWidth === 1280 && side === 'column' && Math.abs(width - available) <= 2 && scale < 1 && Math.abs(frameHeight - content) <= 2
       && Math.abs(scale - available / 1280) <= 0.01 && Math.abs(height - content * scale) <= 2;
   }).toBe(true);
   // 不分欄：資訊欄在範本下方。
@@ -499,8 +499,8 @@ test('自訂範本在審閱頁以各組變數呈現，離線、無外部請求�
   await expect(inner.first().locator('body')).toHaveCSS('background-color', rgb(await paper('001.css')));
   await expect.poll(async () => {
     const both = await measureTemplates(page);
-    return both.length === 2 && both.every(({ scale, innerWidth, side, height, content }) =>
-      scale < 0.5 && innerWidth === 1280 && side === 'column' && Math.abs(height - content * scale) <= 2);
+    return both.length === 2 && both.every(({ scale, innerWidth, side, height, frameHeight, content }) =>
+      scale < 0.5 && innerWidth === 1280 && side === 'column' && Math.abs(frameHeight - content) <= 2 && Math.abs(height - content * scale) <= 2);
   }).toBe(true);
   expect(external).toEqual([]);
 });
@@ -513,8 +513,8 @@ test('--template-width 390 時範本視窗寬度為 390，可用寬度足夠就�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(pathToFileURL(join(output, 'review.html')).href);
   await expect.poll(async () => {
-    const [{ scale, innerWidth, height, content }] = await measureTemplates(page);
-    return innerWidth === 390 && scale === 1 && Math.abs(height - content) <= 2;
+    const [{ scale, innerWidth, height, frameHeight, content }] = await measureTemplates(page);
+    return innerWidth === 390 && scale === 1 && Math.abs(frameHeight - content) <= 2 && Math.abs(height - content) <= 2;
   }).toBe(true);
 });
 
@@ -585,6 +585,8 @@ test('自訂範本內的外部連結不會導覽，# 錨點仍可用', async ({ 
   await frame.locator('#local').click();
   // 範本內容高度等於 iframe 高度，錨點捲動由審閱頁承接。
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  // 外框不得自行捲動，否則範本上方被裁掉且無法捲回。
+  expect(await page.locator('.template-frame').first().evaluate((box) => box.scrollTop)).toBe(0);
   await expect(frame.locator('#ext')).toHaveCount(1);
   await expect(frame.locator('#foreign')).toHaveCount(0);
 });

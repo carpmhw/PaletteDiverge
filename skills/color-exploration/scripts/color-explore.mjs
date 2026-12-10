@@ -237,7 +237,10 @@ ${C0}  @media (width < 40rem) {
     .candidate-list { z-index: 1; flex-direction: row; }
   }
 `,DL=`
-  .template-frame { overflow: hidden; }
+  .template-frame { overflow: clip; }
+  /* 外框用 clip 而非 hidden：hidden 仍是捲動容器，範本內的 # 錨點 scrollIntoView 會捲動外框，裁掉上方且無法捲回。 */
+  /* 固定保留捲軸空間：傳統捲軸下，外框變寬→縮放後變高→頁面出現捲軸→外框變窄→變矮→捲軸消失，會來回振盪。 */
+  html { scrollbar-gutter: stable; }
   .template-frame > iframe { display: block; border: 0; transform-origin: 0 0; }
   .fixed-colors { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
 `,wL={link:"Link text",primaryButton:"Primary button text",accentAsText:"Accent as text",statusBadge:"Status badge"};function Ig(A){return A.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")}function Hr(A,g){let e=A.map(i=>{let B=Lt(i,g);return ui(B)?{source:"profile",derivedTokens:B.derivedTokens,checks:void 0}:{source:"derived",...ci(i)}}),t=e.map(({checks:i})=>i?.filter(({pass:B})=>!B).map(({id:B})=>B)??[]),I=[...new Set(t.flat())].sort();return{outcomes:e,failedPalettes:t.filter(i=>i.length).length,failedChecks:t.flat().length,failedIdList:I,failedIds:I.join(", ")}}function mL(A,g,e,t,I,i){let B=Nd[e],o=Rr(A.tokens,t,A.mode),C={chart:`<figure class="raised"><figcaption>${B.chart}</figcaption>
