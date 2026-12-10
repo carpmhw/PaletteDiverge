@@ -139,6 +139,7 @@ node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out
 | --- | --- |
 | `--template dashboard\|admin\|content` | 選擇範例頁面 |
 | `--template <file.html>` | 自訂範本：需搭配 `--layout review`，每組候選（配對的每一側）以沙箱 iframe 顯示該檔案，並提供角色變數（有 `--map` 時加上專案變數）。範本只能以 CSS 變數引用顏色，不可含 script、事件屬性、`<link>`、`<iframe>`、`@import` 或外部網址，上限 512 KB；可從 `skills/color-exploration/assets/template-example.html` 開始。圖片與字型只能從 `data:` URL 載入，相對路徑（如 `logo.png`、`url(bg.png)`）雖能通過範本檢查，但會被預覽的 CSP 擋下而不顯示；範本內的外部連結不會被導覽（點擊無作用），`#` 錨點可用 |
+| `--template-width <px>` | 自訂範本的設計寬度，預設 1280，只接受 320–2560 的整數。範本固定以此寬度渲染、再等比縮小到欄寬（不放大），窄欄或兩組並排時仍呈現專案的桌面版面；使用自訂範本時面板不分欄，範本在上、資訊在下。只能搭配自訂範本檔，否則結束碼 2 |
 | `--layout grid\|review` | 預設 `grid` 顯示所有候選；`review` 一次顯示一組，旁邊有候選清單、上一個／下一個，並可釘選一組做兩欄比較。`generate` 寫出的 `preview.html` 一律是 `grid` |
 | `--map <file>` | 每個候選多一個收合的 `Mapped variables` 區塊，列出變數、來源與未映射角色；無法匯出時顯示 `Cannot export:` 與原因 |
 | `--integration <file>` | 以專案設定檔重新驗證映射的角色；只能搭配 `--map`，須與匯出時使用同一份 |

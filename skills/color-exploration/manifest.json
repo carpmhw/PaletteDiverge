@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "4dab8bd5988ee7736f7fb1f8442e2ff31c160a228234db46cf8ffc405031a213",
+  "bundleSha256": "147efb3f23cfb08e1676100c144d28ca66f63d538776627234ce8b99e263f302",
   "resources": [
     {
       "path": "LICENSE",
@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/template-example.html",
-      "sha256": "8b8269a02f210c902f1acebc04c2b8022e6690601824aa4e59edfc29c4598014"
+      "sha256": "ec3099826a39a7ad28bbcd70417caffd78817de48c3357b7ff8d017a9772c470"
     },
     {
       "path": "references/accessibility.md",
@@ -40,7 +40,7 @@
     },
     {
       "path": "references/cli-usage.md",
-      "sha256": "2d35d64cb477bfb2ed1815915a0f23d4d2bd4a91f32527d4441ccd7a42f8f921"
+      "sha256": "7f41504c2207ca0a36e346c3ada2b0f52cc8f02ce2f31cb6eb3556d6c2fd4b55"
     },
     {
       "path": "references/integration.md",
@@ -52,7 +52,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "4dab8bd5988ee7736f7fb1f8442e2ff31c160a228234db46cf8ffc405031a213"
+      "sha256": "147efb3f23cfb08e1676100c144d28ca66f63d538776627234ce8b99e263f302"
     }
   ]
 }
