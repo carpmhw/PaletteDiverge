@@ -544,3 +544,28 @@ test('匯入鎖色檔取代全部鎖色，生成結果保留檔中角色', async
   await expect(page.getByText('Advanced generation', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Background HEX')).toHaveValue('');
 });
+
+test('鎖定背景與主題模式不符時提示切換模式', async ({ page }) => {
+  const references = fileURLToPath(new URL('../../examples/references/', import.meta.url));
+  await page.goto('/');
+  await page.getByText('Advanced generation', { exact: true }).click();
+  const theme = page.getByRole('combobox', { name: 'Theme mode' });
+  const lightHint = page.getByText('The locked background is light. Switch the theme mode to Light before generating.');
+  const darkHint = page.getByText('The locked background is dark. Switch the theme mode to Dark before generating.');
+  const bothHint = page.getByText('A locked background applies to both themes, so one side cannot pass. Use a single theme mode.');
+  await page.getByLabel('Import lock JSON').setInputFiles(join(references, 'fintech-grid', 'locks.json'));
+  await expect(lightHint).toBeVisible();
+  await expect(page.getByLabel('Background HEX')).toHaveAccessibleDescription(/switch the theme mode to Light/i);
+  await theme.selectOption('light');
+  await expect(lightHint).toBeHidden();
+  await theme.selectOption('both');
+  await expect(bothHint).toBeVisible();
+  await theme.selectOption('light');
+  await page.getByLabel('Background HEX').fill('#08090a');
+  await expect(darkHint).toBeVisible();
+  await page.getByLabel('Background HEX').fill('#0809');
+  await expect(darkHint).toBeHidden();
+  await page.getByLabel('Background HEX').fill('');
+  await expect(darkHint).toBeHidden();
+  await expect(bothHint).toBeHidden();
+});
