@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, closestAnchor, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, closestAnchor, contrastRatio, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
-import { harmonySchema, locksSchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
+import { harmonySchema, hexSchema, locksSchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
@@ -308,6 +308,18 @@ export function App() {
     setLocks(parsed.data);
   }
 
+  // 引擎依主題模式決定文字明暗，鎖定背景卻不隨模式改變；兩者不符時候選必定全數落選，所以生成前先提示。
+  // 只提示不自動切換，保留使用者刻意這樣設定的空間。明暗以黑、白何者對比較高判斷，與引擎選文字色的方向一致。
+  const lockedBackground = hexSchema.safeParse(locks.background ?? '');
+  const backgroundTone = lockedBackground.success
+    ? contrastRatio('#000000', lockedBackground.data) > contrastRatio('#ffffff', lockedBackground.data) ? 'light' : 'dark'
+    : undefined;
+  const lockModeHint = !backgroundTone ? ''
+    : mode === 'both' ? 'A locked background applies to both themes, so one side cannot pass. Use a single theme mode.'
+    : backgroundTone === mode ? ''
+    : backgroundTone === 'light' ? 'The locked background is light. Switch the theme mode to Light before generating.'
+    : 'The locked background is dark. Switch the theme mode to Dark before generating.';
+
   const activeCandidate = palettes[inspected];
   const request = generation && inspected < generation.count ? generation.request : undefined;
   const activePair = activeCandidate && 'pairId' in activeCandidate ? activeCandidate : undefined;
@@ -517,7 +529,9 @@ export function App() {
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
-                   <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818" onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
+                   <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818"
+                     aria-describedby={lockModeHint ? 'lock-mode-hint' : undefined} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
+                   <p id="lock-mode-hint" className="field-help" hidden={!lockModeHint}>{text(lockModeHint)}</p>
                    <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
                    <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
                      aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {
