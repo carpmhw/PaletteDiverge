@@ -525,13 +525,13 @@ export function App() {
                 </div>
               </div>
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
-                 <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}</summary>
+                 <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
                    <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818"
                      aria-describedby={lockModeHint ? 'lock-mode-hint' : undefined} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
-                   <p id="lock-mode-hint" className="field-help" hidden={!lockModeHint}>{text(lockModeHint)}</p>
+                   <p id="lock-mode-hint" role="status" className="lock-mode-hint" hidden={!lockModeHint}>{text(lockModeHint)}</p>
                    <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
                    <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
                      aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {

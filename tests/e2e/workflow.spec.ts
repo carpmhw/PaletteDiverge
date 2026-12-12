@@ -555,8 +555,14 @@ test('鎖定背景與主題模式不符時提示切換模式', async ({ page }) 
   const bothHint = page.getByText('A locked background applies to both themes, so one side cannot pass. Use a single theme mode.');
   await page.getByLabel('Import lock JSON').setInputFiles(join(references, 'fintech-grid', 'locks.json'));
   await expect(lightHint).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'The locked background is light.' })).toBeVisible();
   await expect(page.getByLabel('Background HEX')).toHaveAccessibleDescription(/switch the theme mode to Light/i);
+  // 收合進階生成後仍要看得到模式不符，否則提示形同隱藏。
+  await page.getByText('Advanced generation · Active · Theme mode mismatch', { exact: true }).click();
+  await expect(page.getByLabel('Background HEX')).toBeHidden();
   await theme.selectOption('light');
+  await expect(page.getByText('Advanced generation · Active', { exact: true })).toBeVisible();
+  await page.getByText('Advanced generation · Active', { exact: true }).click();
   await expect(lightHint).toBeHidden();
   await theme.selectOption('both');
   await expect(bothHint).toBeVisible();
