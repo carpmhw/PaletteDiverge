@@ -48,6 +48,7 @@ const zh = {
   'Lock file must map color roles to HEX values.': '鎖色檔須為顏色角色對 HEX 的物件。',
   'The locked background is light. Switch the theme mode to Light before generating.': '鎖定的背景是淺色，生成前請把主題模式切到淺色。',
   'The locked background is dark. Switch the theme mode to Dark before generating.': '鎖定的背景是深色，生成前請把主題模式切到深色。',
+  'Theme mode mismatch': '模式不符',
   'A locked background applies to both themes, so one side cannot pass. Use a single theme mode.': '鎖定的背景會同時套到深色與淺色主題，其中一側無法通過對比檢查；請改用單一主題模式。',
   'Applied dataset:': '已套用資料集：',
   'Source:': '來源：',

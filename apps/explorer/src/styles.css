@@ -48,6 +48,8 @@ button, input, select { font: inherit; color: inherit; }
 .explore h2 { margin-block-end: .65rem; }
 .explore fieldset p { color: var(--muted); font-size: .84rem; margin-block-end: .45rem; }
 .explore fieldset { margin: .2rem 0; padding: .7rem; border: 1px solid var(--line); min-inline-size: 0; }
+.explore fieldset .lock-mode-hint { margin-block: .4rem .2rem; padding: .45rem .6rem; border-inline-start: .25rem solid var(--negative); background: var(--white); color: var(--ink); font-weight: 650; font-size: .86rem; }
+.summary-alert { color: var(--negative); }
 .explore fieldset label + label { margin-block-start: .55rem; }
 .seed-row, .numeric { display: grid; gap: .55rem; grid-template-columns: minmax(0, 1fr) auto; }
 .numeric { grid-template-columns: repeat(2, minmax(0, 1fr)); }
