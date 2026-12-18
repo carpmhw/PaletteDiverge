@@ -1,6 +1,6 @@
-import { adminRolesFor, canonicalJson, hasProfileAdminRoles, inspectProjectPalette } from '@palettediverge/color-engine';
-import { ContractError, adminRoles, derivedRoles, tokenRoles } from '@palettediverge/palette-schema';
-import type { CssMapping, DerivedRole, IntegrationProfile, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette } from '@palettediverge/color-engine';
+import { ContractError, adminRoles, chartRoles, derivedRoles, tokenRoles } from '@palettediverge/palette-schema';
+import type { ContrastResult, CssMapping, DerivedRole, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -97,10 +97,113 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
 
 export type CssMappingResult = ReturnType<typeof exportMappedCss>;
 
+// 用途分組沿用固定預覽的角色語意；順序即文件順序，讓接手者先看表面與文字，再看操作、狀態與圖表。
+const usageGroups: readonly (readonly [string, readonly (readonly [TokenRole, string])[]])[] = [
+  ['Surfaces', [['background', 'Page canvas.'], ['surface', 'Panels and cards.'], ['surfaceRaised', 'Dialogs, menus and chart panels.'], ['surfaceHover', 'Hovered rows and controls.']]],
+  ['Text', [['text', 'Body text.'], ['textMuted', 'Secondary text such as hints and metadata.'], ['textDisabled', 'Disabled text only; not for content that must be read.']]],
+  ['Links', [['link', 'Inline links.']]],
+  ['Buttons', [['accent', 'Primary button fill.'], ['accentHover', 'Primary button fill on hover.'], ['accentActive', 'Primary button fill while pressed.'],
+    ['onAccent', 'Text and icons on primary button fills.'], ['accentSecondary', 'Selected item fill.'], ['onAccentSecondary', 'Text on selected item fills.']]],
+  ['Focus', [['focusRing', 'Keyboard focus indicator.']]],
+  ['Borders', [['borderInteractive', 'Borders of inputs and controls.'], ['borderSubtle', 'Decorative dividers.']]],
+  ['Status', (['success', 'warning', 'danger', 'info'] as const).flatMap((status) => [
+    [status, `${status[0].toUpperCase()}${status.slice(1)} status fill.`] as const,
+    [`on${status[0].toUpperCase()}${status.slice(1)}` as TokenRole, `Text on ${status} fills.`] as const,
+  ])],
+  ['Charts', chartRoles.map((role) => [role, 'Data series on chart panels.'] as const)],
+];
+// 這些角色在基礎檢查中只驗證為填色；文字用途須有專案檢查才算有證據。
+const fillRoles: readonly TokenRole[] = ['accent', 'accentHover', 'accentActive', 'accentSecondary', 'success', 'warning', 'danger', 'info', ...chartRoles];
+
+// 識別碼放進行內程式碼前移除可跳出程式碼或換行的字元；與既有標頭的處理一致。
+const safe = (text: string) => text.replace(/[\r\n`<>]/g, ' ');
+// 一般文字（例如含使用者規則 ID 的原因）逐字跳脫 Markdown 標記，避免插入標題、連結或強調。
+const plain = (text: string) => text.replace(/[\r\n]+/g, ' ').replace(/[\\`*_[\]()#|<>!~]/g, '\\$&');
+
+// 從 OKLCH 字串取出亮度、彩度與色相；彩度低於 0.02 視為中性，不報色相。
+function describeColor(oklch: string) {
+  const [l, c, h] = oklch.slice(6, -1).split(' ').map(Number);
+  const tone = c < 0.02 ? 'neutral' : c < 0.08 ? 'muted' : 'vivid';
+  return { l: l.toFixed(2), c: c.toFixed(2), h: Math.round(h), tone };
+}
+
+// 一筆對比證據：用途取自引擎對該色對的判讀，比值依既有規則捨去，判定仍用原值。
+function evidence(label: string, background: string, state: string | undefined, ratio: number, required: number | undefined, pass: boolean) {
+  const where = `${label} on \`${safe(background)}\`${state && state !== 'default' ? ` (${state})` : ''}`;
+  return `${where}: ${formatRatio(ratio)} ${required ? `(needs ${required}) ${pass ? 'Pass' : 'Fail'}` : '(no requirement)'}`;
+}
+
+// 基礎色對以引擎的用途分類命名；焦點環與圖表色另以 Focus、Graphic 標示，避免被讀成一般邊框。
+function baseEvidence(check: ContrastResult) {
+  const usage = contrastUsage(check);
+  const label = check.state === 'focus' ? 'Focus' : (chartRoles as readonly TokenRole[]).includes(check.foreground) ? 'Graphic'
+    : usage === 'decor' ? 'Decorative' : `${usage[0].toUpperCase()}${usage.slice(1)}`;
+  return evidence(label, check.background, check.state, check.ratio, check.required, check.pass);
+}
+
+// 專案檢查可能只有判定與原因（色相、彩度規則），沒有比值時改列判定。
+function projectEvidence(check: ProjectCheck) {
+  if (check.ratio !== undefined && check.background) {
+    const usage = check.usage ?? 'text';
+    return evidence(`${usage[0].toUpperCase()}${usage.slice(1)}`, check.background, check.state, check.ratio, check.required, check.pass);
+  }
+  return `${check.pass ? 'Pass' : 'Fail'}${check.reason ? ` — ${plain(check.reason)}` : ''}`;
+}
+
+// 填色角色的文字用途：有專案檢查就引用，否則明列未驗證；比值未達一般文字門檻時直接禁止作文字。
+function textUse(role: TokenRole, checks: readonly ContrastResult[], project?: ProjectPalette) {
+  const projectText = project?.checks.filter(({ id, foreground }) => foreground === role && id.startsWith('textUsage.')) ?? [];
+  if (projectText.length > 0) {
+    return projectText.map((check) => check.usage === 'fill'
+      ? `Project: fill only on \`${safe(check.background!)}\` (${formatRatio(check.ratio!)}, text needs 4.5); use \`accentText\` for text.`
+      : `Project ${projectEvidence(check)}.`).join(' ');
+  }
+  const below = checks.filter(({ ratio }) => ratio < 4.5).map(({ background }) => `\`${background}\``);
+  const kind = (chartRoles as readonly TokenRole[]).includes(role) ? 'a graphic' : 'a fill';
+  return `Text use: not verified; checked only as ${kind}.${below.length ? ` Not for ordinary text: below 4.5 on ${below.join(', ')}.` : ''}`;
+}
+
+// 專案段只採用與本色票識別、模式及 token hash 吻合的結果；其餘情況明說未驗證，不推估衍生色。
+function projectSection(palette: Palette, project: readonly ProjectPalette[] | undefined, matched: ProjectPalette | undefined) {
+  if (!project) return ['- Not verified: no project settings were checked for this palette. Project roles such as `accentText`, `inkOn*` and admin roles are not described.'];
+  if (!matched) return ['- Not verified: the supplied project results belong to a different palette, mode or token hash.'];
+  if (matched.status === 'not-applicable') return [`- Not verified: the project settings have no rules for ${palette.mode}.`];
+  const failed = matched.checks.filter(({ pass }) => !pass).length;
+  const derived = derivedRoles.filter((role) => matched.derivedTokens?.[role]);
+  const purpose = (role: DerivedRole) => role === 'accentText' ? 'Accent-colored text; use it instead of the accent fill for text.'
+    : role.startsWith('inkOn') ? `Project text on \`${role[5].toLowerCase()}${role.slice(6)}\` fills.` : 'Admin layout role.';
+  const others = matched.checks.filter(({ id, foreground }) => !(derived as readonly string[]).includes(foreground)
+    && !(id.startsWith('textUsage.') && (tokenRoles as readonly string[]).includes(foreground)));
+  return [
+    `- Checked against the current HEX values: ${matched.checks.length} checks, ${failed} failed.`,
+    ...derived.map((role) => {
+      const checks = matched.checks.filter(({ foreground }) => foreground === role).map(projectEvidence);
+      return `- \`${role}\` \`${matched.derivedTokens![role]}\` — ${purpose(role)}${checks.length ? ` ${checks.join('; ')}.` : ''}`;
+    }),
+    ...others.map((check) => `- \`${safe(check.id)}\` (\`${safe(check.foreground)}\`${check.background ? ` on \`${safe(check.background)}\`` : ''}): ${projectEvidence(check)}`),
+  ];
+}
+
 // 僅由明確選定的 palette 產生整合摘要，使報告與實際匯出可核對。
-export function renderDesign(palette: Palette, heading = '# Selected theme'): string {
+// 原有標頭、色表與結語維持原樣與順序供回讀；用途說明插在色表與結語之間，標題層級隨傳入的標題下移。
+// project 為同一份專案設定對目前 HEX 的檢查結果；未提供或對不上時，專案用途一律標示未驗證。
+export function renderDesign(palette: Palette, heading = '# Selected theme', project?: readonly ProjectPalette[]): string {
   const failed = palette.contrast.filter((pair) => !pair.pass);
-  const safe = (text: string) => text.replace(/[\r\n`<>]/g, ' ');
+  const level = heading.match(/^#+/)![0].length;
+  const section = `${'#'.repeat(level + 1)} `;
+  const group = `${'#'.repeat(level + 2)} `;
+  const matched = project && findProjectOutcome(palette, project);
+  const color = (role: TokenRole) => describeColor(palette.tokens[role].oklch);
+  const background = color('background');
+  const accent = color('accent');
+  const roleLine = (role: TokenRole, purpose: string) => {
+    const checks = palette.contrast.filter(({ foreground }) => foreground === role);
+    const notes = [
+      ...(checks.length ? [`${checks.map(baseEvidence).join('; ')}.`] : []),
+      ...(fillRoles.includes(role) ? [textUse(role, checks, matched?.status === 'checked' ? matched : undefined)] : []),
+    ];
+    return `- \`${role}\` \`${palette.tokens[role].hex}\` — ${purpose}${notes.length ? ` ${notes.join(' ')}` : ''}`;
+  };
   return [
     heading, '',
     `- Palette: \`${safe(palette.id)}\``,
@@ -111,11 +214,34 @@ export function renderDesign(palette: Palette, heading = '# Selected theme'): st
     `- Required color pairs: ${failed.length === 0 ? 'Pass' : `${failed.length} failed`}`, '',
     '| Role | sRGB | OKLCH |', '| --- | --- | --- |',
     ...tokenRoles.map((role) => `| ${role} | ${palette.tokens[role].hex} | ${palette.tokens[role].oklch} |`),
-    '', 'Apply only within the selected theme scope. These checks do not certify site-wide accessibility.', '',
+    '', `${section}Color usage`, '',
+    'Ratios are truncated to two decimals; pass or fail uses the unrounded value. Each entry names the adjacent color it was checked on.', '',
+    `${group}Character`, '',
+    `- Background \`${palette.tokens.background.hex}\`: lightness ${background.l}, chroma ${background.c} (${background.tone}).`,
+    `- Surfaces: ${(['surface', 'surfaceRaised', 'surfaceHover'] as const).map((role) => `\`${role}\` lightness ${color(role).l}`).join(', ')}.`,
+    `- Accent \`${palette.tokens.accent.hex}\`: ${accent.tone === 'neutral' ? 'neutral' : `hue ${accent.h}°`}, chroma ${accent.c} (${accent.tone}), lightness ${accent.l}.`,
+    `- Text \`${palette.tokens.text.hex}\`: lightness ${color('text').l}.`, '',
+    ...usageGroups.flatMap(([title, roles]) => [`${group}${title}`, '', ...roles.map(([role, purpose]) => roleLine(role, purpose)), '']),
+    `${group}Project checks`, '', ...projectSection(palette, project, matched), '',
+    `${group}Not covered`, '',
+    '- Not covered: typography, spacing, images, component states other than those listed, and color combinations outside these pairs.', '',
+    'Apply only within the selected theme scope. These checks do not certify site-wide accessibility.', '',
   ].join('\n');
 }
 
 // 具名保留兩份對比結果，避免整合階段只採用其中一種模式。
-export function renderPairDesign(pair: ThemePair): string {
-  return `# Selected theme pair\n\n- Strategy: ${pair.strategy}\n\n${renderDesign(pair.dark, '## Dark')}\n${renderDesign(pair.light, '## Light')}`;
+// 兩側之後按角色對照，說明同一角色跨模式的差異；各側的專案結果各自比對，不互相借用。
+export function renderPairDesign(pair: ThemePair, project?: readonly ProjectPalette[]): string {
+  const strategy = pair.strategy === 'paired'
+    ? 'Strategy `paired`: both sides come from the same seed and hue direction; a role keeps its purpose while its lightness changes between modes.'
+    : 'Strategy `independent`: each side was explored separately, so the same role can differ in hue as well as lightness.';
+  const side = (palette: Palette, role: TokenRole) => {
+    const { l, c, h, tone } = describeColor(palette.tokens[role].oklch);
+    return `\`${palette.tokens[role].hex}\` (L ${l}, C ${c}${tone === 'neutral' ? ', neutral' : `, H ${h}°`})`;
+  };
+  const comparison = tokenRoles.map((role) => `- \`${role}\`: dark ${side(pair.dark, role)} · light ${side(pair.light, role)}`);
+  return `# Selected theme pair\n\n- Strategy: ${pair.strategy}\n\n${renderDesign(pair.dark, '## Dark', project)}\n${renderDesign(pair.light, '## Light', project)}`
+    + ['', '## Role comparison', '', `- ${strategy}`,
+      '- Use dark values only under the dark theme scope and light values only under the light scope. A pass in one mode does not cover the other.', '',
+      ...comparison, ''].join('\n');
 }

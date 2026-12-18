@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
   canonicalHash, canonicalJson, closestAnchor, contrastUsage, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
-  projectReport, rejectedFingerprints, summarizeCandidates,
+  inspectProjectPalette, projectReport, rejectedFingerprints, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
@@ -66,8 +66,9 @@ async function readThemeDirectory(input: string) {
 }
 
 // export 與 preview 對映射選項採相同限制與讀取方式，審閱值才等於匯出值。
-async function readMapping({ map, integration }: { map?: string; integration?: string }) {
-  if (integration && !map) throw new ContractError('INVALID_INPUT', 'Use --integration only with --map.');
+// standalone 只給 DESIGN.md 匯出：專案設定用來說明用途，不需要搭配映射。
+async function readMapping({ map, integration }: { map?: string; integration?: string }, standalone = false) {
+  if (integration && !map && !standalone) throw new ContractError('INVALID_INPUT', 'Use --integration only with --map.');
   return {
     mapping: map === undefined ? undefined : parseCssMapping(await readJson(map)),
     profile: integration === undefined ? undefined : parseIntegrationProfile(await readJson(integration)),
@@ -236,15 +237,20 @@ program.command('export <input>')
   .option('--force')
   .option('--json')
   .option('--map <file>', 'Apply an explicit local CSS variable mapping')
-  .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
+  .option('--integration <file>', 'Revalidate mapped project roles, or explain project roles in DESIGN.md, against a local profile')
   // 單一檔案代表使用者的選定方案；目錄僅供映射後的批次 CSS，任一組不合格就整批不寫。
+  // DESIGN.md 搭配 --integration 時以目前 HEX 重算專案檢查，不讀可能過期的報告檔。
   .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design'; map?: string; integration?: string }) => {
     const bulk = (await stat(input)).isDirectory();
     if ((options.map && options.format !== 'css') || (bulk && !options.map)) {
       throw new ContractError('INVALID_INPUT', bulk
         ? 'A generation directory requires --format css with --map.' : 'Provide --map with --format css.');
     }
-    const { mapping, profile } = await readMapping(options);
+    const design = options.format === 'design';
+    if (options.integration && !options.map && !design) {
+      throw new ContractError('INVALID_INPUT', 'Use --integration only with --map or --format design.');
+    }
+    const { mapping, profile } = await readMapping(options, design);
     // 單檔與批次共用同一段摘要，未對應的角色在兩種路徑都看得到。
     const describe = (reviews: ReturnType<typeof exportMappedCss>['reviews']) => reviews.map(({ mode, variables, unmapped }) =>
       `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
@@ -279,9 +285,11 @@ program.command('export <input>')
     }
     const theme = await readTheme(input);
     const mapped = mapping ? exportMappedCss(theme, mapping, profile) : undefined;
+    const project = design && profile
+      ? ('pairId' in theme ? [theme.dark, theme.light] : [theme]).map((side) => inspectProjectPalette(side, profile)) : undefined;
     const data = mapped?.css ?? ('pairId' in theme
-      ? (options.format === 'design' ? renderPairDesign(theme) : exportThemePair(theme, options.format))
-      : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format)));
+      ? (options.format === 'design' ? renderPairDesign(theme, project) : exportThemePair(theme, options.format))
+      : (options.format === 'design' ? renderDesign(theme, undefined, project) : exportPalette(theme, options.format)));
     await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
     report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
       [`Wrote ${options.out}`, ...describe(mapped?.reviews ?? [])].join('\n'));

@@ -95,7 +95,7 @@ node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out
 
 **預覽**：`--layout grid`（預設）列出全部候選，`review` 一次一組並可釘選比較；`--template` 可選 `dashboard`、`admin`、`content` 或自訂 HTML 檔。
 
-**匯出**：顯示的對比值一律無條件捨去到小數兩位，判定仍用原值。`export <generation-dir> --format css --map mapping.json --out <dir>` 會為每個候選寫出 `NNN.css`，任一候選未通過就整批不寫。
+**匯出**：顯示的對比值一律無條件捨去到小數兩位，判定仍用原值。選定方案後以 `export <palette-or-pair.json> --format design --out DESIGN.md` 寫出交接文件，按用途列出各角色檢查過的底色、狀態、比值與門檻；只驗證為填色的顏色會註明未驗證作文字。雙主題另附各角色的深淺對照。`generate` 不會產生這份文件。`export <generation-dir> --format css --map mapping.json --out <dir>` 會為每個候選寫出 `NNN.css`，任一候選未通過就整批不寫。
 
 自訂範本限制、批次匯出與 `--force` 的細節見 [`cli-usage.md`](skills/color-exploration/references/cli-usage.md)。
 
@@ -158,9 +158,10 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 ```sh
 node apps/cli/src/index.ts generate --integration project.json --seed 20261205 --out ./palette-output
 node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format css --map mapping.json --integration project.json --out ./mapped.css
+node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format design --integration project.json --out ./DESIGN.md
 ```
 
-推導角色只出現在專案報告與映射後的 CSS，不寫進 palette JSON。完整欄位見 [`integration.md`](skills/color-exploration/references/integration.md)。
+推導角色只出現在專案報告、映射後的 CSS 與搭配 `--integration` 匯出的 DESIGN.md，不寫進 palette JSON；DESIGN.md 未附專案設定或設定未涵蓋該模式時，專案用途標示為未驗證。完整欄位見 [`integration.md`](skills/color-exploration/references/integration.md)。
 
 ## Agent Skill
 
