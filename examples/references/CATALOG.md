@@ -21,6 +21,7 @@
 | `url`、`revision` | 原始網址與固定的 40 碼 commit；舊資料沒有就省略 |
 | `license` | 授權名稱；舊資料缺漏時寫 `未標示`，不得改掛其他授權 |
 | `notice` | 授權全文的相對路徑（相對於本目錄），必須存在 |
+| `distribution` | `bundle` 表示可收進 Explorer 等對外發佈的建置（必須附 `notice`）；省略或 `local` 只留在本機範例 |
 
 ### 風格（`styles[]`）
 

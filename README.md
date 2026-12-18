@@ -91,7 +91,7 @@ node apps/cli/src/index.ts extract inspiration.webp --seed 20261205 --count 5 --
 node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out ./palette-output
 ```
 
-**從風格參考開始**：[`examples/references/`](examples/references/) 有 10 組常見設計語言的背景、卡片、邊框鎖色與強調色，可直接傳給 `--locks`／`--anchors`。
+**從風格參考開始**：[`examples/references/`](examples/references/) 有 30 組常見設計語言的背景、卡片、邊框鎖色與強調色，可直接傳給 `--locks`／`--anchors`；索引與欄位說明見 [`CATALOG.md`](examples/references/CATALOG.md)。
 
 **預覽**：`--layout grid`（預設）列出全部候選，`review` 一次一組並可釘選比較；`--template` 可選 `dashboard`、`admin`、`content` 或自訂 HTML 檔。
 
@@ -112,6 +112,7 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 - **決定**：接受、拒絕或儲存候選；狀態記在本機歷史，重新載入後保留。
 - **比較**：勾選最多四個候選並排比較，可下載離線 HTML。
 - **檢查**：編輯色碼後重新驗證，或複製、下載 token；改過色的色票視為新的一組。
+- **風格參考**：「瀏覽風格參考」依模式與用途篩選 MIT 授權的 20 組風格，檢視原色、角色、來源與授權。套用前會列出模式、seed、結果數、鎖色與參考色的變更，按「套用風格」才整批取代，之後仍需按「生成」。「保留原色」帶入該版本的鎖色與參考色，結果與 CLI 使用同一份配方檔一致；「自由延伸」清除鎖色，只以主色作參考。之後手動改色或改用其他參考色會標示「已自訂」，「重設風格」清除風格帶入的鎖色與參考色，並還原套用前的模式與生成參數。
 - **輔助工具**：歷史紀錄、圖片取色、匯入外部色彩資料集（1–32 個 `#RRGGBB`，上限 64 KiB）。
 - **介面語言**：繁體中文或英文。
 

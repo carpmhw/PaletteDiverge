@@ -14,6 +14,8 @@ import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 import { LocalJson } from './local-json.tsx';
 import { ProjectMapping } from './project-mapping.tsx';
+import { StylePicker, styleBrowserButton } from './style-picker.tsx';
+import type { StylePlan } from './style-picker.tsx';
 import { ExplorerLanguage, explorerText, saveExplorerLocale, storedExplorerLocale } from './locale.ts';
 import type { ExplorerLocale } from './locale.ts';
 
@@ -64,6 +66,9 @@ export function App() {
   const [vision, setVision] = useState<VisionMode>('original');
   const [integration, setIntegration] = useState<IntegrationProfile>();
   const [{ colors: anchors, attribution }, setInspiration] = useState<{ colors: string[]; attribution?: Attribution }>({ colors: [] });
+  // 套用風格時記下被取代前的模式與設定，重設風格才能回到套用前的狀態。
+  const [appliedStyle, setAppliedStyle] = useState<{ plan: StylePlan; previous: { mode: ThemeRequest['mode']; settings: typeof defaultSettings } }>();
+  const focusStyleEntry = useRef(false);
   const worker = useRef<Worker | null>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const previewState = useRef(defaultPreviewState);
@@ -254,6 +259,7 @@ export function App() {
     setInspiration({ colors: [] });
     setLocks({});
     setLockError('');
+    setAppliedStyle(undefined);
     importEpoch.current += 1;
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
@@ -265,6 +271,38 @@ export function App() {
     setError('');
     setErrorDetails('');
   }
+
+  // 風格整批取代模式、生成參數、鎖色、參考色與出處；專案設定、歷史排除與既有結果維持不動，生成仍需另行觸發。
+  function applyStyle(plan: StylePlan) {
+    setAppliedStyle({ plan, previous: { mode, settings } });
+    setMode(plan.mode);
+    setSettings(plan.settings);
+    setLocks(plan.locks);
+    setLockError('');
+    setInspiration({ colors: plan.anchors, attribution: plan.attribution });
+    setMessage('Style settings applied. Generate to see palettes.');
+  }
+
+  // 清除風格帶入的鎖色與參考色，並還原套用前的模式與生成參數；之後手動改過的其他設定不受影響。
+  function resetStyle() {
+    if (!appliedStyle) return;
+    setMode(appliedStyle.previous.mode);
+    setSettings(appliedStyle.previous.settings);
+    setLocks({});
+    setLockError('');
+    setInspiration({ colors: [] });
+    setAppliedStyle(undefined);
+    setMessage('Style settings cleared.');
+    focusStyleEntry.current = true;
+  }
+
+  useEffect(() => {
+    // 重設風格後按鈕會消失，焦點交回風格入口，鍵盤使用者不會掉到頁首。
+    if (!appliedStyle && focusStyleEntry.current) {
+      focusStyleEntry.current = false;
+      document.getElementById(styleBrowserButton)?.focus();
+    }
+  }, [appliedStyle]);
 
   // 匯入只讀本機檔，以實際 token 重算驗證，原檔與匯入方案的來源版本仍可辨識。
   async function importPalette(file?: File) {
@@ -319,6 +357,10 @@ export function App() {
     : backgroundTone === mode ? ''
     : backgroundTone === 'light' ? 'The locked background is light. Switch the theme mode to Light before generating.'
     : 'The locked background is dark. Switch the theme mode to Dark before generating.';
+
+  // 套用後若鎖色或參考色與風格不同（手改、匯入鎖色、改用圖片或資料集），標示為自訂。
+  const styleCustomized = appliedStyle && (canonicalJson(Object.fromEntries(activeLocks)) !== canonicalJson(appliedStyle.plan.locks)
+    || canonicalJson(anchors) !== canonicalJson(appliedStyle.plan.anchors));
 
   const activeCandidate = palettes[inspected];
   const request = generation && inspected < generation.count ? generation.request : undefined;
@@ -522,6 +564,18 @@ export function App() {
                   <button type="submit" className="primary-button" disabled={busy}>{text('Generate')}</button>
                   {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <button type="button" onClick={reset}>{text('Reset')}</button>
+                </div>
+                <div className="style-entry">
+                  <StylePicker busy={busy} onApply={applyStyle} current={{
+                    mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
+                    projectActive: Boolean(integration),
+                  }} />
+                  {appliedStyle && <div className="actions">
+                    <p className="metadata" role="status">{text('Style:')} <span lang="zh-TW">{appliedStyle.plan.style.name}</span>
+                      {' · '}{text(appliedStyle.plan.approach === 'keep' ? 'Keep source colors' : 'Extend freely')}
+                      {styleCustomized && <> · <strong>{text('Customized')}</strong></>}</p>
+                    <button type="button" onClick={resetStyle}>{text('Reset style')}</button>
+                  </div>}
                 </div>
               </div>
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>

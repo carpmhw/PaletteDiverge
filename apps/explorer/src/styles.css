@@ -185,3 +185,28 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
   .token-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .token-editor button { justify-self: start; }
 }
+
+/* 風格參考：入口橫跨整列，對話框在窄螢幕改為單欄，清單與詳情各自捲動。 */
+.style-entry { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .8rem; }
+.style-entry .actions { flex: 1 1 18rem; }
+dialog.style-picker { inline-size: min(100% - 1.5rem, 64rem); max-block-size: min(100dvh - 1.5rem, 52rem); padding: 1rem; border: 1px solid var(--strong-line); border-radius: .4rem; background: var(--paper); color: var(--ink); }
+dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
+.style-picker > * + * { margin-block-start: .6rem; }
+.style-filters label { flex: 1 1 12rem; }
+.style-browser { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.style-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; max-block-size: 34rem; overflow: auto; }
+.style-list button { display: grid; gap: .15rem; inline-size: 100%; text-align: start; padding: .35rem .5rem; }
+.style-list button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.style-ribbon { display: grid; grid-template-columns: 3fr 2fr 1fr; block-size: 1rem; border: 1px solid var(--line); }
+.style-ribbon span { background: var(--swatch); }
+.style-detail { min-inline-size: 0; display: grid; gap: .5rem; }
+.style-chip { display: inline-block; inline-size: 1rem; block-size: 1rem; vertical-align: middle; border: 1px solid currentColor; }
+.license-notice { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; max-block-size: 14rem; overflow: auto; background: var(--white); padding: .5rem; }
+.style-approach { border: 1px solid var(--line); padding: .6rem; margin: 0; }
+.style-approach label { display: block; }
+.style-changes { margin: 0; padding-inline-start: 1.1rem; overflow-wrap: anywhere; }
+.style-switch { display: block; padding: .45rem .6rem; border-inline-start: .25rem solid var(--negative); background: var(--white); }
+@media (max-width: 48rem) {
+  .style-browser { grid-template-columns: minmax(0, 1fr); }
+  .style-list { max-block-size: 14rem; }
+}

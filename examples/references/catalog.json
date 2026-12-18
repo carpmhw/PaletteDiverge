@@ -14,7 +14,8 @@
       "revision": "f263c872e7ca1d41581cfee762df0017ce9018cc",
       "license": "MIT",
       "notice": "licenses/awesome-design-md.txt",
-      "note": "依固定 commit 擷取各 DESIGN.md 的色值事實；上游聲明文件來自公開網站可見的 CSS 值、不主張任何網站的視覺識別。未收錄標誌、圖片或整份文件；風格名稱只描述風格，不代表任何品牌的官方配色。進入網頁發佈前需另查散布資格。"
+      "note": "依固定 commit 擷取各 DESIGN.md 的色值事實；上游聲明文件來自公開網站可見的 CSS 值、不主張任何網站的視覺識別。未收錄標誌、圖片或整份文件；風格名稱只描述風格，不代表任何品牌的官方配色。進入網頁發佈前需另查散布資格。",
+      "distribution": "bundle"
     }
   ],
   "styles": [
