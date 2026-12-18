@@ -1,0 +1,9 @@
+{
+  "background": "#08090a",
+  "surface": "#141517",
+  "borderSubtle": "#26272b",
+  "accent": "#5e6ad2",
+  "accentHover": "#5964cb",
+  "accentActive": "#535ec5",
+  "onAccent": "#ffffff"
+}
