@@ -22,4 +22,21 @@ function styleLibrary(): Plugin {
   };
 }
 
-export default defineConfig({ base: './', plugins: [styleLibrary()] });
+// 第三方套件拆成獨立 chunk：下載總量不變，但依賴未升級時新版部署可沿用快取，主程式也不再超過 500 kB 警告門檻。
+// React 與其排程器另成一組，因為它們最少變動；其餘依賴（zod、culori 等）合為一組。
+export default defineConfig({
+  base: './',
+  plugins: [styleLibrary()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(?:react|react-dom|scheduler)[\\/]/, priority: 2 },
+            { name: 'vendor', test: /[\\/]node_modules[\\/]/, priority: 1 },
+          ],
+        },
+      },
+    },
+  },
+});
