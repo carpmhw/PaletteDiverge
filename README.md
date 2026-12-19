@@ -83,6 +83,23 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 
 使用 `--json` 時 stdout 只輸出機器可讀內容。
 
+**推薦另一模式**：已有滿意的一側時，固定它、只為另一模式挑選合格候選。
+
+```sh
+node apps/cli/src/index.ts counterpart --from ./palette-output/palettes/007.json --strategy brand --out ./counterparts
+node apps/cli/src/index.ts counterpart --from ./dual/pairs/001.json --keep light --strategy similar --out ./dark-options
+```
+
+| `counterpart` 選項 | 說明 |
+| --- | --- |
+| `--from <file>` | 要保留的色票或配對；依 HEX 重建識別與對比，不採信檔案中的通過旗標，也不改寫來源檔 |
+| `--keep dark\|light` | 保留側；配對必填，單色票預設為其模式 |
+| `--strategy brand\|strict\|similar` | 品牌一致（預設，沿主色色相）、嚴格保留主色 HEX、相似風格延伸（主色可變，優先冷暖、層次與主次關係） |
+| `--seed`、`--count`、`--candidates`、`--min-distance` | 預設沿用來源 seed、6 組、512 個候選、0.06；距離只比新生成的一側 |
+| `--integration <file>`、`--exclude <JSON>` | 專案設定只檢查涵蓋的模式；排除只作用於新側模式 |
+
+輸出沿用生成目錄（`pairs/`、分側 `palettes/`、`preview.html`），可直接交給 `preview`、`validate`、`export` 與 `history`；排名依據另存 `counterpart-report.json`，分數表示與保留側的相似度而非通過率，任一側改色後不再適用。來源不合格回 `3` 且不寫檔，結果不足回 `4` 並保留合格部分；嚴格策略不足時不會自動改用其他策略。選定方案後再以 `export --format design` 匯出。格式見 [`counterpart.md`](skills/color-exploration/references/counterpart.md)，30 組風格的雙向量測見 [`COUNTERPARTS.md`](examples/references/COUNTERPARTS.md)。
+
 **歷史紀錄**：`history add <palette-or-pair.json> --file history.json --status saved|accepted|rejected` 記錄候選；`list`、`delete`、`clear --yes`、`import`、`export` 也都要指定 `--file`。若錯誤訊息指出檔案已鎖定，確認沒有程序在寫入後，再刪除訊息列出的 `.palette-history-lock`。
 
 **從圖片取色**：

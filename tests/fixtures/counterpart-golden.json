@@ -1,0 +1,412 @@
+{
+  "weights": {
+    "brand": {
+      "accentHue": 30,
+      "backgroundTemperature": 20,
+      "surfaceLayering": 15,
+      "accentRelation": 15,
+      "textContrast": 10,
+      "borderStrength": 10
+    },
+    "strict": {
+      "accentHue": 30,
+      "backgroundTemperature": 20,
+      "surfaceLayering": 15,
+      "accentRelation": 15,
+      "textContrast": 10,
+      "borderStrength": 10
+    },
+    "similar": {
+      "accentHue": 10,
+      "backgroundTemperature": 25,
+      "surfaceLayering": 20,
+      "accentRelation": 20,
+      "textContrast": 15,
+      "borderStrength": 10
+    }
+  },
+  "cases": {
+    "dark-7": {
+      "request": {
+        "schemaVersion": 1,
+        "mode": "dark",
+        "seed": "20261205"
+      },
+      "index": 6,
+      "sourceTokenHash": "bdc0d32c318b3d953d481c63249ff4cca8e3eaf3fa38fbcaab3372cdb1b03aed",
+      "strategies": {
+        "brand": [
+          {
+            "target": "c842045c54de210b9d1b46544dcae9bd01179b6f910954a8070398f04ff97435",
+            "score": 97.482261,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "85c23654eaa5a9f9b09fc526ace079ac4dadb03a5355daef6391b630984fabaf",
+            "score": 97.236095,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "c35e772ea3b1c1faac37796ba8db52c4a156be989d88bb5a88c459769a66bc82",
+            "score": 96.972933,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "7c2f5e2804a314549e7fd0438a04c4d02c79b9a208caefbb347d66408332ee8b",
+            "score": 95.870021,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "8feaa56d51bd662f07cb5ff8066fa5e9078316a84371af6802e9c0dd93469ca4",
+            "score": 94.732928,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "8f2665f8b06ffcc324f3787969902b4188ff4150219a40d7a8828043b057b7fd",
+            "score": 94.719095,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ],
+        "strict": [],
+        "similar": [
+          {
+            "target": "b9495d432a6ed0e436bfc4c165a8193b815067026723ad7dc8cadeefde4532d3",
+            "score": 97.404722,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "12e3a83cf753e3b3112e3e5895038e4de05cf6c73fa77f498843252dfb6278d1",
+            "score": 97.119677,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "3b080c5aedf09f125438e20930ed15a2ed46af6fef15bda425a291fb7ec63322",
+            "score": 96.599187,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "ecd5f2fbc235aa541eee9d10f9eb2ad9b9a1bab849998446138a62afffcdf9e8",
+            "score": 96.086528,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "ced591097ea34c8cd3b67bb5d315937f64abd5bb5fb7296f66bebab9f122ece7",
+            "score": 94.674214,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "5df0bf24112f6b47599be6a2e34b5a27d137d12f3cd48f5dbb66cc2713636f75",
+            "score": 93.487614,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ]
+      }
+    },
+    "light-7": {
+      "request": {
+        "schemaVersion": 1,
+        "mode": "light",
+        "seed": "20261205"
+      },
+      "index": 6,
+      "sourceTokenHash": "029e61b90eaaaeb15d92c8ece950d06a078192c27effebc1e64fee23f8956755",
+      "strategies": {
+        "brand": [
+          {
+            "target": "9c2cdf5a35e51e44fd35fdc91ee430c4729af6f58390645dd994e3f674949462",
+            "score": 98.931415,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "55189076577d4ea22ebaf1614492e2b625d704299ecaf08e4601c40a5418edaf",
+            "score": 98.247895,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "6a97c2b0264f45bc95f8c81e2b05c92801a7d9dba67ec1a827c62aa5500f1851",
+            "score": 98.088192,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "ae4dc54d689d1e548b232b8852f072f03d51955704c1ab37023d9b9688d054e7",
+            "score": 97.892135,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "b66daf3a5ea15b554829bac0a412872324b5e9c07c6f3216f2744db62bf28d71",
+            "score": 97.437699,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "7100b1cac094c3cf8c5a4dbd830f130de98a829c0c373830eeece2a45787a081",
+            "score": 97.069108,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ],
+        "strict": [],
+        "similar": [
+          {
+            "target": "0d195c8037e2fccc5dc026907955e4ffd07454cda09e8400d31812856bd90010",
+            "score": 98.524202,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "0f6286b957b766b14eb6d4073ec4633cc3b38e0c5de11b3ccbb3de01dac5b759",
+            "score": 96.849436,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "a60430cb8a488beacbd893eb9aaa425a32d454e5baacc7fe8128bdc8fe886527",
+            "score": 96.818868,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "d78c93ff12be89dd1fc89f03740a53e003a486284c0425fe265913aef22f0f5d",
+            "score": 95.200027,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "b620ef28170da2f4c06525fe0caf2956e2dd26642b4551b2084574d9b174ef80",
+            "score": 94.883407,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "0833605048b262a83a7416fb943ad531b80d73d37e635af7a88bdee81d65d316",
+            "score": 94.760266,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ]
+      }
+    },
+    "dark-neutral-accent": {
+      "request": {
+        "schemaVersion": 1,
+        "mode": "dark",
+        "seed": "20261205",
+        "locks": {
+          "accent": "#fcfdff"
+        }
+      },
+      "index": 0,
+      "sourceTokenHash": "580852d55281bb8cc9adeb62cf637a4f051c49d769d32849a70d5c0850609d3d",
+      "strategies": {
+        "brand": [
+          {
+            "target": "89ac1b8a38aa8a735fd67aee914d1c8a8b70b93efbccd2a8af12aca14ae2506f",
+            "score": 94.633937,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "48a8720b63e95dcbd3d7c20f6b6b58218f3b4a0c70c009766ee7cd1724ea517b",
+            "score": 94.495212,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "728624ceb4055458d00487bf438601796908dfd7897474d80ea1156f286a06a0",
+            "score": 94.318035,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "443af8bd6b518f63a8ad2df39e7ef2bfd02004b1355f67f2adccf969f4cc4fa0",
+            "score": 93.69472,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "79ded2f333e26333a3c5eb0c4782e062cf7663848e1ff2b7d78e9bc015fc1d74",
+            "score": 93.495029,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "6a899ba24f9db0df60c7318c368e8fb810de334f1b00ef574c5b413cd94ef291",
+            "score": 93.287174,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          }
+        ],
+        "strict": [],
+        "similar": [
+          {
+            "target": "d2226818a8f0b0355ad29e659306c464cfb576e422332c011bce44b1c0a4037e",
+            "score": 97.126528,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "55d3af8b28955cfe6c8177734480c94de1436e70424b830e33a639d5aa18f8fa",
+            "score": 96.963336,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "d8b6c50bf1169efd8f5f00a01bbc8a5fe17edcc967d7ae55ab429401844dd318",
+            "score": 96.660299,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "4c28ee4ec92cda4d3dc7c35395b8a10a2b5c5904a7957e7295baa3300fff15da",
+            "score": 96.585792,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "e0e1db87d27d7ab67335f6bd1812b487acc01c1ad68c97ee9bd7f69a9c841639",
+            "score": 95.98156,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          },
+          {
+            "target": "0a2e1cfdb272afa930ec3486ca8a34279b5b9c5dbba12d0e4c113084b8b3f24b",
+            "score": 95.761694,
+            "evaluated": 5,
+            "skipped": {
+              "accentRelation": "neutral"
+            }
+          }
+        ]
+      }
+    },
+    "light-extreme-accent": {
+      "request": {
+        "schemaVersion": 1,
+        "mode": "light",
+        "seed": "20261205",
+        "locks": {
+          "accent": "#0000ff"
+        }
+      },
+      "index": 0,
+      "sourceTokenHash": "67b5b1ef295924917e1527fd4eb884b92d0098fa506cead1d9a3e25071e0c3c8",
+      "strategies": {
+        "brand": [
+          {
+            "target": "65f1a0ac2b79c97c55a57552299672be5fb0e7bbf72c91124df45e9002bf1a99",
+            "score": 98.289249,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "9a9c70b630b0203c63d0944f797ac9380855c1a36934d5aaa53f9ec2ad9c586f",
+            "score": 98.183129,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "1e4ca02184f4bfad173fceb1373ba5948c5c3c877fd8b5cb6f9c6cffc66802e5",
+            "score": 98.031379,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "2a3e40f521d681a4780211cd39ae4dee7831c495554ce66490c0340779a5707b",
+            "score": 97.306155,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "6751cfe5515470e481104a7d6426773bc87dd79a1a36c40894e9a9965d43914d",
+            "score": 97.293177,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "941127c106b9560983450e3034fb4e8e7e04a02581726d18b095c24d5aa4ceff",
+            "score": 97.199438,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ],
+        "strict": [],
+        "similar": [
+          {
+            "target": "73d01c5bb31fd0e4ed9ceabe266e1663d67bc7ab0fb0aea50463a5d198c41258",
+            "score": 97.058624,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "d78c93ff12be89dd1fc89f03740a53e003a486284c0425fe265913aef22f0f5d",
+            "score": 96.049663,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "6a4ecd768eebba23d65b1cc596b5c139bd181bc16f08ac61084de723be461aad",
+            "score": 96.027621,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "7cb19f81fe8e5d9bd50fa0516ab238e21889d74566aef532a362fc7d6b1bab1f",
+            "score": 94.42154,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "4199476960452660e558d00082d4e434199a626ab9a7a130bd02213745ff0d51",
+            "score": 93.852288,
+            "evaluated": 6,
+            "skipped": {}
+          },
+          {
+            "target": "58e6ff026171cefa0a51da4edbec26732740befdfe057aff8a26ff06ba95a418",
+            "score": 93.628603,
+            "evaluated": 6,
+            "skipped": {}
+          }
+        ]
+      }
+    }
+  }
+}

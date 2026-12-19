@@ -29,7 +29,7 @@ async function expectGenerationDirectory(path: string) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
   const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'integration-report.json', 'style-report.json',
-    'candidate-summary.json', 'preview.html'];
+    'counterpart-report.json', 'candidate-summary.json', 'preview.html'];
   const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (item.isFile() && files.includes(item.name)) continue;
@@ -66,6 +66,15 @@ export async function assertWritableDestination(destination: string, skillRoot?:
     }
   }
   return target;
+}
+
+// 推薦另一模式時，來源檔若位於輸出目錄內，--force 的整批替換會連來源一起移走；以實體路徑比對後拒絕。
+export async function assertSourceOutside(source: string, destination: string) {
+  const [from, target] = await Promise.all([realpath(source), realDestination(resolve(destination))]);
+  const path = relative(target, from);
+  if (path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`))) {
+    throw new ContractError('INVALID_INPUT', 'Choose an --out directory that does not contain the --from file.');
+  }
 }
 
 // 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。

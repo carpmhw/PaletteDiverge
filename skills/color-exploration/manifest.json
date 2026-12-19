@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "2d6a8b9d01846e5d94e1bc8dcbf92380586ca1e7475a6f52ef78231afa3a5bd5",
+  "bundleSha256": "803d9b85130591965563e710377066c3a1038f3267fe7bb943a696c96b7e48bc",
   "resources": [
     {
       "path": "LICENSE",
@@ -12,7 +12,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "e741cb3353d54267dd56a97e89411ddc4ecfe54ff2a9c1e7f03cf019b816535f"
+      "sha256": "ab188b8b4644d105cf41ecedbb415065eca3a1bfddbb1efef5607a055a881a23"
     },
     {
       "path": "THIRD-PARTY-LICENSES.txt",
@@ -40,7 +40,11 @@
     },
     {
       "path": "references/cli-usage.md",
-      "sha256": "2568b04ac289f10b4dcac3c1504e946aee0da4e5a1616198b3955675d807a4d8"
+      "sha256": "17a97bfe7d8fff59467dab3a4b5e93ba614d17f94a7ef00dfa4e7a23db021a12"
+    },
+    {
+      "path": "references/counterpart.md",
+      "sha256": "739e8939731c0b50e014e7bf6b34ec3f8142b1c795f1f2209cda075dd38177f2"
     },
     {
       "path": "references/integration.md",
@@ -52,7 +56,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "2d6a8b9d01846e5d94e1bc8dcbf92380586ca1e7475a6f52ef78231afa3a5bd5"
+      "sha256": "803d9b85130591965563e710377066c3a1038f3267fe7bb943a696c96b7e48bc"
     }
   ]
 }

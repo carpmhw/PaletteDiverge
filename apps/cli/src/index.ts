@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
   canonicalHash, canonicalJson, closestAnchor, contrastUsage, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
-  inspectProjectPalette, projectReport, rejectedFingerprints, summarizeCandidates,
+  inspectProjectPalette, projectReport, recommendCounterpartRequest, rejectedFingerprints, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
@@ -17,7 +17,8 @@ import {
   ContractError, integrationProfileSchema, integrationReportSchema, parseAnchorsFile, parseCssMapping, parseIntegrationProfile, parseThemeRequest,
 } from '@palettediverge/palette-schema';
 import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
-import { generationFormat, readJson, writeArtifacts } from './files.ts';
+import { counterpartStrategies, parseCounterpartRequest } from '@palettediverge/palette-schema/counterpart';
+import { assertSourceOutside, generationFormat, readJson, writeArtifacts } from './files.ts';
 import { registerHistory, readHistory } from './history.ts';
 import { extractImagePaletteFile } from './image.ts';
 import manifest from '../package.json' with { type: 'json' };
@@ -170,6 +171,63 @@ program.command('generate')
     const styled = result.style?.palettes;
     const styleLine = styled ? `Style profile: ${styled.filter(({ evaluated }) => evaluated > 0).length}/${styled.length} palettes compared · style-report.json` : '';
     report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${[styleLine, ...warnings].filter(Boolean).join('\n')}`.trimEnd());
+  });
+
+program.command('counterpart')
+  .description('Recommend the opposite mode for a kept palette or one side of a theme pair')
+  .requiredOption('--from <file>', 'Palette or theme pair JSON to keep')
+  .addOption(new Option('--keep <mode>', 'Side to keep; required for a theme pair').choices(['dark', 'light']))
+  .addOption(new Option('--strategy <strategy>', 'brand (default), strict or similar').choices([...counterpartStrategies]))
+  .option('--seed <seed>', 'Defaults to the kept palette seed')
+  .option('--count <number>', 'Results to return (default 6)')
+  .option('--candidates <number>')
+  .option('--min-distance <number>')
+  .option('--integration <file>', 'Check each side against a local project profile that covers its mode')
+  .option('--exclude <path>', 'JSON array of fingerprints; only the new mode applies')
+  .requiredOption('--out <directory>')
+  .option('--force')
+  .option('--json')
+  // 固定使用者選定的一側，只生成另一模式。輸出沿用生成目錄格式，配對可直接交給 preview、validate、export 與 history；
+  // 推薦依據另存 counterpart-report.json。來源不合格回 3 且不寫檔；DESIGN.md 要等使用者選定後另行匯出。
+  .action(async (options: OutputOptions & {
+    from: string; keep?: string; strategy?: string; seed?: string; count?: string; candidates?: string; minDistance?: string;
+    integration?: string; exclude?: string;
+  }) => {
+    const number = (value: string | undefined) => value === undefined ? undefined : Number(value);
+    const request = parseCounterpartRequest({
+      schemaVersion: 1, source: await readJson(options.from), keep: options.keep, strategy: options.strategy, seed: options.seed,
+      count: number(options.count), candidates: number(options.candidates), minDistance: number(options.minDistance),
+      integration: options.integration === undefined ? undefined : await readJson(options.integration),
+      exclude: options.exclude === undefined ? undefined : await readJson(options.exclude),
+    });
+    await assertSourceOutside(options.from, options.out);
+    const result = recommendCounterpartRequest(request);
+    const artifacts = new Map<string, string>();
+    for (const [index, pair] of result.pairs.entries()) {
+      const name = String(index + 1).padStart(3, '0');
+      artifacts.set(`pairs/${name}.json`, exportThemePair(pair, 'json'));
+      artifacts.set(`palettes/${name}-dark.json`, exportPalette(pair.dark, 'json'));
+      artifacts.set(`palettes/${name}-light.json`, exportPalette(pair.light, 'json'));
+      artifacts.set(`tokens/${name}.css`, exportThemePair(pair, 'css'));
+    }
+    artifacts.set('manifest.json', `${canonicalJson({ format: generationFormat, ...versions, command: 'counterpart', request, diagnostics: result.diagnostics })}\n`);
+    artifacts.set('contrast-report.json', `${canonicalJson(result.pairs.map(({ pairId, dark, light }) => ({ pairId, dark: dark.contrast, light: light.contrast })))}\n`);
+    artifacts.set('counterpart-report.json', `${canonicalJson(result.report)}\n`);
+    if (result.integration) artifacts.set('integration-report.json', `${canonicalJson(result.integration)}\n`);
+    artifacts.set('preview.html', renderPreview(result.pairs, false, 'both', { project: result.integration?.palettes }));
+    await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, paired: true, skillRoot });
+    if (result.pairs.length < request.count) {
+      process.exitCode = 4;
+      const findings = result.integration?.diagnostics[result.report.target];
+      if (findings?.status === 'checked' && findings.failures.length) {
+        console.error(`${result.report.target} project rules: ${findings.failures.slice(0, 4).map(({ id, count }) => `${id} (${count})`).join(', ')}`);
+      }
+    }
+    // 人讀輸出列出名次與分數（相似度，不是通過率）；逐項差異在 counterpart-report.json 與 --json 輸出。
+    const lines = result.report.results.map(({ rank, score }) => `${String(rank).padStart(3, '0')} score ${score === null ? 'not scored' : score.toFixed(1)}`);
+    report(options.json, { ...versions, request, ...result },
+      [`${result.pairs.length}/${request.count} counterparts · keep ${request.keep} → ${result.report.target} · ${request.strategy} · seed ${request.seed}`,
+        ...lines, ...result.report.diagnostics.warnings].join('\n'));
   });
 
 registerHistory(program, parseTheme, skillRoot);
