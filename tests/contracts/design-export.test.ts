@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, explore, exploreThemes, inspectProjectPalette, restorePalette } from '../../packages/color-engine/src/index.ts';
+import { canonicalHash, contrastRatio, explore, exploreThemes, inspectProjectPalette, restorePalette } from '../../packages/color-engine/src/index.ts';
 import { exportPalette, exportThemePair, renderDesign, renderPairDesign } from '../../packages/palette-export/src/index.ts';
 import { parseIntegrationProfile, tokenRoles } from '../../packages/palette-schema/src/index.ts';
 import type { Palette, ThemePair } from '../../packages/palette-schema/src/index.ts';
@@ -14,8 +14,8 @@ const [dark] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count
 const [light] = explore({ schemaVersion: 1, mode: 'light', seed: '20261205', count: 1 }).palettes;
 const [escaped] = explore({ schemaVersion: 1, mode: 'dark', seed: '</script>\n`|*# [x](y)', count: 1 }).palettes;
 const pair = (exploreThemes({ schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', count: 1 }) as { pairs: ThemePair[] }).pairs[0];
-// 金樣以佔位字串記錄引擎版號，升版時不必重錄舊輸出。
-const normalize = (text: string) => text.replaceAll(dark.engineVersion, '{engine}');
+// 金樣以佔位字串記錄引擎版號與配對 ID；配對 ID 是含版號的兩側 ID 之雜湊，升版時兩者都會變，不必重錄舊輸出。
+const normalize = (text: string) => text.replaceAll(dark.engineVersion, '{engine}').replaceAll(pair.pairId, '{pairId}');
 const split = { schemaVersion: 1, modes: { dark: { textUsage: { accent: ['surface'] }, accentUsage: 'split' } } };
 
 // 舊輸出的每一行須依原順序出現在新輸出中，色表則須整段連續保留，讓既有回讀不受新增段落影響。
@@ -47,6 +47,8 @@ describe('DESIGN.md 匯出金樣', () => {
   });
 
   it('CSS、JSON 與 DTCG 匯出完全不變', () => {
+    // 佔位的配對 ID 仍須由本次兩側 ID、參考色與策略算出，確保取代掉的是正確的值。
+    expect(pair.pairId).toBe(`pair-${canonicalHash({ dark: pair.dark.id, light: pair.light.id, anchors: pair.anchors, strategy: pair.strategy })}`);
     for (const format of ['css', 'json', 'dtcg'] as const) {
       expect(normalize(exportPalette(dark, format))).toBe(golden.palette[format]);
       expect(normalize(exportThemePair(pair, format))).toBe(golden.pair[format]);

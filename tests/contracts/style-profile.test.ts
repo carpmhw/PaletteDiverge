@@ -160,7 +160,7 @@ describe('逐輪偏好選取', async () => {
 });
 
 describe('雙主題風格選取', async () => {
-  const { exploreThemes, matchStyle, compareStyleMatches } = await import('../../packages/color-engine/src/index.ts');
+  const { canonicalHash, exploreThemes, matchStyle, compareStyleMatches } = await import('../../packages/color-engine/src/index.ts');
   const baseline = JSON.parse(await readFile(new URL('../fixtures/style-baseline-golden.json', import.meta.url), 'utf8'));
   const both = { dark: { surfaceLightness: 0.04, textContrast: 12 }, light: { surfaceLightness: -0.03, textContrast: 12 } };
   const styleProfile = { schemaVersion: 1, modes: both };
@@ -172,10 +172,14 @@ describe('雙主題風格選取', async () => {
     const requests = { dark: { ...base, mode: 'dark' }, light: { ...base, mode: 'light' },
       paired: { ...base, mode: 'both', pairing: 'paired' }, independent: { ...base, mode: 'both', pairing: 'independent' } };
     for (const [name, request] of Object.entries(requests)) {
-      const result = exploreThemes(request) as { palettes?: Side[]; pairs?: { pairId: string; dark: Side; light: Side }[] };
+      const result = exploreThemes(request) as { palettes?: Side[]; pairs?: { pairId: string; dark: Side; light: Side; anchors: string[]; strategy: string }[] };
       expect(result).not.toHaveProperty('style');
       const actual = result.pairs
-        ? result.pairs.map(({ pairId, dark, light }) => ({ pairId, dark: summary(dark), light: summary(light) }))
+        ? result.pairs.map(({ pairId, dark, light, anchors, strategy }) => {
+          // 配對 ID 由含版號的兩側 ID 雜湊而來，升版必變；先核對推導方式，再以佔位字串比對金樣。
+          expect(pairId).toBe(`pair-${canonicalHash({ dark: dark.id, light: light.id, anchors, strategy })}`);
+          return { pairId: '{pairId}', dark: summary(dark), light: summary(light) };
+        })
         : result.palettes!.map(summary);
       expect(actual, name).toEqual(baseline[name]);
     }
