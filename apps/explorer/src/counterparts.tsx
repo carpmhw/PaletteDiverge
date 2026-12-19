@@ -32,7 +32,8 @@ export function formatCounterpartValue(unit: NonNullable<CounterpartResult['feat
 }
 
 type Draft = { strategy: CounterpartStrategy; seed: string; count: number; excludeRejected: boolean };
-type Run = { draft: Draft; request: CounterpartRequest; outcome: CounterpartOutcome };
+// settings 是送出請求時專案設定的正規化內容（未載入為 null），用來判斷結果是否仍符合目前設定。
+type Run = { draft: Draft; settings: string; request: CounterpartRequest; outcome: CounterpartOutcome };
 type Failure = { kind: 'source' | 'run' | 'history'; details: string };
 
 // 推薦工作區：只持有自己的草稿、結果與比較勾選，原批次的選取由呼叫端保存並在返回時復原。
@@ -61,7 +62,12 @@ export function CounterpartWorkspace({
   const [segment, setSegment] = useState(0);
   const worker = useRef<Worker | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const stale = Boolean(run) && canonicalJson(run!.draft) !== canonicalJson(draft);
+  // 以內容而非檔案或物件身分比較：同內容換檔名、調換鍵序或讀檔失敗但設定未變，都不影響既有結果。
+  const settings = canonicalJson(integration ?? null);
+  const appliedSettings = useRef(settings);
+  // 設定不符的結果在清除前也不顯示，避免短暫露出舊的專案檢查結論或建立按鈕。
+  const current = run?.settings === settings ? run : undefined;
+  const stale = Boolean(current) && canonicalJson(current!.draft) !== canonicalJson(draft);
 
   useEffect(() => {
     // 進入即以預設設定推薦一次（只在掛載時執行）並把焦點交給工作區標題；離開時終止仍在計算的 Worker。
@@ -69,6 +75,19 @@ export function CounterpartWorkspace({
     void recommend(draft);
     return () => worker.current?.terminate();
   }, []);
+
+  useEffect(() => {
+    // 生效設定改變時撤下舊結果並取消進行中的請求，但保留來源與草稿；不自動重跑，以免覆蓋使用者正在調整的草稿。
+    // 舊設定改回原內容也不讓已撤下的結果復活，必須重新推薦。
+    if (appliedSettings.current === settings) return;
+    appliedSettings.current = settings;
+    if (worker.current) stop(worker.current);
+    setRun(undefined);
+    setFailure(undefined);
+    setCompared([]);
+    setSegment(0);
+    setMessage('Project settings changed. Recommend again to check candidates against them.');
+  }, [settings]);
 
   // 停止目前的 Worker；只有仍是目前請求者才更新畫面，晚到的舊回覆一律忽略。
   function stop(active: Worker) {
@@ -78,7 +97,9 @@ export function CounterpartWorkspace({
   }
 
   // 每次推薦都開新的 Worker；被取代或取消的 Worker 已終止，其回覆不會套到新的草稿上。
+  // 請求時的專案設定隨結果保存；之後設定一變，這次結果就不再被視為有效。
   async function recommend(used: Draft) {
+    const sent = settings;
     worker.current?.terminate();
     const active = new Worker(new URL('./counterpart.worker.ts', import.meta.url), { type: 'module' });
     worker.current = active;
@@ -107,7 +128,7 @@ export function CounterpartWorkspace({
         setFailure({ kind: event.data.code === 'VALIDATION_FAILED' ? 'source' : 'run', details: event.data.error });
         return;
       }
-      setRun({ draft: used, ...event.data });
+      setRun({ draft: used, settings: sent, ...event.data });
       setCompared([]);
       setSegment(0);
     };
@@ -123,16 +144,17 @@ export function CounterpartWorkspace({
     });
   }
 
-  // 取消保留上一次的結果，使用者可以繼續比較或調整後重試。
+  // 取消保留上一次仍有效的結果，使用者可以繼續比較或調整後重試；沒有有效結果時不宣稱仍可使用。
   function cancel() {
     if (worker.current) stop(worker.current);
-    setMessage('Cancelled. Previous recommendations are still available.');
+    setMessage(current ? 'Cancelled. Previous recommendations are still available.' : 'Cancelled.');
   }
 
-  const outcome = run?.outcome;
+  const outcome = current?.outcome;
   const project: readonly ProjectPalette[] | undefined = outcome?.integration?.palettes;
   const results = outcome ? outcome.report.results.map((result, index) => ({ result, pair: outcome.pairs[index] })) : [];
-  const targetsShown = compared.map((index) => ({ index, palette: results[index].pair[target] }));
+  // 設定剛變更、勾選尚未清除的那次繪製裡，結果已撤下，勾選也不能再指向舊候選。
+  const targetsShown = (current ? compared : []).map((index) => ({ index, palette: results[index].pair[target] }));
   const sourceTitle = `${text('Kept')} · ${modeName(source.keep)}`;
   const recommendationTitle = (index: number) => `${text('Recommendation')} ${index + 1}`;
   // 桌面固定來源在最前並列勾選的目標；窄畫面一次一組，以分段按鈕切換。
@@ -140,7 +162,7 @@ export function CounterpartWorkspace({
   const shown = narrow ? [panels[Math.min(segment, panels.length - 1)]] : panels;
   const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, { template, vision, project, titles: shown.map(({ title }) => title) });
   const returned = outcome?.pairs.length ?? 0;
-  const requested = run?.request.count ?? draft.count;
+  const requested = current?.request.count ?? draft.count;
   const summary = !outcome ? '' : locale === 'zh-TW'
     ? `找到 ${returned}／${requested} 組${modeName(target)}推薦。`
     : `${returned} of ${requested} ${target} recommendations found.`;

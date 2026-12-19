@@ -179,8 +179,10 @@ export function App() {
   }, []);
 
   // 生成時保留上一輪結果，只有目前的 Worker 能替換正在看的候選。
+  // 推薦工作區開啟時不生成（含鍵盤送出），否則新批次會取代推薦返回時要復原的原批次。
   async function generate(event: FormEvent) {
     event.preventDefault();
+    if (counterpart) return;
     setBusy(true);
     setMessage('Generating palettes…');
     setError('');
@@ -475,8 +477,9 @@ export function App() {
   }
 
   // 以畫面上目前的色值（含編輯）作為固定側；配對須指明保留哪一側，摘要另以模式標示。原批次的狀態留給返回時復原。
+  // 一般生成進行中不進入：生成完成會替換整批候選，返回時無法復原原選取。
   function openCounterpart(keep: Mode) {
-    if (!activeCandidate) return;
+    if (!activeCandidate || busy) return;
     const palette = 'pairId' in activeCandidate ? activeCandidate[keep] : activeCandidate;
     setCounterpart({ source: { palette, keep, label: activeCaption }, origin: { inspected, compared, view, scroll: listOffset.current } });
   }
@@ -791,7 +794,7 @@ export function App() {
                         {text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}
                       </button>)}
                       <button type="button" onClick={openExport}>{text('Export')}</button>
-                      {(activePair ? modes : [activePalette!.mode]).map((keep) => <button type="button" key={keep} id={`counterpart-${keep}`} onClick={() => openCounterpart(keep)}>
+                      {(activePair ? modes : [activePalette!.mode]).map((keep) => <button type="button" key={keep} id={`counterpart-${keep}`} disabled={busy} onClick={() => openCounterpart(keep)}>
                         {text(activePair ? (keep === 'dark' ? 'Keep dark, recommend light' : 'Keep light, recommend dark')
                           : keep === 'dark' ? 'Recommend matching light theme' : 'Recommend matching dark theme')}
                       </button>)}

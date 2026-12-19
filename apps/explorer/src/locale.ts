@@ -405,6 +405,8 @@ const zh = {
   'Recommend': '推薦',
   'Recommending…': '推薦中…',
   'Cancelled. Previous recommendations are still available.': '已取消，先前的推薦仍可使用。',
+  'Cancelled.': '已取消。',
+  'Project settings changed. Recommend again to check candidates against them.': '專案設定已變更，請重新推薦，以新設定檢查候選。',
   'The kept palette fails required checks with its current colors. It was not changed; choose or edit another palette.': '保留側以目前色值未通過必要檢查；未做任何修改，請改選或調整其他色票。',
   'Recommendation failed. Review the settings and try again.': '推薦失敗，請檢查設定後再試一次。',
   'Settings changed. Recommend again before creating a theme pair.': '設定已變更，請重新推薦後再建立雙主題。',
