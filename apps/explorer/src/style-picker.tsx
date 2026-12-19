@@ -3,8 +3,8 @@ import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { parseStyleLibrary } from '@palettediverge/palette-schema/references';
 import type { LibraryStyle, LibraryVersion, StyleLibrary } from '@palettediverge/palette-schema/references';
-import { styleFeatures } from '@palettediverge/palette-schema';
-import type { Locks, StyleFeature, StyleProfile, StyleTargets, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { projectProfileApplies, styleFeatures } from '@palettediverge/palette-schema';
+import type { IntegrationProfile, Locks, StyleFeature, StyleProfile, StyleTargets, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import type { Attribution } from './color-dataset.tsx';
 import { useExplorerLocale } from './locale.ts';
 
@@ -28,7 +28,8 @@ type Current = {
   settings: StyleSettings;
   locks: Locks;
   anchors: string[];
-  projectActive: boolean;
+  // 實際載入的專案設定；套用前依目標模式判斷是否適用，而不只看有沒有載入。
+  project?: IntegrationProfile;
 };
 
 export const styleBrowserButton = 'style-browser-button';
@@ -93,7 +94,9 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
   const [primary, setPrimary] = useState('');
 
   // 只在第一次開啟時載入；格式錯誤時整份拒絕，不留下可套用的部分資料。
+  // 模式切換的同意只屬於當次草稿，每次開啟都重新確認。
   async function open() {
+    setSwitchConfirmed(false);
     dialog.current?.showModal();
     if (library) return;
     setLoadError('');
@@ -124,8 +127,11 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
   const modeChange = plan && plan.mode !== current.mode;
   const modeName = (mode: ThemeRequest['mode']) => text(mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'Both');
   const removedLocks = plan ? Object.entries(current.locks).filter(([role, hex]) => hex && plan.locks[role as keyof Locks] !== hex) : [];
+  // 專案設定不涵蓋目標模式時生成必定被拒，切換確認也無法解決，所以直接停用套用。
+  const projectConflict = Boolean(plan && current.project && !projectProfileApplies(current.project, plan.mode));
   const blocked = !plan ? 'Select a style to review its settings.'
     : primaryInvalid ? 'Enter the new primary as #RRGGBB, or leave it empty.'
+    : projectConflict ? 'The loaded project settings have no rules for {mode}. Remove them or choose a style for a mode they cover.'
     : modeChange && !switchConfirmed ? (approach === 'keep'
       ? 'Locked colors apply to one theme mode. Confirm the mode switch to apply them.'
       : approach === 'similar' ? 'Style targets apply to one theme mode. Confirm the mode switch to apply them.'
@@ -154,7 +160,7 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
 
   return <>
     <button id={styleBrowserButton} type="button" disabled={busy} onClick={() => void open()}>{text('Browse style references')}</button>
-    {createPortal(<dialog ref={dialog} className="style-picker" aria-labelledby="style-picker-title" aria-describedby="style-picker-help">
+    {createPortal(<dialog ref={dialog} className="style-picker" onClose={() => setSwitchConfirmed(false)} aria-labelledby="style-picker-title" aria-describedby="style-picker-help">
       <div className="section-heading">
         <h2 id="style-picker-title">{text('Style references')}</h2>
         <button type="button" onClick={() => dialog.current?.close()}>{text('Close')}</button>
@@ -224,13 +230,13 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
                 {current.anchors.length > 0 && <span className="field-help"> · {text('Replaces {count} current reference colors').replace('{count}', String(current.anchors.length))}</span>}</li>
               {plan.styleProfile && <li><strong>{text('Style targets')}</strong>{locale === 'zh-TW' ? '：' : ': '}
                 {styleTargetEntries(version.profile).map(([feature, value]) => `${text(styleFeatureLabels[feature])} ${formatStyleValue(feature, value)}`).join(', ')}</li>}
-              {current.projectActive && <li>{text('Project settings stay loaded and keep applying their rules.')}</li>}
+              {current.project && !projectConflict && <li>{text('Project settings stay loaded and keep applying their rules.')}</li>}
             </ul>
-            {modeChange && <label className="style-switch"><input type="checkbox" checked={switchConfirmed} aria-describedby="style-blocked"
+            {modeChange && !projectConflict && <label className="style-switch"><input type="checkbox" checked={switchConfirmed} aria-describedby="style-blocked"
               onChange={(event) => setSwitchConfirmed(event.currentTarget.checked)} /> {text('Switch the theme mode to {mode}').replace('{mode}', modeName(plan.mode))}</label>}
           </section>
         </div>}
-        <p id="style-blocked" className="field-help" hidden={!blocked}>{text(blocked)}</p>
+        <p id="style-blocked" className="field-help" hidden={!blocked}>{text(blocked).replace('{mode}', plan ? modeName(plan.mode) : '')}</p>
         <div className="actions">
           <button type="button" className="primary-button" disabled={Boolean(blocked)} onClick={() => {
             onApply(plan!);

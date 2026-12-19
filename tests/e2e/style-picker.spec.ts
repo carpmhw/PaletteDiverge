@@ -262,3 +262,81 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
   await page.keyboard.press('Escape');
   await page.screenshot({ path: test.info().outputPath('style-picker-desktop.png'), fullPage: true });
 });
+
+test('已載入的專案設定不涵蓋目標模式時阻擋套用，合法單側與雙主題不受影響', async ({ page }) => {
+  await isolate(page);
+  await page.goto('/');
+  await page.getByText('Project settings', { exact: true }).click();
+  await page.getByLabel('Project settings JSON').setInputFiles(fileURLToPath(new URL('../fixtures/project-integration.json', import.meta.url)));
+  await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
+
+  let dialog = await openStyle(page, 'emerald-platform');
+  const apply = dialog.getByRole('button', { name: 'Apply style' });
+  const conflict = 'The loaded project settings have no rules for Light. Remove them or choose a style for a mode they cover.';
+  await expect(dialog.getByText(conflict)).toBeVisible();
+  // 衝突時不提供切換確認，勾選也不能取代現有設定。
+  await expect(dialog.getByLabel(/Switch the theme mode/)).toHaveCount(0);
+  await expect(apply).toBeDisabled();
+  for (const approach of ['Extend freely', 'Similar style']) {
+    await dialog.getByLabel(approach).check();
+    await expect(dialog.getByText(conflict)).toBeVisible();
+    await expect(apply).toBeDisabled();
+  }
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.getByRole('dialog', { name: '風格參考' }).getByText('已載入的專案設定沒有淺色規則。請移除專案設定，或選擇其涵蓋模式的風格。')).toBeVisible();
+  await page.getByLabel('介面語言').selectOption('en');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('combobox', { name: 'Theme mode' })).toHaveValue('dark');
+  await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
+
+  dialog = await openStyle(page, 'deep-teal-data');
+  await dialog.getByLabel('Keep source colors').check();
+  await expect(dialog.getByText('Project settings stay loaded and keep applying their rules.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Apply style' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Style: 深青資料庫 · Keep source colors')).toBeVisible();
+  await page.getByRole('button', { name: 'Reset style' }).click();
+
+  // 雙主題只在有規則的一側套用專案設定，不因淺色風格被擋下。
+  await page.getByRole('combobox', { name: 'Theme mode' }).selectOption('both');
+  dialog = await openStyle(page, 'emerald-platform');
+  await dialog.getByLabel('Extend freely').check();
+  await expect(dialog.getByText('Theme mode: Both (unchanged)')).toBeVisible();
+  await expect(dialog.getByText(conflict)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Apply style' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('combobox', { name: 'Theme mode' })).toHaveValue('both');
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(page.getByText('3 of 3 theme pairs found.', { exact: false })).toBeVisible();
+});
+
+test('取消、關閉或按 Escape 後重開，模式切換須重新確認且焦點回到入口', async ({ page }) => {
+  await isolate(page);
+  await page.goto('/');
+  const entry = page.getByRole('button', { name: 'Browse style references' });
+  const dialog = await openStyle(page, 'emerald-platform');
+  const confirm = dialog.getByLabel('Switch the theme mode to Light');
+  const apply = dialog.getByRole('button', { name: 'Apply style' });
+  const dismissals: [string, () => Promise<void>][] = [
+    ['Cancel', () => dialog.getByRole('button', { name: 'Cancel' }).click()],
+    ['Close', () => dialog.getByRole('button', { name: 'Close' }).click()],
+    ['Escape', () => page.keyboard.press('Escape')],
+  ];
+  for (const [name, dismiss] of dismissals) {
+    await confirm.focus();
+    await page.keyboard.press('Space');
+    await expect(confirm, name).toBeChecked();
+    await expect(apply).toBeEnabled();
+    await dismiss();
+    await expect(dialog).toBeHidden();
+    await expect(entry, name).toBeFocused();
+    await expect(page.getByRole('combobox', { name: 'Theme mode' })).toHaveValue('dark');
+    await expect(page.getByLabel('Seed', { exact: true })).toHaveValue('20261205');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('heading', { name: '翡翠平台' })).toBeVisible();
+    await expect(confirm, name).not.toBeChecked();
+    await expect(apply, name).toBeDisabled();
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Style:')).toHaveCount(0);
+});

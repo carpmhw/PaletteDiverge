@@ -256,6 +256,7 @@ const zh = {
   'Switch the theme mode to {mode}': '將主題模式切換為{mode}',
   'Select a style to review its settings.': '請先選擇風格以檢閱設定。',
   'Locked colors apply to one theme mode. Confirm the mode switch to apply them.': '鎖色只適用單一主題模式，請確認切換模式後再套用。',
+  'The loaded project settings have no rules for {mode}. Remove them or choose a style for a mode they cover.': '已載入的專案設定沒有{mode}規則。請移除專案設定，或選擇其涵蓋模式的風格。',
   'Independent themes cannot share reference colors. Confirm the mode switch to apply them.': '獨立生成的雙主題無法共用參考色，請確認切換模式後再套用。',
   'Apply style': '套用風格',
   'Style:': '風格：',

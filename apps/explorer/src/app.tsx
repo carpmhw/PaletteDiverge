@@ -601,7 +601,7 @@ export function App() {
                 <div className="style-entry">
                   <StylePicker busy={busy} onApply={applyStyle} current={{
                     mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
-                    projectActive: Boolean(integration),
+                    project: integration,
                   }} />
                   <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
                   {appliedStyle && <div className="actions">
