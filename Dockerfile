@@ -11,6 +11,9 @@ COPY packages/preview-components/package.json packages/preview-components/packag
 RUN pnpm install --frozen-lockfile --filter explorer...
 COPY apps/explorer/ apps/explorer/
 COPY packages/ packages/
+# vite.config.ts 在建置期由風格庫 catalog 產生 style-library.json，需要產生腳本與參考資料。
+COPY scripts/style-library.ts scripts/reference-catalog.ts scripts/
+COPY examples/references/ examples/references/
 RUN pnpm --filter explorer build
 
 FROM nginx:1.30-alpine AS runtime
