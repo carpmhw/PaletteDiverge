@@ -30,7 +30,7 @@ export const previewTemplates = {
 export type PreviewTemplate = keyof typeof previewTemplates;
 // customTemplate 須先經 parseCustomTemplate 檢查；只在離線 review 版面生效。
 // templateWidth 是自訂範本看到的視窗寬度（CSS px），範圍由呼叫端驗證；沒有自訂範本時不影響輸出。
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; customTemplate?: string; templateWidth?: number };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; titles?: readonly string[]; customTemplate?: string; templateWidth?: number };
 
 // 依文件位置排序的禁止項；外部網址只看 src、href 與 url( 的開頭，data: 與 # 錨點不受影響。
 const templateRules = [
@@ -328,19 +328,20 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 // 檔案可離線開啟；Explorer 嵌入版沿用固定內容並隔離色彩與 DOM。
 // 嵌入版空間有限，元件對照只留主色用途行，完整表格與其樣式僅進離線檔。
 // numbers 讓呼叫端在只顯示部分候選時沿用原本的編號；未提供時依傳入順序編號。
+// titles 供單色票面板改用呼叫端的標示（例如推薦時區分固定側與目標）；文字會跳脫，配對面板不受影響。
 // 父頁讀不到沙箱 iframe 的版面，嵌入版比較多組時由本頁回報下方還沒捲到的組數。
 // review 版面以頂層主題（單一色票或一組配對）為切換單位，並可釘選一組與目前組並排；全部面板仍寫入檔案，由 script 切換 hidden，停用 script 時退回全部顯示。
 // 自訂範本以無 script 的沙箱 iframe 取代內建範例；同源只為讓審閱頁讀取內容高度。未提供範本時輸出與原本位元相同。
 // 自訂範本固定以設計寬度渲染再等比縮小，窄欄與並排時仍看到專案的桌面版面；面板也因此不分欄。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, customTemplate, templateWidth = 1280 }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, titles, customTemplate, templateWidth = 1280 }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
   const custom = review && customTemplate !== undefined;
   const palettes = themes.flatMap<{ palette: Palette; title: string; group?: number }>((theme, index) => 'pairId' in theme
     ? [{ palette: theme.dark, title: 'Dark', group: index }, { palette: theme.light, title: 'Light', group: index }]
-    : [{ palette: theme, title: `Palette ${numbers?.[index] ?? index + 1}`, group: undefined }]);
+    : [{ palette: theme, title: titles?.[index] ? escapeText(titles[index]) : `Palette ${numbers?.[index] ?? index + 1}`, group: undefined }]);
   const title = dual ? 'Theme Pair Preview' : (palettes[0]?.palette.mode ?? emptyMode) === 'light' ? 'Light Palette Preview' : 'Dark Palette Preview';
   // 配對的兩側各算一組；其他版型不推導。
   const { outcomes: admin, failedChecks, failedIds } = adminSummary(template === 'admin' ? palettes.map(({ palette }) => palette) : [], project);

@@ -218,3 +218,27 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
   .style-browser { grid-template-columns: minmax(0, 1fr); }
   .style-list { max-block-size: 14rem; }
 }
+
+/* 推薦另一模式：清單在左、預覽在右；窄畫面改為上下排列並以分段按鈕切換固定側與目標。 */
+.counterpart-workspace { display: grid; gap: .75rem; margin-block-start: .65rem; }
+.counterpart-source { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: .2rem .8rem; align-items: center; padding: .55rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--white); }
+.counterpart-source .ribbon { grid-row: span 3; }
+.counterpart-source code { overflow-wrap: anywhere; }
+.counterpart-settings { display: grid; gap: .6rem; }
+.counterpart-settings fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin: 0; padding: .6rem; border: 1px solid var(--line); min-inline-size: 0; }
+.counterpart-settings fieldset .field-help { display: block; font-weight: 400; }
+.counterpart-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--s); align-items: end; }
+.counterpart-shortfall { padding: .5rem .65rem; border-inline-start: .25rem solid var(--negative); background: var(--white); }
+.counterpart-stale { font-weight: 650; color: var(--ink); }
+.counterpart-results { display: grid; grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.counterpart-list { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; max-block-size: clamp(20rem, 70vh, 48rem); overflow: auto; }
+.counterpart-list .specimen { display: grid; gap: .3rem; padding: .4rem; }
+.counterpart-list .specimen-caption { font-size: .84rem; }
+.counterpart-list table { font-size: .78rem; }
+.counterpart-checks { margin: .3rem 0 0; padding-inline-start: 1.1rem; font-size: .8rem; }
+.counterpart-preview { min-inline-size: 0; }
+@media (max-width: 48rem) {
+  .counterpart-results, .counterpart-source, .counterpart-fields { grid-template-columns: minmax(0, 1fr); }
+  .counterpart-source .ribbon { grid-row: auto; }
+  .counterpart-list { max-block-size: none; }
+}

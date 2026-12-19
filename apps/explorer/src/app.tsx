@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, findCounterpartEvidence, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema, hexSchema, locksSchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, StyleFeature, ThemePair, ThemeRequest, TokenRole } from '@palettediverge/palette-schema';
 import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
+import type { CounterpartReport } from '@palettediverge/palette-schema/counterpart';
+import { CounterpartWorkspace } from './counterparts.tsx';
+import type { CounterpartSource } from './counterparts.tsx';
 import { Inspector } from './inspector.tsx';
 import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
 import { Inspiration } from './inspiration.tsx';
@@ -76,6 +79,14 @@ export function App() {
   }>();
   // 重設後要交回焦點的入口 id；空字串表示不需移動焦點。
   const focusStyleEntry = useRef('');
+  // 推薦另一模式：source 是進入時的固定側快照，origin 記下原批次的選取、比較勾選、檢視與捲動，返回時原樣復原。
+  const [counterpart, setCounterpart] = useState<{
+    source: CounterpartSource; origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: number };
+  }>();
+  // 由推薦建立的配對與其推薦依據；index 指向清單位置，換批或重設時清空。編輯後 pairId 改變，依據即不再引用。
+  const [recommended, setRecommended] = useState<{ index: number; report: CounterpartReport; rank: number }[]>([]);
+  // 返回原批次後要交回焦點的入口 id。
+  const focusCounterpartEntry = useRef('');
   const worker = useRef<Worker | null>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const previewState = useRef(defaultPreviewState);
@@ -194,6 +205,7 @@ export function App() {
       previewState.current = defaultPreviewState;
       setCandidates({ palettes: candidates, inspected: 0 });
       setCompared([]);
+      setRecommended([]);
       listOffset.current = 0;
       if (specimens.current) specimens.current.scrollTop = 0;
       setView('preview');
@@ -272,6 +284,8 @@ export function App() {
     importEpoch.current += 1;
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
+    setRecommended([]);
+    setCounterpart(undefined);
     listOffset.current = 0;
     setView('preview');
     setGeneration(undefined);
@@ -437,6 +451,9 @@ export function App() {
   const activeCaption = `${text(activePair ? 'Theme pair' : 'Palette')} ${inspected + 1}`;
   const messageKey = `${runNumber}:${inspected}:${palettes.length}`;
   const activeDecision = activeCandidate && decisions.get(candidateKey(activeCandidate));
+  // 推薦依據只在配對身分與兩側色值都相符時引用；編輯後只留說明，不顯示舊分數。
+  const recommendedEntry = activePair && recommended.find(({ index }) => index === inspected);
+  const recommendedEvidence = recommendedEntry && findCounterpartEvidence(activePair, recommendedEntry.report);
 
   // 每組只留一個目前狀態：同一交易內移除同組舊紀錄，按到目前狀態即撤銷。
   // 以交易內讀到的紀錄判斷是否撤銷，另一分頁剛改過時也不會誤判。寫入失敗只顯示訊息，不影響預覽、勾選與檢視。
@@ -456,6 +473,45 @@ export function App() {
       setDecision({ key: messageKey });
     }
   }
+
+  // 以畫面上目前的色值（含編輯）作為固定側；配對須指明保留哪一側，摘要另以模式標示。原批次的狀態留給返回時復原。
+  function openCounterpart(keep: Mode) {
+    if (!activeCandidate) return;
+    const palette = 'pairId' in activeCandidate ? activeCandidate[keep] : activeCandidate;
+    setCounterpart({ source: { palette, keep, label: activeCaption }, origin: { inspected, compared, view, scroll: listOffset.current } });
+  }
+
+  // 返回不改動清單內容，只還原進入前的選取、比較勾選、檢視與捲動，焦點交回原入口。
+  function leaveCounterpart() {
+    if (!counterpart) return;
+    const { origin, source } = counterpart;
+    setCandidates((current) => ({ ...current, inspected: origin.inspected }));
+    setCompared(origin.compared);
+    setView(origin.view);
+    listOffset.current = origin.scroll;
+    focusCounterpartEntry.current = `counterpart-${source.keep}`;
+    setCounterpart(undefined);
+  }
+
+  // 確認後才把完整配對加到清單末端成為新結果；原批次、比較勾選與歷史都不動，決策也不複製到新配對。
+  function establishCounterpart(pair: ThemePair, report: CounterpartReport, rank: number) {
+    if (!counterpart) return;
+    const index = palettes.length;
+    setCompared(counterpart.origin.compared);
+    listOffset.current = counterpart.origin.scroll;
+    setRecommended((current) => [...current, { index, report, rank }]);
+    setCounterpart(undefined);
+    appendCandidate(pair);
+    setMessage('Theme pair created from the recommendation. The original batch is unchanged.');
+  }
+
+  useEffect(() => {
+    // 工作區切回清單後才有入口按鈕可聚焦；捲動位置一併還原。
+    if (counterpart || !focusCounterpartEntry.current) return;
+    if (specimens.current) specimens.current.scrollTop = listOffset.current;
+    document.getElementById(focusCounterpartEntry.current)?.focus();
+    focusCounterpartEntry.current = '';
+  }, [counterpart]);
 
   // 匯出沿用檢查檢視的格式與複製／下載流程，這裡只負責把使用者帶過去。
   function openExport() {
@@ -594,7 +650,7 @@ export function App() {
                  {harmonySchema.options.map((harmony) => <option key={harmony} value={harmony}>{text(harmony)}</option>)}
                </select></label><p id="harmony-help" className="field-help">{text('Changes the hue relationship between accent colors.')}</p></div>
                 <div className="actions generation-actions">
-                  <button type="submit" className="primary-button" disabled={busy}>{text('Generate')}</button>
+                  <button type="submit" className="primary-button" disabled={busy || Boolean(counterpart)}>{text('Generate')}</button>
                   {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <button type="button" onClick={reset}>{text('Reset')}</button>
                 </div>
@@ -649,7 +705,7 @@ export function App() {
               </div>}
                {attribution && <p className="metadata">{text('Applied dataset:')} {text('Source:')} {attribution.source} · {text('License:')} {attribution.license}</p>}
             </form>
-             <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
+             <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(counterpart)} onChange={(event) => {
               void importPalette(event.currentTarget.files?.[0]);
               event.currentTarget.value = '';
             }} /></label>
@@ -666,7 +722,7 @@ export function App() {
           <section className="compare-section" aria-labelledby="compare-title" ref={workspace}>
             <div className="section-heading">
               <h2 id="compare-title">{text('Workspace')}</h2>
-              {palettes.length > 0 && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
+              {palettes.length > 0 && !counterpart && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
                 <button className="show-palettes" type="button" aria-pressed={view === 'palettes'} onClick={() => setView('palettes')}>{text('Palettes')}</button>
                 <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>{text('Preview')}</button>
                 <button type="button" aria-pressed={view === 'compare'} onClick={() => setView('compare')}>{text('Compare selected')} ({compared.length})</button>
@@ -679,7 +735,10 @@ export function App() {
               <details className="disclosure"><summary>{text('Technical details')}</summary>
                 <p lang="en">{errorDetails || generation?.warnings.join(' ')}</p>
               </details>}
-            {palettes.length === 0 ? (
+            {counterpart ? <CounterpartWorkspace key={counterpart.source.palette.id} source={counterpart.source} integration={integration}
+              excludeRejected={excludeRejected} template={template} vision={vision} narrow={narrow}
+              onBack={leaveCounterpart} onEstablish={establishCounterpart} />
+            : palettes.length === 0 ? (
               <div className="empty"><h3>{text('No palettes to compare')}</h3><p>{text('Generate a set or import a palette JSON file.')}</p></div>
             ) : (
               <div className="candidate-workspace" data-view={view}>
@@ -732,6 +791,10 @@ export function App() {
                         {text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}
                       </button>)}
                       <button type="button" onClick={openExport}>{text('Export')}</button>
+                      {(activePair ? modes : [activePalette!.mode]).map((keep) => <button type="button" key={keep} id={`counterpart-${keep}`} onClick={() => openCounterpart(keep)}>
+                        {text(activePair ? (keep === 'dark' ? 'Keep dark, recommend light' : 'Keep light, recommend dark')
+                          : keep === 'dark' ? 'Recommend matching light theme' : 'Recommend matching dark theme')}
+                      </button>)}
                     </div>
                     <p role="status">{decision?.key === messageKey && (!decision.status ? text('Local history could not be saved.')
                       : decision.undone ? (locale === 'zh-TW' ? `已取消${activeCaption} 的「${text(decision.status)}」。`
@@ -829,6 +892,10 @@ export function App() {
                               <td>{text(activePalette.tokens[role].hex === hex ? 'Document color' : 'Adjusted')}</td>
                             </tr>)}</tbody>
                           </table></div>)}
+                        {recommendedEntry && (recommendedEvidence ? <p className="metadata">
+                          {text('Recommendation')} {recommendedEntry.rank} · {text('Similarity')} {recommendedEvidence.score === null ? text('Not scored') : recommendedEvidence.score.toFixed(1)}
+                          {' · '}{text('Kept side')}{locale === 'zh-TW' ? '：' : ': '}{text(recommendedEntry.report.keep === 'dark' ? 'Dark' : 'Light')}</p>
+                          : <p className="metadata">{text('A side was edited, so the recommendation score no longer applies.')}</p>)}
                         {anchorMatch && <p className="metadata">{locale === 'zh-TW' ? '主色與參考色的距離' : 'Accent distance to'} <code>{anchorMatch.anchor}</code>: {anchorMatch.distance.toFixed(3)} ΔOK</p>}
                       </>}
                       requestJson={request && (request.seed === activePalette.seed || (activePair?.strategy === 'independent' && `${request.seed}:${editMode}` === activePalette.seed)) ? canonicalJson(request) : undefined}
@@ -853,7 +920,7 @@ export function App() {
         </div>
         <details className="disclosure">
           <summary>{text('History tools')}</summary>
-          <HistoryPanel history={history} busy={busy} onHistory={setHistory} onOpen={(theme) => {
+          <HistoryPanel history={history} busy={busy || Boolean(counterpart)} onHistory={setHistory} onOpen={(theme) => {
             const restored = 'pairId' in theme
               ? updateThemePair(theme, restorePalette(theme.dark), restorePalette(theme.light))
               : restorePalette(theme);

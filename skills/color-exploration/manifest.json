@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "997a4e088138f4b89fdd7ba4515252520d27c473e9a6c870069ec0c62afdd91d",
+  "bundleSha256": "04c8c3288e38b1776b8eec4a52904843d1b7cb61a4547d02f3d754879b3b64d0",
   "resources": [
     {
       "path": "LICENSE",
@@ -56,7 +56,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "997a4e088138f4b89fdd7ba4515252520d27c473e9a6c870069ec0c62afdd91d"
+      "sha256": "04c8c3288e38b1776b8eec4a52904843d1b7cb61a4547d02f3d754879b3b64d0"
     }
   ]
 }
