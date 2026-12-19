@@ -18,3 +18,8 @@ export { checkDesignColors } from './design-colors.ts';
 export type { DesignColorCheck, DesignPairGap, DesignPairResult } from './design-colors.ts';
 export { compareStyleMatches, matchStyle, styleFeatureValues, styleProfileFromColors } from './style-profile.ts';
 export type { StyleMatch, StyleSkipReason } from './style-profile.ts';
+export {
+  counterpartMatch, counterpartWeights, findCounterpartEvidence, recommendCounterpartRequest, recommendCounterparts, selectCounterparts,
+  verifyCounterpartSource,
+} from './counterpart.ts';
+export type { CounterpartMatch, CounterpartOutcome } from './counterpart.ts';

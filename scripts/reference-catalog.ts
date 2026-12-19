@@ -22,8 +22,12 @@ async function readJson(root: URL, path: string): Promise<unknown> {
 }
 
 // 資料庫唯一的 I/O 邊界：結構交給共用 schema，這裡補檢查檔案存在、鎖色角色與策略是否一致。
-export async function loadReferenceCatalog(root = referencesRoot): Promise<{ catalog: ReferenceCatalog; recipes: Recipe[] }> {
-  const catalog = parseReferenceCatalog(await readJson(root, 'catalog.json'));
+// file 預設讀現行索引；讀 legacy 指向的相容索引時，任何可打包的來源都拒絕，相容資料永不進建置。
+export async function loadReferenceCatalog(root = referencesRoot, file = 'catalog.json'): Promise<{ catalog: ReferenceCatalog; recipes: Recipe[] }> {
+  const catalog = parseReferenceCatalog(await readJson(root, file));
+  if (file !== 'catalog.json' && catalog.sources.some(({ distribution }) => distribution === 'bundle')) {
+    throw new Error(`${file}: legacy catalogs must not contain bundled sources.`);
+  }
   for (const { notice } of catalog.sources) {
     if (notice) await access(new URL(notice, root)).catch(() => { throw new Error(`Missing reference file: ${notice}`); });
   }

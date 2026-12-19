@@ -1,0 +1,692 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "community-atlas",
+      "title": "社群整理的科技產品設計語言圖鑑",
+      "license": "未標示",
+      "note": "原十組的來源，原文件未標示授權，也沒有保存網址與版本；這裡只保留背景、卡片、邊框、強調等色值事實，不改掛其他授權。"
+    }
+  ],
+  "styles": [
+    {
+      "id": "precise-dark",
+      "name": "精密暗黑",
+      "scenario": "開發者工具、專案追蹤等資訊密集的深色產品介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#08090a",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#141517",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#26272b",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#5e6ad2",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "dark",
+          "path": "precise-dark",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#5e6ad2",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "原強調色配白字或黑字無法讓預設、懸停、按下三種狀態同時達 4.5:1，鎖定時 512 個候選全數淘汰，因此改用參考色保留色相與彩度、由引擎調整亮度。代價是強調色變成亮紫 #b2c1ff，與原色差距大。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "precise-dark/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "實測 #5e6ad2 配白字 4.69:1，預設狀態合格；失敗的是深色模式下引擎把懸停、按下提亮為 #7180ea、#6e7ce6，白字只剩 3.51:1、3.69:1；黑字則在預設狀態只有 4.46:1，所以沒有任何一種文字色能同時通過三種狀態。改為鎖定原色並把懸停、按下改成略暗的同色相，白字在三種狀態都過 4.5:1、對卡片都過 3:1。四色加三個狀態全鎖後候選差異只剩次色與文字，組數降為 2，換種子足額率也較低。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": null,
+              "to": "#5e6ad2",
+              "reason": "保留原強調色，不再交由引擎改亮度。"
+            },
+            {
+              "role": "accentHover",
+              "from": null,
+              "to": "#5964cb",
+              "reason": "OKLCH 亮度 -0.02，白字 5.11:1、對卡片 3.58:1。"
+            },
+            {
+              "role": "accentActive",
+              "from": null,
+              "to": "#535ec5",
+              "reason": "OKLCH 亮度 -0.04，白字 5.56:1、對卡片 3.28:1。"
+            },
+            {
+              "role": "onAccent",
+              "from": null,
+              "to": "#ffffff",
+              "reason": "原設計為白字；三種狀態都合格。"
+            }
+          ],
+          "primary": "#5e6ad2"
+        }
+      ]
+    },
+    {
+      "id": "monochrome",
+      "name": "極致黑白",
+      "scenario": "作品集、發表頁等以黑白對比為主的深色頁面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#000000",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#0a0a0a",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#262626",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#ffffff",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "dark",
+          "path": "monochrome",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#ffffff",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "白色主鈕配黑字 21:1，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "monochrome",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#ffffff",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "保留原值。換種子不足的原因是組內距離：四色全鎖後候選只剩次色與文字不同，多數候選彼此距離低於 0.06，並非對比淘汰（每個種子仍有四百多個合格候選）。試過放開卡片色可讓 seed 1–20 全數足額，但卡片會出現青綠、墨綠等彩色，破壞黑白風格；調整 harmony 也只小幅改善，因此不採用。",
+          "adjustments": []
+        }
+      ]
+    },
+    {
+      "id": "fintech-grid",
+      "name": "金融精密",
+      "scenario": "金融、支付後台等冷色淺底與網格線介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#f6f9fc",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#ffffff",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#e3e8ee",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#635bff",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "fintech-grid",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#635bff",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "#635bff 配白字 4.69:1、對白卡片 4.69:1，三種狀態都合格，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "fintech-grid/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "原版沒有參考色時，連結、焦點框與圖表色相是隨機取樣，可能與紫色主色無關。加上同色的參考色後這些次要色改跟主色色相；參考色不影響距離計算的角色，足額率不變。文字色仍由引擎在暖灰與冷灰間取樣：鎖定冷色文字會讓換種子足額率由 18/20 降到 7/20，因此不鎖。",
+          "adjustments": [
+            {
+              "role": "link",
+              "from": null,
+              "to": null,
+              "reason": "加入參考色 #635bff，讓連結、焦點框與圖表沿用主色色相。"
+            }
+          ],
+          "primary": "#635bff"
+        }
+      ]
+    },
+    {
+      "id": "warm-document",
+      "name": "溫潤文檔",
+      "scenario": "筆記、文件、知識庫等長文閱讀介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#ffffff",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#f7f6f3",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#e9e9e6",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#2383e2",
+          "role": "accent"
+        },
+        {
+          "name": "文字",
+          "hex": "#37352f",
+          "role": "text"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "warm-document",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#2383e2",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#2383e2 配白字 3.87:1，鎖定時淘汰全部候選；改用參考色後主色變深為 #0059b4。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "warm-document/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "原版的次要文字色由引擎在暖灰與冷灰間隨機取樣，部分種子會在暖紙底上出現冷灰說明文字。鎖定與正文同色相的暖灰 #65635e，在白、米白與懸停底上都過 4.5:1。代價是換種子足額率下降。另試過鎖定保留色相的較深藍 #0e76d4，但足額率降到 3/20，因此強調色維持參考色。",
+          "adjustments": [
+            {
+              "role": "textMuted",
+              "from": null,
+              "to": "#65635e",
+              "reason": "與正文同為暖灰，對白底 6.00:1、對卡片 5.55:1。"
+            }
+          ],
+          "primary": "#2383e2"
+        }
+      ]
+    },
+    {
+      "id": "airy-gallery",
+      "name": "光感留白",
+      "scenario": "產品展示、畫廊等大量留白的淺色頁面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#f5f5f7",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#ffffff",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#e5e5ea",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#0071e3",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "airy-gallery",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#0071e3",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "#0071e3 配白字 4.69:1、對白卡片 4.69:1，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "airy-gallery/suggested",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "seed": "20261212",
+          "count": 2,
+          "rationale": "原版的互動邊框沿背景色相取樣，在中性灰介面上可能帶色偏。鎖定中性灰 #6e6e73 後，表單與控制邊界和其他灰階一致。#7a7a80 在較深的懸停底上不足 3:1，因此選較深的灰。seed 20261211 在此配方只出 1 組，建議改用 20261212。",
+          "adjustments": [
+            {
+              "role": "borderInteractive",
+              "from": null,
+              "to": "#6e6e73",
+              "reason": "中性灰，對背景 4.66:1、對白卡片 5.07:1。"
+            }
+          ],
+          "primary": "#0071e3"
+        }
+      ]
+    },
+    {
+      "id": "industrial-hardware",
+      "name": "工業硬體",
+      "scenario": "硬體產品、工具類介面的陽極鋁灰與功能橙",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#ecece8",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#dfdfd9",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#b5b5ac",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#ff4f00",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "industrial-hardware",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#ff4f00",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#ff4f00 對卡片 #dfdfd9 只有 2.46:1，且白字 3.29:1；改用參考色後主色變成磚紅 #b51b00，色相由 37° 偏到約 32°。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "industrial-hardware/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "保留原色相往暗處找第一個讓白字在預設與懸停都過 4.5:1 的橙色 #d74100（色相 37°，對卡片 3.38:1），並把懸停、按下鎖成同色相更暗的橙，避免引擎把狀態色拉回磚紅。原版的磚紅主色與危險色幾乎相同（OKLab 距離約 0.03），建議版拉開到約 0.11。全鎖後組數降為 2。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#ff4f00",
+              "to": "#d74100",
+              "reason": "同色相降低亮度，白字 4.52:1、黑字 4.65:1。"
+            },
+            {
+              "role": "accentHover",
+              "from": null,
+              "to": "#c13a00",
+              "reason": "亮度 -0.045，白字 5.42:1。"
+            },
+            {
+              "role": "accentActive",
+              "from": null,
+              "to": "#ae3300",
+              "reason": "亮度 -0.085，白字 6.42:1。"
+            }
+          ],
+          "primary": "#ff4f00"
+        }
+      ]
+    },
+    {
+      "id": "dark-glass",
+      "name": "效率毛玻璃",
+      "scenario": "啟動器、指令面板等深炭底與珊瑚強調的工具",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#111113",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#1c1c22",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#2e2e38",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#ff6363",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "dark",
+          "path": "dark-glass",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#ff6363",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "#ff6363 配黑字 7.21:1、對卡片 5.82:1，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "dark-glass",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#ff6363",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "保留原值。換種子不足與 monochrome 相同，是距離而非對比造成。改用參考色雖可讓 seed 1–20 全數足額，但主色會變淡為 #ffa6a1，失去珊瑚的飽和度；放開卡片色則會出現彩色卡片，因此都不採用。另外珊瑚主色與引擎的危險色非常接近（OKLab 距離約 0.02），錯誤狀態須搭配圖示或文字。",
+          "adjustments": []
+        }
+      ]
+    },
+    {
+      "id": "dot-matrix",
+      "name": "點陣機械",
+      "scenario": "硬體品牌、極簡工具等啞黑底單點紅介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#0a0a0a",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#141414",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#2a2a2a",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#d71921",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "dark",
+          "path": "dot-matrix",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#d71921",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "原強調色配白字或黑字無法讓預設、懸停、按下三種狀態同時達 4.5:1，鎖定時 512 個候選全數淘汰，因此改用參考色保留色相與彩度、由引擎調整亮度。代價是強調色變成粉橘 #ffa79c。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "dot-matrix/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "實測 #d71921 配白字 5.18:1，預設狀態合格；失敗的是深色模式下引擎把懸停、按下提亮為 #f13b38、#f8433f，白字只剩 3.87:1、3.57:1；黑字在預設狀態只有 4.05:1。改為鎖定原色與略暗的懸停、按下，白字三種狀態都過 4.5:1、對卡片都過 3:1。錯誤狀態仍由引擎產生的危險色表示，與紅色主色同屬紅色系，應另以圖示或文字區分，報告會列出兩者的 OKLab 距離。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": null,
+              "to": "#d71921",
+              "reason": "保留原強調色。"
+            },
+            {
+              "role": "accentHover",
+              "from": null,
+              "to": "#d00719",
+              "reason": "亮度 -0.02，白字 5.64:1、對卡片 3.27:1。"
+            },
+            {
+              "role": "accentActive",
+              "from": null,
+              "to": "#c80011",
+              "reason": "亮度 -0.04，白字 6.06:1、對卡片 3.04:1。"
+            },
+            {
+              "role": "onAccent",
+              "from": null,
+              "to": "#ffffff",
+              "reason": "原設計為白字；三種狀態都合格。"
+            }
+          ],
+          "primary": "#d71921"
+        }
+      ]
+    },
+    {
+      "id": "mood-pastel",
+      "name": "情緒色彩",
+      "scenario": "健康、生活風格等霧紫柔彩的淺色介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#ede8ff",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#ffffff",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#d8d2f8",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#4c5bff",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "mood-pastel",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#4c5bff",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "#4c5bff 配白字 4.94:1、對白卡片 4.94:1，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "mood-pastel/suggested",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "加入同色參考色，讓連結、焦點框與圖表跟隨霧紫主色，避免柔彩背景上出現無關色相。文字層次由引擎產生並通過 4.5:1；鎖定紫調深色正文會讓換種子足額率由 18/20 降到 6/20，因此不鎖。",
+          "adjustments": [
+            {
+              "role": "link",
+              "from": null,
+              "to": null,
+              "reason": "加入參考色 #4c5bff，讓連結、焦點框與圖表沿用主色色相。"
+            }
+          ],
+          "primary": "#4c5bff"
+        }
+      ]
+    },
+    {
+      "id": "swiss-functional",
+      "name": "功能主義",
+      "scenario": "編輯、檔案類等米白底墨黑線條與信號紅的介面",
+      "source": {
+        "ref": "community-atlas"
+      },
+      "colors": [
+        {
+          "name": "背景",
+          "hex": "#f4f3ee",
+          "role": "background"
+        },
+        {
+          "name": "卡片",
+          "hex": "#eae8e1",
+          "role": "surface"
+        },
+        {
+          "name": "邊框",
+          "hex": "#141413",
+          "role": "borderSubtle"
+        },
+        {
+          "name": "強調",
+          "hex": "#e60012",
+          "role": "accent"
+        }
+      ],
+      "versions": [
+        {
+          "version": "original",
+          "mode": "light",
+          "path": "swiss-functional",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "primary": "#e60012",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "#e60012 配白字 4.80:1、對卡片 3.91:1，可直接鎖定。",
+          "adjustments": []
+        },
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "swiss-functional/suggested",
+          "locks": "locks.json",
+          "accentStrategy": "lock",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "原版的細邊框是墨黑 #141413，但互動邊框由引擎產生較淺的暖灰，造成互動元件的邊框反而比裝飾線弱。鎖定為同一墨黑，維持直線系統。危險色與信號紅同屬紅色系，應搭配圖示或文字區分，報告會列出兩者距離。",
+          "adjustments": [
+            {
+              "role": "borderInteractive",
+              "from": null,
+              "to": "#141413",
+              "reason": "與細邊框同為墨黑，對各表面都遠高於 3:1。"
+            }
+          ],
+          "primary": "#e60012"
+        }
+      ]
+    }
+  ]
+}

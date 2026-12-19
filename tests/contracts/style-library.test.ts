@@ -36,15 +36,17 @@ async function fixture({ distribution, notice = true, locks = true }: FixtureOpt
 }
 
 describe('Explorer 靜態風格庫', () => {
-  it('只收 bundle 來源的 20 組，鎖色、參考色與授權全文和 catalog 檔案一致', async () => {
+  it('收入現行 30 組，鎖色、參考色與授權全文和 catalog 檔案一致，不含相容索引的舊配方', async () => {
     const library = await buildStyleLibrary();
     const { catalog, recipes } = await loadReferenceCatalog();
     expect(library.sources.map(({ id }) => id)).toEqual(['awesome-design-md']);
     expect(library.sources[0].notice).toBe(await readFile(new URL('licenses/awesome-design-md.txt', referencesRoot), 'utf8'));
-    expect(library.styles).toHaveLength(20);
-    const local = catalog.styles.filter(({ source }) => source.ref === 'community-atlas').map(({ id }) => id);
-    expect(local).toHaveLength(10);
-    expect(library.styles.some(({ id }) => local.includes(id))).toBe(false);
+    expect(library.styles.map(({ id }) => id)).toEqual(catalog.styles.map(({ id }) => id));
+    expect(new Set(library.styles.map(({ id }) => id)).size).toBe(30);
+    const legacy = await loadReferenceCatalog(referencesRoot, 'legacy-catalog.json');
+    const legacyLocks = legacy.recipes.map(({ locks }) => JSON.stringify(locks));
+    expect(library.styles.every(({ versions }) => versions.length === 1 && !legacyLocks.includes(JSON.stringify(versions[0].locks)))).toBe(true);
+    expect(JSON.stringify(library)).not.toContain('未標示');
     for (const style of library.styles) {
       const recipe = recipes.find((entry) => entry.style.id === style.id)!;
       expect(style.versions[0].locks).toEqual(recipe.locks);

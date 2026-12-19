@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { loadReferenceCatalog, referencesRoot } from './reference-catalog.ts';
 import { styleProfileReport } from './style-profile-report.ts';
 
-// 風格偏好量測：20 組可散布風格在同預算下比較啟用前後。預設比對已提交的報告，不同就失敗；
+// 風格偏好量測：現行索引中可散布的風格在同預算下比較啟用前後；組數取自索引。預設比對已提交的報告，不同就失敗；
 // --write 覆寫 JSON 與 Markdown 量測表（例如引擎升版或調整特徵規則後，需人工審閱差異）。
 // 交付前另斷言足額率不因啟用而下降、平均偏差不高於未啟用，避免偏好換來更少或更差的結果。
 const { catalog } = await loadReferenceCatalog();
@@ -28,7 +28,7 @@ const markdown = `# 風格偏好量測
 
 由 \`corepack pnpm check:style-profiles --write\` 產生，請勿手改；資料在 [\`style-profile-report.json\`](style-profile-report.json)。
 
-20 組可散布風格以來源原色計算的特徵為目標（與 Explorer「相似風格」相同），用建議 seed、結果數與 CLI 預設預算（${report.budget.candidates} 個候選、最小距離 ${report.budget.minDistance}），比較同一請求未啟用（左）與啟用 \`styleProfile\`（右）。「替換主色」另把 accent 鎖成同模式另一個 seed 生成的主色，模擬換品牌色但保留風格。
+${report.styles.length} 組可散布風格以來源原色計算的特徵為目標（與 Explorer「相似風格」相同），用建議 seed、結果數與 CLI 預設預算（${report.budget.candidates} 個候選、最小距離 ${report.budget.minDistance}），比較同一請求未啟用（左）與啟用 \`styleProfile\`（右）。「替換主色」另把 accent 鎖成同模式另一個 seed 生成的主色，模擬換品牌色但保留風格。
 
 - 平均偏差在 ${improved}/${runs.length} 個情境下降，足額率沒有減少。
 - 組內最小距離變小：啟用後改挑最接近目標者，而非彼此最遠者；所有結果仍不低於最小距離。

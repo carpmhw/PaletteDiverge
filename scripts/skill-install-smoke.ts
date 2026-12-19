@@ -183,6 +183,11 @@ function verifyLocal() {
       [['preview', 'dual', '--out', 'dual.html'], 0],
       [['export', 'dual/pairs/001.json', '--format', 'design', '--out', 'DESIGN.md'], 0],
       [['history', 'add', 'dual/pairs/001.json', '--file', '本機 歷史.json', '--status', 'rejected'], 0],
+      [['counterpart', '--from', '色彩 成果/palettes/002.json', '--count', '2', '--out', '另一 模式'], 0],
+      [['counterpart', '--from', 'dual/pairs/001.json', '--keep', 'light', '--strategy', 'similar', '--count', '2', '--json', '--out', '深色 推薦'], 0],
+      [['validate', '另一 模式/pairs/001.json', '--json'], 0],
+      [['preview', '另一 模式', '--out', '另一 模式.html'], 0],
+      [['counterpart', '--from', 'dual/pairs/001.json', '--out', 'no-keep'], 2],
       [['extract', '參考 圖片.png', '--seed', '20261205', '--count', '2', '--out', '參考色.json'], 0],
       ...projectCommands,
       [['generate', '--seed', '20261205', '--candidates', '1', '--out', 'partial'], 4],
@@ -194,6 +199,9 @@ function verifyLocal() {
     assert.match(readFileSync(join(project, '離線 比較.html'), 'utf8'), /Dark Palette Preview/);
     assert.match(readFileSync(join(project, 'dual.html'), 'utf8'), /Theme Pair Preview/);
     assert.match(readFileSync(join(project, 'DESIGN.md'), 'utf8'), /## Dark[\s\S]+## Light/);
+    assert.match(readFileSync(join(project, '另一 模式.html'), 'utf8'), /Theme Pair Preview/);
+    assert.ok(existsSync(join(project, '另一 模式', 'counterpart-report.json')));
+    assert.ok(!existsSync(join(project, '另一 模式', 'DESIGN.md')));
     assert.deepEqual(JSON.parse(readFileSync(join(project, '參考色.json'), 'utf8')).sort(), ['#0000ff', '#ff0000']);
     if (process.env.PALETTE_SMOKE_ARTIFACTS) {
       const artifacts = process.env.PALETTE_SMOKE_ARTIFACTS;

@@ -1,5 +1,5 @@
-import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette } from '@palettediverge/color-engine';
-import { ContractError, adminRoles, chartRoles, derivedRoles, tokenRoles } from '@palettediverge/palette-schema';
+import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette, previewPairs } from '@palettediverge/color-engine';
+import { ContractError, adminRoles, chartRoles, derivedRoles, projectSurfaces, tokenRoles } from '@palettediverge/palette-schema';
 import type { ContrastResult, CssMapping, DerivedRole, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
@@ -150,17 +150,49 @@ function projectEvidence(check: ProjectCheck) {
   return `${check.pass ? 'Pass' : 'Fail'}${check.reason ? ` — ${plain(check.reason)}` : ''}`;
 }
 
+const surfaceList = (surfaces: readonly string[]) => surfaces.map((surface) => `\`${surface}\``).join(', ');
+
+// 文字推薦只採同一前景在同一底色的有效文字檢查；主色段落與衍生角色摘要共用，避免兩處說法不一。
+// 未宣告的底色列為未涵蓋，不借用其他底色或另一模式的結果；判定用原始比值，不用截位後的顯示值。
+function textSurfaces(project: ProjectPalette, foreground: string) {
+  const checks = project.checks.filter((check) => check.foreground === foreground && check.id.startsWith('textUsage.') && check.usage === 'text');
+  return {
+    passed: checks.filter(({ pass }) => pass).map(({ background }) => background!),
+    failed: checks.filter(({ pass }) => !pass).map(({ background }) => background!),
+    uncovered: projectSurfaces.filter((surface) => !checks.some(({ background }) => background === surface)),
+  };
+}
+
 // 填色角色的文字用途：有專案檢查就引用，否則明列未驗證；比值未達一般文字門檻時直接禁止作文字。
+// split 只作填色時，accentText 僅推薦到它自己通過的底色；未通過與未涵蓋的底色分開說明。
 function textUse(role: TokenRole, checks: readonly ContrastResult[], project?: ProjectPalette) {
   const projectText = project?.checks.filter(({ id, foreground }) => foreground === role && id.startsWith('textUsage.')) ?? [];
-  if (projectText.length > 0) {
-    return projectText.map((check) => check.usage === 'fill'
-      ? `Project: fill only on \`${safe(check.background!)}\` (${formatRatio(check.ratio!)}, text needs 4.5); use \`accentText\` for text.`
-      : `Project ${projectEvidence(check)}.`).join(' ');
-  }
-  const below = checks.filter(({ ratio }) => ratio < 4.5).map(({ background }) => `\`${background}\``);
   const kind = (chartRoles as readonly TokenRole[]).includes(role) ? 'a graphic' : 'a fill';
-  return `Text use: not verified; checked only as ${kind}.${below.length ? ` Not for ordinary text: below 4.5 on ${below.join(', ')}.` : ''}`;
+  const below = (surfaces: readonly string[]) => [...new Set(checks.filter(({ ratio, background }) => ratio < 4.5 && surfaces.includes(background))
+    .map(({ background }) => background))];
+  if (!project || projectText.length === 0) {
+    const under = checks.filter(({ ratio }) => ratio < 4.5).map(({ background }) => background);
+    return `Text use: not verified; checked only as ${kind}.${under.length ? ` Not for ordinary text: below 4.5 on ${surfaceList(under)}.` : ''}`;
+  }
+  const fills = projectText.filter(({ usage }) => usage === 'fill');
+  const notes = [
+    ...(fills.length ? [`Project: ${fills.map((check) => `fill only on \`${safe(check.background!)}\` (${formatRatio(check.ratio!)}, text needs 4.5)`).join('; ')}.`] : []),
+    ...projectText.filter(({ usage }) => usage !== 'fill').map((check) => `Project ${projectEvidence(check)}.`),
+  ];
+  if (fills.length) {
+    const { passed, failed } = textSurfaces(project, 'accentText');
+    const declared = fills.map(({ background }) => background!);
+    if (passed.length) notes.push(`Use \`accentText\` for text on ${surfaceList(passed)}.`);
+    if (failed.length) notes.push(`No verified text color on ${surfaceList(failed)}; not for ordinary text there.`);
+    const missing = declared.filter((surface) => !passed.includes(surface) && !failed.includes(surface));
+    if (missing.length) notes.push(`\`accentText\` not verified on ${surfaceList(missing)}.`);
+  }
+  const uncovered = projectSurfaces.filter((surface) => !projectText.some(({ background }) => background === surface));
+  const under = below(uncovered);
+  const unknown = uncovered.filter((surface) => !under.includes(surface));
+  if (under.length) notes.push(`Not for ordinary text: below 4.5 on ${surfaceList(under)}.`);
+  if (unknown.length) notes.push(`Text use on ${surfaceList(unknown)}: not verified.`);
+  return notes.join(' ');
 }
 
 // 專案段只採用與本色票識別、模式及 token hash 吻合的結果；其餘情況明說未驗證，不推估衍生色。
@@ -170,15 +202,42 @@ function projectSection(palette: Palette, project: readonly ProjectPalette[] | u
   if (matched.status === 'not-applicable') return [`- Not verified: the project settings have no rules for ${palette.mode}.`];
   const failed = matched.checks.filter(({ pass }) => !pass).length;
   const derived = derivedRoles.filter((role) => matched.derivedTokens?.[role]);
-  const purpose = (role: DerivedRole) => role === 'accentText' ? 'Accent-colored text; use it instead of the accent fill for text.'
-    : role.startsWith('inkOn') ? `Project text on \`${role[5].toLowerCase()}${role.slice(6)}\` fills.` : 'Admin layout role.';
+  // accentText 的推薦範圍與主色段落共用 textSurfaces，只列它實際通過的底色。
+  const accentTextPurpose = () => {
+    const { passed, failed, uncovered } = textSurfaces(matched, 'accentText');
+    return ['Accent-colored text.',
+      ...(passed.length ? [`Use it instead of the accent fill for text on ${surfaceList(passed)}.`] : []),
+      ...(failed.length ? [`Not for ordinary text on ${surfaceList(failed)}.`] : []),
+      ...(uncovered.length ? [`Text use on ${surfaceList(uncovered)}: not verified.`] : [])].join(' ');
+  };
   const others = matched.checks.filter(({ id, foreground }) => !(derived as readonly string[]).includes(foreground)
     && !(id.startsWith('textUsage.') && (tokenRoles as readonly string[]).includes(foreground)));
   return [
     `- Checked against the current HEX values: ${matched.checks.length} checks, ${failed} failed.`,
     ...derived.map((role) => {
-      const checks = matched.checks.filter(({ foreground }) => foreground === role).map(projectEvidence);
-      return `- \`${role}\` \`${matched.derivedTokens![role]}\` — ${purpose(role)}${checks.length ? ` ${checks.join('; ')}.` : ''}`;
+      const checks = matched.checks.filter(({ foreground }) => foreground === role);
+      const prefix = `- \`${role}\` \`${matched.derivedTokens![role]}\` —`;
+      if (role.startsWith('inkOn')) {
+        // 以預覽契約列舉應驗狀態，避免缺項時誤判全部通過。退回原因只作備註。
+        const fallback = checks.find(check => check.id === `onText.${role}`)?.reason;
+        const states = previewPairs.filter(p => p.foreground === role.replace('inkOn', 'on')).map(({ background, state }) => ({
+          label: `\`${background}\` (${state})`,
+          check: checks.find(c => c.background === background && c.state === state && c.usage === 'text' && c.ratio !== undefined),
+        }));
+        const allPassed = states.length > 0 && states.every(({ check }) => check?.pass);
+        const notes = fallback ? [plain(fallback)] : [];
+        if (allPassed) notes.push(`Project text on \`${role[5].toLowerCase()}${role.slice(6)}\` fills.`);
+        for (const { label, check } of states) {
+          if (!check) notes.push(`Text on ${label}: not verified.`);
+          else {
+            if (!allPassed) notes.push(`${check.pass ? 'Use for text' : 'Not for ordinary text'} on ${label}.`);
+            notes.push(`${projectEvidence(check)}.`);
+          }
+        }
+        return `${prefix} ${notes.join(' ')}`;
+      }
+      const purpose = role === 'accentText' ? accentTextPurpose() : 'Admin layout role.';
+      return `${prefix} ${purpose}${checks.length ? ` ${checks.map(projectEvidence).join('; ')}.` : ''}`;
     }),
     ...others.map((check) => `- \`${safe(check.id)}\` (\`${safe(check.foreground)}\`${check.background ? ` on \`${safe(check.background)}\`` : ''}): ${projectEvidence(check)}`),
   ];

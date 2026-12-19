@@ -420,5 +420,147 @@
         "accentHueDistance": "missing"
       }
     }
+  },
+  "refreshed": {
+    "precise-dark": {
+      "mode": "dark",
+      "values": {
+        "backgroundChroma": 0.008004880225992458,
+        "surfaceLightness": 0.10309352250987731,
+        "borderContrast": 1.2421750446033597,
+        "textContrast": 19.609618496731358,
+        "accentChroma": 0.15852623984624623
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "monochrome": {
+      "mode": "dark",
+      "values": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.14573541838149043,
+        "textContrast": 20.633201246738956,
+        "accentChroma": 0.002854316698464998
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "borderContrast": "missing",
+        "accentHueDistance": "missing"
+      }
+    },
+    "fintech-grid": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0.005123715847062752,
+        "surfaceLightness": 0.019303683199200505,
+        "borderContrast": 1.2321461221654961,
+        "textContrast": 14.73139939003006,
+        "accentChroma": 0.267859532582909
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "warm-document": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0,
+        "surfaceLightness": -0.029364115024069548,
+        "borderContrast": 1.1770594840161208,
+        "textContrast": 12.261102653975094,
+        "accentChroma": 0.20915130027692957
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "airy-gallery": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0.002650512495870664,
+        "surfaceLightness": 0.029286224818243944,
+        "borderContrast": 1.320083534140116,
+        "textContrast": 15.456757735161771,
+        "accentChroma": 0.17708961470536017
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "industrial-hardware": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.02984922746348151,
+        "borderContrast": 1.4115336199566344,
+        "textContrast": 13.881030257693242,
+        "accentChroma": 0.22204638842307362
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "dark-glass": {
+      "mode": "dark",
+      "values": {
+        "backgroundChroma": 0.005145476083727594,
+        "surfaceLightness": 0.04817652436670289,
+        "borderContrast": 1.245219010055636,
+        "textContrast": 18.23942313690591,
+        "accentChroma": 0.1930191660606391
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "dot-matrix": {
+      "mode": "dark",
+      "values": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.10014954722725716,
+        "borderContrast": 1,
+        "textContrast": 17.756264715186326,
+        "accentChroma": 0.2126387362267281
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    },
+    "mood-pastel": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0.028951505941246545,
+        "backgroundHue": 298.86845654430795,
+        "surfaceLightness": 0.08233392210441193,
+        "textContrast": 9.543443910767138,
+        "accentChroma": 0.24701351922127437
+      },
+      "skipped": {
+        "borderContrast": "missing",
+        "accentHueDistance": "missing"
+      }
+    },
+    "swiss-functional": {
+      "mode": "light",
+      "values": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.03884863335589084,
+        "borderContrast": 14.819380525760156,
+        "textContrast": 13.237561512190721,
+        "accentChroma": 0.2383414763319478
+      },
+      "skipped": {
+        "backgroundHue": "neutral",
+        "accentHueDistance": "missing"
+      }
+    }
   }
 }

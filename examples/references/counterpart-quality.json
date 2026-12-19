@@ -1,0 +1,1787 @@
+{
+  "schemaVersion": 1,
+  "budget": {
+    "candidates": 512,
+    "count": 6,
+    "minDistance": 0.06
+  },
+  "weights": {
+    "brand": {
+      "accentHue": 30,
+      "backgroundTemperature": 20,
+      "surfaceLayering": 15,
+      "accentRelation": 15,
+      "textContrast": 10,
+      "borderStrength": 10
+    },
+    "strict": {
+      "accentHue": 30,
+      "backgroundTemperature": 20,
+      "surfaceLayering": 15,
+      "accentRelation": 15,
+      "textContrast": 10,
+      "borderStrength": 10
+    },
+    "similar": {
+      "accentHue": 10,
+      "backgroundTemperature": 25,
+      "surfaceLayering": 20,
+      "accentRelation": 20,
+      "textContrast": 15,
+      "borderStrength": 10
+    }
+  },
+  "summary": [
+    {
+      "keep": "dark",
+      "strategy": "brand",
+      "sources": 10,
+      "full": 10,
+      "zero": 0,
+      "meanScore": 95.3507,
+      "accentHueDeviation": 0.0281,
+      "minDistance": 0.0601
+    },
+    {
+      "keep": "dark",
+      "strategy": "strict",
+      "sources": 10,
+      "full": 2,
+      "zero": 8,
+      "meanScore": 93.1967,
+      "accentHueDeviation": 0,
+      "minDistance": 0.0607
+    },
+    {
+      "keep": "dark",
+      "strategy": "similar",
+      "sources": 10,
+      "full": 10,
+      "zero": 0,
+      "meanScore": 93.4996,
+      "accentHueDeviation": 0.1429,
+      "minDistance": 0.06
+    },
+    {
+      "keep": "light",
+      "strategy": "brand",
+      "sources": 20,
+      "full": 20,
+      "zero": 0,
+      "meanScore": 96.7576,
+      "accentHueDeviation": 0.0123,
+      "minDistance": 0.0601
+    },
+    {
+      "keep": "light",
+      "strategy": "strict",
+      "sources": 20,
+      "full": 1,
+      "zero": 19,
+      "meanScore": 93.3469,
+      "accentHueDeviation": 0,
+      "minDistance": 0.061
+    },
+    {
+      "keep": "light",
+      "strategy": "similar",
+      "sources": 20,
+      "full": 20,
+      "zero": 0,
+      "meanScore": 94.6223,
+      "accentHueDeviation": 0.1452,
+      "minDistance": 0.0601
+    }
+  ],
+  "styles": [
+    {
+      "id": "precise-dark",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "f52e4977d76eb542f37afaf4f49b3794e8587d2ca5a272b4889d46cda5d8df8d",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.8645,
+          "bestScore": 98.627,
+          "worstScore": 95.0366,
+          "accentHueDeviation": 0.0007,
+          "minDistance": 0.0654,
+          "targets": [
+            "e4e9358eaf1285c272c855eb6f37b1c2db8e5906905065dfb5b483ac2ac1c9ba",
+            "ddbf5fdc3af3499520b1b262127d3644bf1cb229fb54838064357eb4cbca9bfa",
+            "ffcb9463ad25617757d78f15854b829c86508fd0367cb635459591d33468bf26",
+            "04291d2182c789a0193dc1f43b48d6848b6b8c268c0728edf71330ccea1ef012",
+            "b9260eda4713d1a93a940ee4b201fe5b54553940229d762ff92bd6245c8bbcd5",
+            "8ed51ea0d2ebaeaac06b251b403b4f6ea5380a1175c993cda694cffe6c7323b5"
+          ]
+        },
+        "strict": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 91.727,
+          "bestScore": 98.6378,
+          "worstScore": 85.9236,
+          "accentHueDeviation": 0,
+          "minDistance": 0.0607,
+          "targets": [
+            "0112e82e30e5d8b8ccea9f99e277baa0bf1c7c4b97c4aa62c35f9f9b1c960eee",
+            "c5f5168954d91238d40610794feb1846059e21685f1149fa675ff7bef87b7907",
+            "7360d0ea8e40cac3c898b6ca3ae9f6234963d028b69316ba6f8ab0d8fc7271ed",
+            "9b5c4fd9f04e71023f877f63d610ed152e08d33c7bd68c83db550ef0679522f7",
+            "406f78a150bfaacbf6228974bbb5a7e5de3c6216d4cd25ceed9ee8b5be584eec",
+            "54a4f3ea57365ee27c89e2598102366c24e67dfa8b2634056202e4da9a62302e"
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.9439,
+          "bestScore": 96.7262,
+          "worstScore": 93.5202,
+          "accentHueDeviation": 0.1395,
+          "minDistance": 0.0633,
+          "targets": [
+            "76f543e30cb95ff3240bcd33b5dee738ae4f480f8194fc7759ddd379538e315b",
+            "3ae93156ad214d8c5e30020c60e5019be217653949ab6a03342ab7dcc86511f9",
+            "856466f533b58e7087873fbe13b970e7f85cb942287fdeb115332fcbe30c6d21",
+            "10dcbd3d0baff6fc73e8a60f865becc2741cdb180650f2c1abe4a42587fa4b02",
+            "6d550e8c94abad994079fccc937981dc3548a48b3afe32a1bfb62fee0fa2c73f",
+            "24a9c24c3d4f8a1f81c8d209b759ee22a558cd8781a655cf0ed5b4df85788a43"
+          ]
+        }
+      }
+    },
+    {
+      "id": "monochrome",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "2223bb99ddb3cac1c66dc10c37284a6de63e3d0a74162c5f9d5b6cb4ef986c87",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 88.9318,
+          "bestScore": 89.9102,
+          "worstScore": 88.0787,
+          "accentHueDeviation": 0.1426,
+          "minDistance": 0.061,
+          "targets": [
+            "76d4e3323f1e58ae426249a9ff5f073487c7761cb2f268cca9dafccb4add4ef0",
+            "834c6ed93865dfdbbf018071e29c3a96f8149003513bc8d2bc77f9107ec07be1",
+            "07b15e3f0bfc9319c93dad2f24d8ad21d19c650b008bcd68a7f9099f72ef577d",
+            "c69ddf1d414e31dbba2ff8d0caaeb36d917e5c9e91c656273024d07376796316",
+            "b3aba9f5c059e6f1378f8705b14a32c7143fde78ec66c43b246cdfee0fbca0e3",
+            "9d22fcb42ca09d5728a75f6c0f01174f33cb1e761cf302331a09a55dc9642dfd"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #fcfdff unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 88.5567,
+          "bestScore": 89.3691,
+          "worstScore": 88.2246,
+          "accentHueDeviation": 0.1892,
+          "minDistance": 0.0606,
+          "targets": [
+            "53eb6eb58a1c0f9ca09c6eae0f2f12f89584d57cbf533a2e1648549797c5df65",
+            "192ff7eba442f2852363c972a7d23458cd9c39f3edfa8a17cea7a2409a3b2717",
+            "2dd716de6fb8a2bec4204eeb54879aaa4118ff72b9f3aca01cc1fc39657f42df",
+            "69986851512d2d4010c8ea3dd57a83edddd8693f4df3388beb50395bf67fd66b",
+            "10dcbd3d0baff6fc73e8a60f865becc2741cdb180650f2c1abe4a42587fa4b02",
+            "10cb2bfe52ecf8f858ef49b43bef36c99c45fffd660e3a29e04ae815601d39a0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fintech-grid",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "f47fc20b84f4d58006561b23a9fd362b6afe36623d775e29397a2fe568760f73",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 98.0596,
+          "bestScore": 98.6446,
+          "worstScore": 96.201,
+          "accentHueDeviation": 0.0033,
+          "minDistance": 0.0624,
+          "targets": [
+            "19df08164b1593a219aedd8c1c1ba3edcc2277f5ddfea479fdb1cdeb30a0aaa1",
+            "f30a604f65c865b71c3ca0185b2eb24b0b0f0c9ff40cc9afaf5a4e6bac599132",
+            "eb14fbfb41ae626179ba38d476b8ca9868ab9128d34c1e658c6364a60b286fcc",
+            "702db44ad064ab474ea8e6ec040a02c63e28cebf641945a87ca985de5d9cf279",
+            "3064f03bbd69da4607c985aee1beb8c6bca476acbfeebbf61dd60b66d1b650ab",
+            "834fbc4c866dee25d462e824970bc7e3ce9b907318a39d93b136329fb536c4fd"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (504), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #533afd unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.2493,
+          "bestScore": 97.4086,
+          "worstScore": 95.6069,
+          "accentHueDeviation": 0.1223,
+          "minDistance": 0.0643,
+          "targets": [
+            "e3b4ea4d833b16358ccef69f1be816fa05cd5039ad350a641ab5066f39e02d93",
+            "bec66905bdbfdd107db57d3bd5ab469444bf4003cab55914338f1be3af9fcda5",
+            "a28ff1a3e29d658711d8c9346b43c36a77531f58952d79eea90a2580a5e2106e",
+            "6ec4384b245160c80c209bca7a01163273a6e6debed2cca1517e9945a00bbf19",
+            "a5bf10de135c6278e002bf3fd8033ece00e48da1f4d66bf6e62d1429e18b0eb5",
+            "ba8f97ee966a1cb7834e40212d157a1a32a72398a3f013c338f53ea46bfb91b3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "warm-document",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "70117300724e1031a0cb06edc9daaa101e54d8b6f34d608f641dc1df8036fe77",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 98.2282,
+          "bestScore": 99.0749,
+          "worstScore": 97.2392,
+          "accentHueDeviation": 0.002,
+          "minDistance": 0.0604,
+          "targets": [
+            "5e6dfa0c71fcb86868d6851d58eb566d5b7233fed61b075d13476af0e62f901b",
+            "35b6d5de1f3aba49bc83201dec1dd916d751a64e2a9d1f977659351080e54adc",
+            "50e078ad08c86e829f37744d48dedfc2648819baefccb7e44fe18ccf04bdf75e",
+            "79732c6b2d5d9e0f85d57d65ae1b622f2113a4d79a41a49af0dfa0613fe0bd7e",
+            "75bd6bc2f93a109e6b89a07be0f40353364ca43ed95512db6a75b9b206e62016",
+            "071b4a2a91c431f06e91c79ad287455639ac103544a096428665bb48cdfe0f1a"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #5543d2 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.9693,
+          "bestScore": 97.5667,
+          "worstScore": 95.1056,
+          "accentHueDeviation": 0.1084,
+          "minDistance": 0.0625,
+          "targets": [
+            "e3b4ea4d833b16358ccef69f1be816fa05cd5039ad350a641ab5066f39e02d93",
+            "eb702803eab710a289a216df300a9dfd8c669407fe6e84079c9463204f6eaf07",
+            "343a0d6e525f9a7f3398af211ebbffca20651779e8f0f7494d1e1800623e703c",
+            "a5bf10de135c6278e002bf3fd8033ece00e48da1f4d66bf6e62d1429e18b0eb5",
+            "a28ff1a3e29d658711d8c9346b43c36a77531f58952d79eea90a2580a5e2106e",
+            "6ec4384b245160c80c209bca7a01163273a6e6debed2cca1517e9945a00bbf19"
+          ]
+        }
+      }
+    },
+    {
+      "id": "airy-gallery",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "ac383bd5e940eaa024be583ce530937cdb07ee77244a02c6a88e400f35008b17",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.8483,
+          "bestScore": 98.723,
+          "worstScore": 96.7225,
+          "accentHueDeviation": 0.0166,
+          "minDistance": 0.0642,
+          "targets": [
+            "9bdb00708758d8849e1ee4d0d489cded163fabadab265c086304954ba820770a",
+            "4fb25acaf18a748369438f672aed462245d77964f59b7558cd7854b4046c9516",
+            "09a2e2f130a72f6217bb9927a0d49a5d286897192ea3563d9bfe0735b136f675",
+            "fb7b0f4d1c506b89a06be086fd05a664c308b12b4813ef2d4830c7851bac4c99",
+            "1ba4f25f3202d747113d238504dc0196aef41e72377d2e31396b12e2e0829409",
+            "02646091181948a213bd578f937dbe8dd9202fdc6d0857ae7d0b134cbb4061b0"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accent (512), accent / surface (397), borderInteractive / surfaceHover (69), borderInteractive / surfaceRaised (23). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #0066cc unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.3916,
+          "bestScore": 97.8943,
+          "worstScore": 94.3924,
+          "accentHueDeviation": 0.082,
+          "minDistance": 0.0725,
+          "targets": [
+            "b4665f43f0527c6d295ca3c28e2916449d7c04ea358f3bdde703a3c20e3337c2",
+            "a5bf10de135c6278e002bf3fd8033ece00e48da1f4d66bf6e62d1429e18b0eb5",
+            "ee6dcbbb67d63ab85fa0acc592657efa3a2a5d088c8f54adaa6af6064f971f56",
+            "ba8f97ee966a1cb7834e40212d157a1a32a72398a3f013c338f53ea46bfb91b3",
+            "df2ee3df2474ddeae4409e5a53654056ba725aef95af20382887263f892945a0",
+            "a28ff1a3e29d658711d8c9346b43c36a77531f58952d79eea90a2580a5e2106e"
+          ]
+        }
+      }
+    },
+    {
+      "id": "industrial-hardware",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "24ef89a6822abb9774e82e72df60b8cfb7ddaf012455b98d986068754e227d21",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.6175,
+          "bestScore": 98.9909,
+          "worstScore": 96.1705,
+          "accentHueDeviation": 0.0064,
+          "minDistance": 0.0615,
+          "targets": [
+            "4e648763ea12cbf87d60bfc599fa7142423926996d70a5d4242a215de651abfb",
+            "fdca114ec715b3a4fb5306a9a044c8f87e0d2675477b9880dc773e5f87700ab8",
+            "c0f97a84aae9d78edd3db8e6f804104238cf055449e43c1b35b0db249baec531",
+            "27a3755b66e17e0b34a37755ba18a18d725c17771ba40a491f5c73f5d1374c53",
+            "c672b358de9f0b40b4a42bffcf238da5a22f3c85889baba3ff5cce348d635129",
+            "6ee029f636ebc2535e2ac76eae7013afcb5a8d4968e14686bed575d58e7e496a"
+          ]
+        },
+        "strict": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 93.3469,
+          "bestScore": 99.0291,
+          "worstScore": 90.0548,
+          "accentHueDeviation": 0,
+          "minDistance": 0.061,
+          "targets": [
+            "a7aa984c839cc116fb6fedd4ca1c82ebd406e58e3aa96a46c3d2f5df8c2c9583",
+            "b5995c46e437763a2072c3fa7c103863d9056e67850b931ec7abc3a57464fd34",
+            "030e62ae244d7751de7b40bc61b863e6a6a088e189e498c2b6338c55f34d6808",
+            "ab542108eb7214a3900ad6d81b36af7394fa96db21c0b55e82a2ddcb525f1374",
+            "47677986926e5706cc3a1ba44a58bea6d5996f49fa26b2fd3d269f710f637835",
+            "3923ef51da83071984918441376ccc4cde3a20c96b2a68db6dae2ca598d9de87"
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.6436,
+          "bestScore": 97.5629,
+          "worstScore": 93.4609,
+          "accentHueDeviation": 0.1039,
+          "minDistance": 0.0609,
+          "targets": [
+            "d6f07feb53537e9817c659e3486244250218976a93408b5c145dd527ec23e5cf",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0",
+            "b23fa87492d93d1667805f7624e670ce0081cd827c3603f778c8ab37dbddb9a3",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "4614fcd0d460a8d2d6384c35b5b902e3ec21b9e3163924ef020f8920fbad15cf"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dark-glass",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "4ea7c04406c1148852a9962ec5a81d055171a8348b67ce738c68492e08773598",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.4869,
+          "bestScore": 99.3932,
+          "worstScore": 95.6124,
+          "accentHueDeviation": 0.0074,
+          "minDistance": 0.0625,
+          "targets": [
+            "26f916d09f3650a5ee76c5a79d849b25df408f4c0f2b25af3435a9338c58ceb2",
+            "d43e723883feb2f658d433a4940bef2aed2bbf2d33e62a4fb49d8ce4a83eb2d9",
+            "56f9006371f28b2e630d8b3645d3089c70e647ea0383a950a9b2c7f661564c85",
+            "b48389108cd78f8f9f1cdf5c99061f82498616fe890b0add7894f491ce1acd68",
+            "bc194adf34d1e7e3c4510136fa4cee0e4ae36345baa0958ac9c26de3efba0217",
+            "8e1e3d436adce7833b3750b6497943aabdc4374e8c5515beb68ffb992fdb2d7a"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #ff6161 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.2363,
+          "bestScore": 97.5018,
+          "worstScore": 94.0987,
+          "accentHueDeviation": 0.1496,
+          "minDistance": 0.06,
+          "targets": [
+            "0086f8be0df3fba8819dec1316e75b6c5d96d57957b9069918e356c3e2e7865e",
+            "f316c65d88098742e760656537945fdec02739e4cabdf7c6c15fe8232899631d",
+            "091f7da450dcfae93b7bff5c2f04a04853a1d13d08d1a20924097b911e8e303d",
+            "76f543e30cb95ff3240bcd33b5dee738ae4f480f8194fc7759ddd379538e315b",
+            "ba1b97606365c551c367994853a8daaf86e15254d7df42bdfa3d5f54329c09e7",
+            "4b1cab207cea213b4deff640beee1aaf51bf700ab567f4b54f0637e2383a2536"
+          ]
+        }
+      }
+    },
+    {
+      "id": "dot-matrix",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "55c0c9726123800b079b5d4ee0333302d5d0b41ad14f79e02e84c02079ad51b5",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.6435,
+          "bestScore": 98.0653,
+          "worstScore": 96.7203,
+          "accentHueDeviation": 0.0018,
+          "minDistance": 0.0603,
+          "targets": [
+            "70753bb5dfbce9698abcee8332586334c9995757f28dac2caa2487302b7afeb6",
+            "61531a9aa70bcd0fecc4361564867c9dc2b94216b5b1959776cbb915e30dc4fa",
+            "2396e9a4364c73678cfb291d9dbe5e6b58af447cd7595e6ec997dfbb6540debf",
+            "c1da831f053134790a6150737ec08abb76bf2a44bf592ec99d5365f62b820464",
+            "813879a100a25d5189aad308b5433735438fc6beb695bbd55b9535cfe57888b5",
+            "54fdf9de2c74f82718ebc7f4c7cb216fe6916a7fe2f3ec4558ca93b3bb94a43e"
+          ]
+        },
+        "strict": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.6663,
+          "bestScore": 98.1692,
+          "worstScore": 88.5438,
+          "accentHueDeviation": 0,
+          "minDistance": 0.0608,
+          "targets": [
+            "b6ed100ce0be2bb81a65996f21e0dac3151922577ae61d2ca52e0fd7eea1524f",
+            "0b1212f376cf2d4af45d45fcbd63e12dc67bffe5834a94dfa50679d1e3d6df0a",
+            "f4752f85c77944886c5b0307b340796d63d2b889b24b82444ad78e897e675c25",
+            "4d90c19ad65302c0ce3850625946a5c07735470ad0f6512b927ea3ebe90f83fa",
+            "90e723092f22e863002db20a39ad17c56cf5fc81a5ddf50dcca4a4dc82875cd6",
+            "e0863b3e5b5e307b9ea766d03a39f684b434999a5269d809cefa396c6e238a2c"
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.6069,
+          "bestScore": 96.2702,
+          "worstScore": 94.7369,
+          "accentHueDeviation": 0.1129,
+          "minDistance": 0.0611,
+          "targets": [
+            "bbf7c5642540cd7d63a58dd02b2e3a35045c732520048e0f1d01994eb541ef76",
+            "ba1b97606365c551c367994853a8daaf86e15254d7df42bdfa3d5f54329c09e7",
+            "7b02beae9287e878e4e16eec35f82d5abcf320105fbb97137a054173fcefaefc",
+            "8b1580604400ccbed45c24446618289e31f0942cb6ce60b9ef53b6beb6871494",
+            "2a0ebf09310b6ec8141526398bb94c60bc451f6ca65cf9ee341cecd9489d6950",
+            "552c7e2632a38b2332c69c9b58e357278e8b7b69b412e596d804f8c3c5e12824"
+          ]
+        }
+      }
+    },
+    {
+      "id": "mood-pastel",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "ac88d012d69f3b8e5a921cb775d20e01b3e9ecb2477ccf2e8ec081ca5dac1c42",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.8209,
+          "bestScore": 98.534,
+          "worstScore": 95.4441,
+          "accentHueDeviation": 0.0079,
+          "minDistance": 0.0602,
+          "targets": [
+            "6556942dd72333d059173642a1a601c7e87d2182e37200d0ce844fa9af8dc847",
+            "6084940ed6114452b151845b221a6e186adacce6c057f62b24f83f7bd3b065c9",
+            "0c063051dd47aaa43808f56ef36023d6aed71972673b63ca19f0be86cb7361dd",
+            "955a5fa2ec9ce222fe75906bfea309a8cf5433dd5f97c99567f8c5204da090ef",
+            "3134a1a9961ba7bd49d0878aeef0a9b4cbe0774eabca8680d16295dc304dcb0f",
+            "9ccb1165d47da1486730f73ab7cfa4ed5fb27b4424a88ef55c9597296496eeba"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accent (512), accent / surface (378), borderInteractive / surfaceHover (69), borderInteractive / surfaceRaised (23). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #7b3ff2 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.0545,
+          "bestScore": 96.6638,
+          "worstScore": 92.7536,
+          "accentHueDeviation": 0.1634,
+          "minDistance": 0.0623,
+          "targets": [
+            "42454932b89d0200e7d79066d37cc4fa05a015d2c7e7685534b64475a1cdcee0",
+            "bec66905bdbfdd107db57d3bd5ab469444bf4003cab55914338f1be3af9fcda5",
+            "6ec4384b245160c80c209bca7a01163273a6e6debed2cca1517e9945a00bbf19",
+            "4b9c4d626875ec0c22c2788ec7824651e46dc3de78e9602ad2bf92fe88970112",
+            "258888e323fbf636eb24df27c62a632bcd0d65a2dc12ea3bff8f59a3b9b1b806",
+            "1d83aece585c1718a2f482d90203c332f71d523297831b663eb1ed7406b79223"
+          ]
+        }
+      }
+    },
+    {
+      "id": "swiss-functional",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "7716e5fad9ca66aad7da8f991cb60d9f36a4b9d99747f7348a285bb973489f82",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 91.1846,
+          "bestScore": 92.5653,
+          "worstScore": 89.583,
+          "accentHueDeviation": 0.0023,
+          "minDistance": 0.0614,
+          "targets": [
+            "f9b3a187bf43ece29543cb2c7686be2cf26751fe59c33256add2dadaa8d9e58d",
+            "518da5b594286006e85a750f31c470c5ce7c064e9b462c71a3b5621637874610",
+            "6ae8ed1a61037527347c264b0e30a73ff988e5a8c89f9f58d6cd0a3114365300",
+            "a1166ef74785e7802f91bd5a2e156bc8d07a7e44336b001c770bf6d73e00cb23",
+            "e2d8fcc4a7140338ad55a73de2f25c45c336bfeec674f285269e359cc4dd7621",
+            "5862d5d97a8a8c84b8e18895e351e663e864884ab8e939b18d2c9ebc88fffd6b"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accent (512), accent / surface (238), borderInteractive / surfaceHover (69), borderInteractive / surfaceRaised (23). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #e60000 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 88.9203,
+          "bestScore": 90.3174,
+          "worstScore": 87.2343,
+          "accentHueDeviation": 0.1025,
+          "minDistance": 0.0609,
+          "targets": [
+            "d6f07feb53537e9817c659e3486244250218976a93408b5c145dd527ec23e5cf",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "b23fa87492d93d1667805f7624e670ce0081cd827c3603f778c8ab37dbddb9a3",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0",
+            "7e8b8b0a1d068d50bcde3e800391a67035430fe487ae49cda4031729bb1020e3",
+            "774e049c44336c8b81cc0fd795844cb170c541ed2756e0077fde1e59159241e4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "emerald-platform",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "dbd7cd5da163c86f0887f3112881b1a9978ae9e0254a50d95b566e2da844bfb3",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.9184,
+          "bestScore": 98.7381,
+          "worstScore": 95.7429,
+          "accentHueDeviation": 0.001,
+          "minDistance": 0.063,
+          "targets": [
+            "15a520b598e7bf2944239de05863735884688008712ebb8ce47efb4d894ac601",
+            "8f4b6beb11a186e7278f74edacafbbce7bfbd9e7529e82a75bae87047c33707b",
+            "2471aa720d8e9e1aa06d5b38675c9281e4229971d82866dfc8af92e8b2e83587",
+            "e9e39ae02af039b26d98dbf38fceb85e3fb9685e270ba45b0d7b6b8737b3e5b4",
+            "b5eef8ee56cb3b5ab91646836c0106f3aecafff46971f90e475e932f53d56079",
+            "29bbbbcbf0929eb2d8b93ada042a2caea06b3d7387d062fa371d29283e13ce06"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #006839 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.2711,
+          "bestScore": 95.2814,
+          "worstScore": 93.5514,
+          "accentHueDeviation": 0.1491,
+          "minDistance": 0.0615,
+          "targets": [
+            "5047c8e85142e30acdb8b1f4c56ee72f046733da51100b2711ef76a89d7ff057",
+            "f9e9d93e7283d0c96b835fe9a6205bfe6e6cf90e9d0181eb5fd3266e7cb00bad",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "f4e9108bdfb1399dbd7b278ba4173a636ed265c17702591658fc2195514ff3ec",
+            "284bfb9bdfd07189d799c6b38638996ec144ee0c0c0b6a7b9c773e6cbce22993",
+            "9d8fb2e8d9c0a14a72a6ce85c265d1714f285ed7ae4286a3bc03692a6d3e7d91"
+          ]
+        }
+      }
+    },
+    {
+      "id": "deep-teal-data",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "c290f48319397c7afa0f90c8832c09dc8227192fee2a9c3368aec8940218cf6a",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.1988,
+          "bestScore": 97.703,
+          "worstScore": 94.6182,
+          "accentHueDeviation": 0.0256,
+          "minDistance": 0.0612,
+          "targets": [
+            "4cea20f82cd756ddd18c6b52317544ce586afee9e6de058e9f939efd5f5541b0",
+            "5f7e2496edd842f1447c06131b8f26becd06e507fe656c8baf15a1d68ffd4c76",
+            "f949c960e40e8ca227e4b45480389793b4d454a37324dfaa0c570a2742c3af17",
+            "0b4298701f6cba03fa8d1a49dfc1be3579f1ecd3c964ab0c8d1f22851c010e39",
+            "5ceff5194e2f4f5e4fafd2db58c3354fe3e33b1c0af3f3910345ea66108ed011",
+            "1395aee1053263423fb0b9ca9a4db8fc7e5012984c80637fa753a35c08016e0b"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #00ed64 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.0392,
+          "bestScore": 96.5442,
+          "worstScore": 93.1916,
+          "accentHueDeviation": 0.1822,
+          "minDistance": 0.0634,
+          "targets": [
+            "a198424f0f7d1c6676fc70e0c257e188173f4d107916e8dfcdf7065d02ae4634",
+            "ffcf3bdb660a43fd166a936f72bdf682ba29e92768d5d23052fd863590398184",
+            "8e233019e793493278d5e6f7b948fc00e5845a8edac41ab9e334674d5f1d76c4",
+            "2e8d8a9f0e1aa877649eccf7b20d657dfff8d658c50eaeb8c67e5a9e2b2e6573",
+            "5cfca1ee55e2c83088a7ce5566d2821ba10c2012ac81542e9609b3cf8d9dd058",
+            "1dfd8c653895aa73ac5b60d1b8fdaeb0fabbb7694243a67503bc8a7d96a1ed3f"
+          ]
+        }
+      }
+    },
+    {
+      "id": "immersive-audio",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "21525b6bdf79f6e638443a80421ebabae1c594fa31ed8538d40c93aef18c0c28",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.1882,
+          "bestScore": 98.9677,
+          "worstScore": 94.0399,
+          "accentHueDeviation": 0.026,
+          "minDistance": 0.0625,
+          "targets": [
+            "7fcb7a9653cc1987691959635e1a31b13c986233f39e6ca9a383594db19ce70e",
+            "90b8e3fba3d9816e933d18ad77d849489c49c4798209f5923bf65b06dd5b7012",
+            "a1f22ae69e95479f5d3efee1a5fa0ad11c2582fd8bb3467b2826f27f9400f634",
+            "0c1bb3c1f50b8433a2836b0a80f5fa573e0b46979928d9f180a38eb9c66506fb",
+            "aa85ba1756edd4003d8f34ab5553e87079bb8e45ce39fac16d487e931ab18f08",
+            "caf3f4c8944d9782d4c2f8e01f5080fe055beb4c862443df3d4e06ceb2d67ad6"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #40ea72 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.6252,
+          "bestScore": 96.6789,
+          "worstScore": 94.242,
+          "accentHueDeviation": 0.0943,
+          "minDistance": 0.0602,
+          "targets": [
+            "31b1c6cf914a0cb89d626aae1dc26ed7c7559b21d4e17672df67ac14565b0276",
+            "9e7366eda70ef6edf93a81ce3d1181933fd87b43c3ac2805e55331d1eacb7919",
+            "a198424f0f7d1c6676fc70e0c257e188173f4d107916e8dfcdf7065d02ae4634",
+            "1f4e470c1858dde69aa5745bd397474553a76769225bcdc3fd2d5e2b05b91759",
+            "92c4408a3fe34db0f5a6b1d4d0c17f90625a7e0cb36e575f7edee5f583f3d18e",
+            "0a7091c68567d002160deeff968689ce2a24d03cf37c8c8be0654a4b8cb9f05d"
+          ]
+        }
+      }
+    },
+    {
+      "id": "acid-newsroom",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "dd675eafc9cc2195c908df4b874beb0e9f4b78ae86d235c50e12987c47d27347",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.5767,
+          "bestScore": 98.3169,
+          "worstScore": 95.1407,
+          "accentHueDeviation": 0.0223,
+          "minDistance": 0.0627,
+          "targets": [
+            "cb397133a36221083fc59e40f397dd5ba3cdee372b1a1a82dd252b085d982c5d",
+            "c1ef0d2a66f454e350074ed4625ca0d6f7bbfa056a6a68bc0e716f9f50433c74",
+            "8c3d846f562eafcaebc1a193ccb35d87235a57d76cb56ec3954f3be3b434edba",
+            "7e4e24fe747d61ddad724609386df2d6095862b1854aaef376727924779bb921",
+            "d6c494fb80d1907ea20319828638103cb957ed5fff5b9481cddf7492cc21e048",
+            "c8b58510766c03ef908fe363bb77190c49f8a858aaf8a53abf54df23a1592022"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #00e7ba unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.1439,
+          "bestScore": 95.0449,
+          "worstScore": 92.8472,
+          "accentHueDeviation": 0.1276,
+          "minDistance": 0.0634,
+          "targets": [
+            "449290e4582740cbd1169096ed7d248f18bd0c5ff031ccba89af4d9400bf4115",
+            "335473ea5a9db19dbe403aa300fb7eee5a859b41c2ba17ca48eae981e154d2e6",
+            "5ee5919d7b98c41720b183e9d77806a43a8a0226a991a235377ffb603571965b",
+            "f952bb96045ffaddca731206156c60f1571eae2e3e6b33361a7d7667ce48e18e",
+            "3da63c2bf64ff27841aed221a068be9ec9898a42ad15f2eecc5f6e7510d10ba1",
+            "32af95efda0d36b6f4841886cb4ddb9b9670a71cb308511845390e7be1272c7c"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cream-editorial",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "67fedb16f4d0d5037afe16ef59f9acf4a0477a339f21558332684af21f8e2b76",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.0346,
+          "bestScore": 99.0912,
+          "worstScore": 95.4496,
+          "accentHueDeviation": 0.0064,
+          "minDistance": 0.0611,
+          "targets": [
+            "777d90c28aa3400b552df345c7c263e21f02a612e1a5d0968c49ceee2491c8fb",
+            "9ca03c810a821ea13a8b2b0d54538faea90a684991d1c30ba15d47225688053c",
+            "b2a1f4c717fa38e6fb4f965f3cdaedef08c6359cd271e1cf1963d72c12820e73",
+            "c1be3ece363e785aaa556a25e9f46d72ae52d94b92e612cbf8f1f0bb361bb9cf",
+            "e81f8e157dee9d99d3ff5f92cbd78cde4ac40312fbb2ba6677caccd5990528d2",
+            "fcab1cad2c84241ff0580eeef327aeb62a9751474b9e04467ea12920dc2b02b1"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #96472d unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.4844,
+          "bestScore": 96.9271,
+          "worstScore": 94.633,
+          "accentHueDeviation": 0.0897,
+          "minDistance": 0.0652,
+          "targets": [
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "bbeeb00a68d93765a97298151ca903e26ee15150a6ce2eda76b28e1b0e196970",
+            "4108a2ea7d4353484cafb7193639589ea142021f28407cdaed70205c1d274095",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "magazine-mono",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "2b27258d6b964c2ac822c56c7c4f31b0529727b2855176a304726d40672ce4c7",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 91.5564,
+          "bestScore": 91.8014,
+          "worstScore": 91.2289,
+          "accentHueDeviation": 0.1501,
+          "minDistance": 0.0625,
+          "targets": [
+            "fc3cf66bad1c111c4ec169a2156b09bda640230d2a2beb0b1f83e9fad6121828",
+            "5e6e6818433c080098b24cb02cb2ad53c7248a126b0b60982f48053a8433e38f",
+            "86e7b71f1e601430a10c544889581a552d696df7e8f2359641637d8251d3bdd6",
+            "6204cc004cc7a662d573ce7a973967ce27bcd79458f75758f0a125edcbfc7ce7",
+            "ad90deb3f5e93ef4d9ff9072199b6c7026c027533c62ab1f2bd36e37f9916b69",
+            "a4fb24c00553fc563ed6906c31692e83809bccddf59ab673d9668d3913ae4b3d"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #000000 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 91.7574,
+          "bestScore": 92.9482,
+          "worstScore": 90.9252,
+          "accentHueDeviation": 0.2443,
+          "minDistance": 0.0601,
+          "targets": [
+            "dd9b1d36daff6c018ae71b38017fab08aa99979dce5a5a9d7f9182560e177e37",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "a4e23c46e8eb7efe08c0ce13cfddc2bbd2c383e2c46649fec79320099811abd8",
+            "df9f924cde3c21c21544c0f303effb32bc9f7d4ee2be6b719109879108ccf9e6",
+            "bdb089cc102d796e8e8a72cf86f63c465d04477f65be3aa473d6ae94ffdc43af",
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d"
+          ]
+        }
+      }
+    },
+    {
+      "id": "olive-devtool",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "8f2e6b88aeaeebe7eee00a37a0237122f43efd86e26cf54683ea5262572bbb5d",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 98.2047,
+          "bestScore": 98.8257,
+          "worstScore": 97.2667,
+          "accentHueDeviation": 0.0013,
+          "minDistance": 0.0659,
+          "targets": [
+            "1dc8d86d16bc51cd53bb4ac4af8e7ca03b3defaa21c46646c2a97b4fb190d17e",
+            "bd8882cfc807d030402b4191007f1a2b18b3e589eb6e1c33daf796fb03466142",
+            "914f4372650b01d5c5d129f971d006f348c1a6f4cdcfc90389fb4bf1a759352a",
+            "63b0b8d0d8114bbb7d79b3a557a6510cbb3837a37e80f984d0f2ad39c2e19181",
+            "19f7e0fa0e45d0e0954eee19af477e2a3fe780bcf7e364ade93296079210e4d4",
+            "446722e71d1648f968e8883a55c2c64bba04fc2dd6e0dc280c06d602797692a3"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #814d00 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.2682,
+          "bestScore": 97.2005,
+          "worstScore": 94.3865,
+          "accentHueDeviation": 0.1479,
+          "minDistance": 0.0613,
+          "targets": [
+            "8432c9a0aaa59909223193258bfa2f3133074ea54c3116717806586ee85738af",
+            "d93357aacbd44f9a6680dd5f12f7ff98bc0bc7cb6cc7bc6aaa0880eebdf1fbd7",
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "8ddf0cb009bf321e0122b0a3d4664fb3f4a64d9e31ed871d4b39b14defd7de21",
+            "0cabcd28c1c694ecee5a56240e5739d7f89f0aeaf433a33c4b4790f41a29bc5e",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cafe-green",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "28b5c0635a66c5e6e7c04f3abcd56c4efdb17b4f3013418974f8cc488f517569",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 98.3247,
+          "bestScore": 98.8595,
+          "worstScore": 96.9579,
+          "accentHueDeviation": 0.0006,
+          "minDistance": 0.0636,
+          "targets": [
+            "ab5c0a58e0ca4614c2e57170718739f6b1533b268352c86986947bae6a003e36",
+            "05a42a2d5dbcbde3f806b68a06b4a32cc525fd82a67fdac402f01c2b5b951d2f",
+            "49b12ba1f969d510a4b0670aad126c1cc4c65e230585d0ddd1cdc913413a3ab2",
+            "b770e1e680fc21ac6005b152e615959cd56e38c23efacfa45aaa3e316af31be8",
+            "1bef79ba810f57a135e015a3ec7782d4efc68d64f8f02429b2be04cc338c9c17",
+            "9fbea89e6534df9d33df2113d0b992df85de04881a059df5e7a88d0a2e60e2e4"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (432), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #00754a unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.782,
+          "bestScore": 97.4089,
+          "worstScore": 96.2522,
+          "accentHueDeviation": 0.1417,
+          "minDistance": 0.0632,
+          "targets": [
+            "59cf333375966224036eaedd660b38f33a2773c5d5d431b249045d57c61c5ea6",
+            "f28d514e22d048394d9a9b19afe0dcd8bc58e77fd778d303a6fd47618e9e310e",
+            "a3553c93aad84623c2e2d735a714c76f5906a6aaed07cc4ca68bd0026e75f21b",
+            "60c38294ed2f48c9444237a398096062a8ca06ded66915dbfb7b2788e7596061",
+            "51b046ab249e48c029ae0df28af4c9d0b6f05aa1610c5f726e8581851e4a1161",
+            "9db9bcbbf4f82a6087dfe0c788c06bb256691bcbe8f9c3fbc17ef35b0830f6f3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "creator-gallery",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "3ae620fa06473e1f6ce3e5abb3ec05ffcf84aa62861e0deb80846c18e3b63286",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.2171,
+          "bestScore": 98.2891,
+          "worstScore": 94.3713,
+          "accentHueDeviation": 0.0017,
+          "minDistance": 0.0601,
+          "targets": [
+            "2b608783a85937a9b7d5daa46ddb08f1a201715332387e35cdb818e8afc8af9d",
+            "269b1cda6741a547727d2940d993e84cc52992b1085f8bd0eebdd27d6027b8b1",
+            "d54339e697fcce95a3f6a8fef371038ee3705ffe815b1a12a7440a2f48195d26",
+            "87b3f1a8115abef8d976376cdf4d01fde66f73ade9522e61fc1a1e0dd5ef0d3f",
+            "ba89cbad2c0b160a0da4de6e6332e92a6d8bea8ec3e2e9356ad8176136004842",
+            "534d94a2ec60714822c9d74b668709bd25c7c1a1544caafcb0c131d9359f32fc"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #0d0c22 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 93.6211,
+          "bestScore": 94.1703,
+          "worstScore": 92.9419,
+          "accentHueDeviation": 0.2004,
+          "minDistance": 0.0605,
+          "targets": [
+            "b4665f43f0527c6d295ca3c28e2916449d7c04ea358f3bdde703a3c20e3337c2",
+            "bca1a1e5a04ade1b75b4f69b16b9f0b1fee01b2522a69d8bba8a56b7fb6c1f02",
+            "f186080cec620d66211a59b7cf1599758420ee80ecd1ef65ffff5a40380ae780",
+            "9c4831a6e6bce0c77c2350bcabc53d01fc1bfc030ef9006976b51f5f4a4725e5",
+            "76a8b45bd8399ff93f5884f41b33206dd48c80e0c9d0abd33ef6c8f9168164fc",
+            "a28ff1a3e29d658711d8c9346b43c36a77531f58952d79eea90a2580a5e2106e"
+          ]
+        }
+      }
+    },
+    {
+      "id": "luxury-gold",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "b8949488f67f3259fa19f378a01e46108dc39b0346b3269fe722a778e2472c26",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 91.5351,
+          "bestScore": 94.1049,
+          "worstScore": 90.0934,
+          "accentHueDeviation": 0.0378,
+          "minDistance": 0.0608,
+          "targets": [
+            "707c9e6bdf26687b5ece0b1eeba16e20435a4a5fcc39c2bc988d644313f78f80",
+            "534cb2341e946df48c704cd6ff917312e874ed59da31a8fce143d1f1db88bc9a",
+            "ec02b5f65e91802b93f8c90366b34e9a9f74397ae637e5aaa3b088d15671393a",
+            "eba7b777b504b8509b576015cbaa03385ac6d81d2981a29ed22c0d37a7e11ee5",
+            "c6560a23fa83075457120f9801b33700334b378c6a553cb4e3a1f949752354cb",
+            "a7a075685f99f6ba1a1fbe4321d642fcf90fae553353c9c20b7f27180bd32bf5"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #fabb00 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 88.6287,
+          "bestScore": 89.3339,
+          "worstScore": 88.028,
+          "accentHueDeviation": 0.2082,
+          "minDistance": 0.0644,
+          "targets": [
+            "9e7366eda70ef6edf93a81ce3d1181933fd87b43c3ac2805e55331d1eacb7919",
+            "4eb9f711599667a3c54dd6f4fa583c4772796d0575e13c9c815598c4c26da429",
+            "0086f8be0df3fba8819dec1316e75b6c5d96d57957b9069918e356c3e2e7865e",
+            "87f291a1bb1019f903b64d7ca81792c72339a8e1176b4e8ee1a62ec1542eb24f",
+            "0a7091c68567d002160deeff968689ce2a24d03cf37c8c8be0654a4b8cb9f05d",
+            "f316c65d88098742e760656537945fdec02739e4cabdf7c6c15fe8232899631d"
+          ]
+        }
+      }
+    },
+    {
+      "id": "console-blue",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "7fc1493e4e69094b3d7f2535d7d4f8cb508a216bca3e05b4946d49d910a4f593",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.8462,
+          "bestScore": 97.3752,
+          "worstScore": 93.6309,
+          "accentHueDeviation": 0.0069,
+          "minDistance": 0.0601,
+          "targets": [
+            "45e207f396425975e5c0f13b98e9c2bf0d4c2f15fd4f5f0ea332b26f47da89f0",
+            "93685dd46d1e9626186e559f8246ee8aa7facd7b03dfd7cc68682ef734e39127",
+            "0919c404891b775499e4888aa7b970209699d961a9fe80572725c4587b446dd9",
+            "10e88092e15c14a98189f3b27083e509f7722f88a13b6a51e8698d2907269a5e",
+            "88e6ed392d2846eff60ae68e2b6d2f4cf6093fba1af6fee7aa75fd1bc95f8e06",
+            "ccea67439fe215ffaedd4e40ed3632c0dbd2bd1ecd42c78de42b4d5a8cc2cc95"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #93caff unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 92.3169,
+          "bestScore": 94.3046,
+          "worstScore": 90.7936,
+          "accentHueDeviation": 0.1276,
+          "minDistance": 0.0636,
+          "targets": [
+            "10dcbd3d0baff6fc73e8a60f865becc2741cdb180650f2c1abe4a42587fa4b02",
+            "3ae93156ad214d8c5e30020c60e5019be217653949ab6a03342ab7dcc86511f9",
+            "76f543e30cb95ff3240bcd33b5dee738ae4f480f8194fc7759ddd379538e315b",
+            "d9db9f7d1a3aa6cbf7a056d0e0b1a67757e8ccd286da7cbb6300d6782e5df508",
+            "1027a792e58208560f3e7884419ddb06a8ce05e071c0fb65ee416e0793a8514a",
+            "f775256e00c12482059f2894933d19ae5821acf410d14f2159862297cc69afed"
+          ]
+        }
+      }
+    },
+    {
+      "id": "marketplace-coral",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "af71170dacd7173fd200281a8e9e97626f63a6339f7ccf1f02370147cd682acf",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.9766,
+          "bestScore": 99.3545,
+          "worstScore": 96.9984,
+          "accentHueDeviation": 0.0016,
+          "minDistance": 0.0608,
+          "targets": [
+            "98e578472e0c10adefad527dc285c8eeafa9838e8fe84673d2d30416f442b806",
+            "26c34de30f87e4a920f6f46cddc43b32149c434889fe95867e5144d01a13d609",
+            "ef6ddb07cec13355abf445e2d99e190c3cd032fb655e24c5f51ec92d78fafe83",
+            "c519aaffb3b14ac1d67a8583118c37f9b7267c4d30b3db3e0435768a6d194d98",
+            "2b5327a9ea34502b2c874480fb891f7d27effa70768640b7fa1c410b69261c3b",
+            "9b0bb2d5a6307b6b26dc80be328d51a1fe2b1f48447b3dcccc9479a6bc6eef6a"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #be0031 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.3781,
+          "bestScore": 97.3143,
+          "worstScore": 94.2299,
+          "accentHueDeviation": 0.1525,
+          "minDistance": 0.0652,
+          "targets": [
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0",
+            "bbeeb00a68d93765a97298151ca903e26ee15150a6ce2eda76b28e1b0e196970",
+            "b23fa87492d93d1667805f7624e670ce0081cd827c3603f778c8ab37dbddb9a3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "enterprise-carbon",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "a11d993bb6fdef32dd0926aa17f064750aa1a953faa9bbb229288b578f41a442",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.5893,
+          "bestScore": 98.7953,
+          "worstScore": 95.3751,
+          "accentHueDeviation": 0.0166,
+          "minDistance": 0.0608,
+          "targets": [
+            "a0fba60b868e6b1c4963c15069bc9de434fc31fed8064987860e309baac07d0f",
+            "0c2473a6a085c7350ac0ef438c8a83a50606208580624c364e3bdf6360e32295",
+            "bd19ccffdab2bd8c81e0b84aa9524886f4a729c5ed103a29444177e1fb8003d7",
+            "309457ae7a93ca11d69cfc08598f65a3420b379fc2402eb7e2ceb553e6331f30",
+            "e642ea40433e5f0b88e33d32dd0136d70ae0b2402742fc12497974fa8869197e",
+            "515269f020ec18dd12c5a4b8c62dcc2317a3785bdd649d054bdfe4db373ed0c3"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #0752db unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.5831,
+          "bestScore": 96.1749,
+          "worstScore": 93.348,
+          "accentHueDeviation": 0.1753,
+          "minDistance": 0.0619,
+          "targets": [
+            "b4665f43f0527c6d295ca3c28e2916449d7c04ea358f3bdde703a3c20e3337c2",
+            "f186080cec620d66211a59b7cf1599758420ee80ecd1ef65ffff5a40380ae780",
+            "cdddfab9495a65c896c3717d4cd4d19f21a6754147d43a2ee7ac3fbf04254cf8",
+            "ba8f97ee966a1cb7834e40212d157a1a32a72398a3f013c338f53ea46bfb91b3",
+            "bca1a1e5a04ade1b75b4f69b16b9f0b1fee01b2522a69d8bba8a56b7fb6c1f02",
+            "a5bf10de135c6278e002bf3fd8033ece00e48da1f4d66bf6e62d1429e18b0eb5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "money-lime",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "f7e11cab6bcd1b1a3f9415665856cf7313b89a79dbab31c3855373fe09b4e9d6",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.9655,
+          "bestScore": 98.5807,
+          "worstScore": 95.5926,
+          "accentHueDeviation": 0.0006,
+          "minDistance": 0.0604,
+          "targets": [
+            "33784a43780f2fb4e389454d3a4d85a58baf6326cedcaf1c71c7d57b0f880065",
+            "e887e53f32cd0aad10aac883029422064a226a4aa9906a94bcab97eb4b41c30b",
+            "3ab2339f4755e58e687e3d876c900525ea81126513fd94dcb11ef634b5fc2909",
+            "2bbebf0922c7bb591181b17742b1ddab55b31ae68fe3f3147d13567c8ba5e068",
+            "841e5bec9258766a772dab7343b4a713fe08b0df0d7863906da74b9c974decd9",
+            "e2dd7fbf662354ab45def3c018a76bac19f4898d7dad63c2f6db3fd110a50e07"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #2c6c00 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 93.9212,
+          "bestScore": 94.9045,
+          "worstScore": 93.1878,
+          "accentHueDeviation": 0.1533,
+          "minDistance": 0.0615,
+          "targets": [
+            "5047c8e85142e30acdb8b1f4c56ee72f046733da51100b2711ef76a89d7ff057",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "284bfb9bdfd07189d799c6b38638996ec144ee0c0c0b6a7b9c773e6cbce22993",
+            "f186080cec620d66211a59b7cf1599758420ee80ecd1ef65ffff5a40380ae780",
+            "f28d514e22d048394d9a9b19afe0dcd8bc58e77fd778d303a6fd47618e9e310e",
+            "9db9bcbbf4f82a6087dfe0c788c06bb256691bcbe8f9c3fbc17ef35b0830f6f3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "aubergine-workplace",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "e972269a7818f035ba6a0c377f914f4bd6c0ddcad4c91a257e07cdcf120e9534",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.8658,
+          "bestScore": 99.7847,
+          "worstScore": 96.494,
+          "accentHueDeviation": 0.0008,
+          "minDistance": 0.0624,
+          "targets": [
+            "83730d4b0253acd850811af4e7f024339a2d5dc481882a1db44e0fcb50ccc2c1",
+            "0f752f5ff7ea098f0d82568d71c2ab28d8439c36f0498d981e8f82b74efd1393",
+            "63ce39847888d8930ebd580569f47b7bc783085f01bedc6426852db02f4ad461",
+            "4fb983a5b26b3abe501b31e3f0c5e6851b3e164a18506e0cd3ecb4a69c0df2a6",
+            "d3402ba447ed39cd9c50dc5766a3a8a186ffc9b0248ae23cdb6a20f4e9680718",
+            "544f1071417e18bbf6947006fdb798db7643f46015aac96163bb58feca88f016"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #814a81 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.6486,
+          "bestScore": 98.6268,
+          "worstScore": 93.7773,
+          "accentHueDeviation": 0.1686,
+          "minDistance": 0.0605,
+          "targets": [
+            "bca1a1e5a04ade1b75b4f69b16b9f0b1fee01b2522a69d8bba8a56b7fb6c1f02",
+            "9c4831a6e6bce0c77c2350bcabc53d01fc1bfc030ef9006976b51f5f4a4725e5",
+            "76a8b45bd8399ff93f5884f41b33206dd48c80e0c9d0abd33ef6c8f9168164fc",
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "db8be112e384c22f7b0f3521df8c0e93d8dc47683d1d8313b8e9a07c9fcb50e0",
+            "b4665f43f0527c6d295ca3c28e2916449d7c04ea358f3bdde703a3c20e3337c2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sunset-cream",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "fd63b1a6dd547d48c74315ce17d66a342137d508d894555370ac5be64cf121cd",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.4755,
+          "bestScore": 99.4299,
+          "worstScore": 96.3576,
+          "accentHueDeviation": 0.005,
+          "minDistance": 0.0621,
+          "targets": [
+            "e5076c2a2f18fd5948161e0e0cd77ecae962491c9f049e0ead36ec7c2f0e9b7b",
+            "2c0bbca906b5c46c04eb9739ce53e2bc3070eef46c133dfc85b33b33fd669bfa",
+            "49bc28a8f5348f102e01e8fd36a301548bd226e673eba534fadd55d4538f2ae3",
+            "380cbe082bcb93e88698032a3281023c642d715ec48e38172c56d82ca7695a36",
+            "a038e4e82f7a7fff5a7f3488f5468364ec61c3a7d48441fc717afcdaeb5e59c7",
+            "4606b107e3fa7a5f41aafdf8efd6b1105a02f816fbbb5cd9e307c56e438d82c8"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #b51c00 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.574,
+          "bestScore": 97.2179,
+          "worstScore": 94.5442,
+          "accentHueDeviation": 0.109,
+          "minDistance": 0.0652,
+          "targets": [
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "bbeeb00a68d93765a97298151ca903e26ee15150a6ce2eda76b28e1b0e196970",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0",
+            "4108a2ea7d4353484cafb7193639589ea142021f28407cdaed70205c1d274095"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wellness-earth",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "03916fd48f9e2f0a8a1ccd2df3f76d8ace43278e2ce14d23bc287293dd3f3f2d",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.9886,
+          "bestScore": 98.8445,
+          "worstScore": 97.6061,
+          "accentHueDeviation": 0.0133,
+          "minDistance": 0.0669,
+          "targets": [
+            "7515e22e9f570f35d8dd4600f75004886193ed32823188f385003de0d7702ba0",
+            "6bbcf79917e316954de5cab901f5b25a278ac7303f410da3ce56dc922d3b64b2",
+            "30e8d93e65cb2c09b61cc8257d06e63ef081abf29eb48fbe69add35a31a21933",
+            "2219ab3aae3810d3efc5e6c4f9015811fd05f7a00549cc986ed5509068fc6e0f",
+            "cd661e5dcd7bffb003d0bb55817d2bf83e5973fb3f106f971f07af1e548f3eac",
+            "39435f382a8625652d105212a0f15ce9d3ccb691c8b59160a01431b6b6e92e93"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #0153bd unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 96.5817,
+          "bestScore": 97.9465,
+          "worstScore": 95.5608,
+          "accentHueDeviation": 0.1494,
+          "minDistance": 0.0639,
+          "targets": [
+            "bec66905bdbfdd107db57d3bd5ab469444bf4003cab55914338f1be3af9fcda5",
+            "cdddfab9495a65c896c3717d4cd4d19f21a6754147d43a2ee7ac3fbf04254cf8",
+            "ba8f97ee966a1cb7834e40212d157a1a32a72398a3f013c338f53ea46bfb91b3",
+            "6abaecf201afe249c8b021f501be27f17c304d289fec3885d0bd17de34d979fd",
+            "e3b4ea4d833b16358ccef69f1be816fa05cd5039ad350a641ab5066f39e02d93",
+            "76a8b45bd8399ff93f5884f41b33206dd48c80e0c9d0abd33ef6c8f9168164fc"
+          ]
+        }
+      }
+    },
+    {
+      "id": "midnight-violet",
+      "keep": "dark",
+      "target": "light",
+      "sourceTokenHash": "4f7e8e29fb84392231c8afdcbe454a2ca353ebc473cb94cc2276ca180599de1c",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.2348,
+          "bestScore": 98.3024,
+          "worstScore": 96.5229,
+          "accentHueDeviation": 0.0103,
+          "minDistance": 0.0614,
+          "targets": [
+            "1c279bf4a219811ccb847ecea61f50f48e0717ee2bcabfcdc5a2a405b557bcba",
+            "679955ce4f79b538c75149eaa0b0239fb5a51b66a67896bee1523417cf1cea00",
+            "c3006b937e17e15cec772df4a6ee8fadfe79498d14e0fa6342c5908fe1dfb037",
+            "eeb6496672db8202c2f2c0c8527699714eec3d9bea5eb555c071bb7bc4cdc505",
+            "0e9f922c5d9cdc1ac10661c5174226c1607718dbc9a4da6b0bbf89d8b830b50e",
+            "75059fd8efd7c9593ca3b35c4b662fd8008fda2737db155719c739c139b53375"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #aed931 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.8986,
+          "bestScore": 96.4509,
+          "worstScore": 93.9257,
+          "accentHueDeviation": 0.098,
+          "minDistance": 0.0611,
+          "targets": [
+            "9e7366eda70ef6edf93a81ce3d1181933fd87b43c3ac2805e55331d1eacb7919",
+            "a198424f0f7d1c6676fc70e0c257e188173f4d107916e8dfcdf7065d02ae4634",
+            "8e233019e793493278d5e6f7b948fc00e5845a8edac41ab9e334674d5f1d76c4",
+            "66386d1d847343d2bdcde4c90a02a656ed8054ccdf0e24a07b3c5a77e774f8fd",
+            "06b8b338b218f575077a5854b4d917eac70a4fb48a1db47c985f8e1ba2af6fa3",
+            "85065bcbfb62a851c2c97846bd6e20f499933e7efaff5d40cad291965fda052b"
+          ]
+        }
+      }
+    },
+    {
+      "id": "retro-chrome",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "5f315cbbc691e9522f8b98b9d77133a8640fb2fcd7ec204e502a9853e99f98e2",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 94.7681,
+          "bestScore": 95.4926,
+          "worstScore": 93.5879,
+          "accentHueDeviation": 0.0038,
+          "minDistance": 0.0622,
+          "targets": [
+            "6a1123cdbcd8f601df39c3b9d30771f624227c3d1976bb608b582cebdef2b589",
+            "386a959eb954c874bd3cbd14d0edc3d609f4a81cf0bbc1d4b95e57a44be834de",
+            "e93d65c4bf38e653978d49652ef78a0a709a5e6cbd5d45caadda90190cdc1140",
+            "911369cbd85aac672508cee728bf034f53201f80a45e682aa05f3babaa5205bc",
+            "4dbc06c87d1427d22fee7733f1af862e632e0613936d78aef10ec8d072bbfb06",
+            "fd35a942c2d4d79bbf83c7a94afdf18fcf234ab8a160a81b1ad83f0ad59079a7"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #3d4f97 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 90.9445,
+          "bestScore": 92.3353,
+          "worstScore": 89.8433,
+          "accentHueDeviation": 0.2265,
+          "minDistance": 0.0622,
+          "targets": [
+            "bec66905bdbfdd107db57d3bd5ab469444bf4003cab55914338f1be3af9fcda5",
+            "df2ee3df2474ddeae4409e5a53654056ba725aef95af20382887263f892945a0",
+            "1d83aece585c1718a2f482d90203c332f71d523297831b663eb1ed7406b79223",
+            "a5bf10de135c6278e002bf3fd8033ece00e48da1f4d66bf6e62d1429e18b0eb5",
+            "693d343e7b1af9ebfd51ddd294280ce98f4b419f5e96286bcca0ab3142f097aa",
+            "954ba437ec3b4cbf0d352dbc0cfe33e4d489b71adeb10922afa7dcf62e24794b"
+          ]
+        }
+      }
+    },
+    {
+      "id": "warm-tasks",
+      "keep": "light",
+      "target": "dark",
+      "sourceTokenHash": "e1694a8dd5883d0ab493c9b4addbd92d312695370f5c50b976c2ca754f5716f4",
+      "strategies": {
+        "brand": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 97.5071,
+          "bestScore": 98.7373,
+          "worstScore": 96.7039,
+          "accentHueDeviation": 0.004,
+          "minDistance": 0.0621,
+          "targets": [
+            "f5b9d8dae5c3575546cda6338a49f30bd3978e84bdd3d009680321ffce40ed20",
+            "676733f0bb2ed0e6661b2e12a9bb86de46bb04fc4e9c3346d53ad1bdc3d47221",
+            "6ef788a6dea5f7e0a48d1cac291256936afa3e3059501c5a151f88d10d45ff69",
+            "517cca99a3f757dd000894609aaef665f536c3d82d02b9d0314d603dec87f172",
+            "6686dc9d69d574d88d7bf65d1e3592935dab51fb86e79aa3b26225e6944f57cf",
+            "1901ed6331ed6e1ec0137370d51f1b7a49f985ba0b6d5ff6166fe17d0aab342a"
+          ]
+        },
+        "strict": {
+          "returned": 0,
+          "requested": 6,
+          "meanScore": null,
+          "bestScore": null,
+          "worstScore": null,
+          "accentHueDeviation": null,
+          "minDistance": null,
+          "targets": [],
+          "warnings": [
+            "Returned 0/6 counterparts within the candidate budget. Frequent contrast failures: onAccent / accentHover (512), onAccent / accentActive (512), accent / surface (512), borderInteractive / surfaceHover (69). Review locked colors shown in failing pairs.",
+            "Strict keeps accent #b80c00 unchanged; to allow more results choose the brand or similar strategy."
+          ]
+        },
+        "similar": {
+          "returned": 6,
+          "requested": 6,
+          "meanScore": 95.4015,
+          "bestScore": 96.4755,
+          "worstScore": 94.7133,
+          "accentHueDeviation": 0.1141,
+          "minDistance": 0.0652,
+          "targets": [
+            "cf9a11abb92944d67571590e0d5a25a8513c039ec3e9ea05799a9acc9f03f91d",
+            "cb7168e8979209c7b819b902b32ac564f9e73208a4da2a410c879e2d38cc2075",
+            "dc08e97bcc0798e63f4698275bcdf2f4c43a11ccd618b27d51174d91ff8af1a2",
+            "a94279f3d3077909f8309e173ab1f26884075aa99105964690298670128e56d0",
+            "bbeeb00a68d93765a97298151ca903e26ee15150a6ce2eda76b28e1b0e196970",
+            "b23fa87492d93d1667805f7624e670ce0081cd827c3603f778c8ab37dbddb9a3"
+          ]
+        }
+      }
+    }
+  ]
+}

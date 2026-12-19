@@ -1,0 +1,1474 @@
+[
+  {
+    "style": {
+      "id": "emerald-platform",
+      "name": "翡翠平台",
+      "scenario": "資料庫、後端平台等白底近黑字、單一翠綠行動鈕的開發者工具",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/supabase/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "canvas-soft",
+          "hex": "#fafafa"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#dfdfdf"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#171717"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#3ecf8e"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "emerald-platform",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#3ecf8e",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "補綠色開發者工具。#3ecf8e 在淺色模式對白卡片不到 3:1、白字也不到 4.5:1，鎖定時全部候選淘汰；改用參考色保留翠綠色相，由引擎壓暗亮度。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#3ecf8e",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#fafafa",
+      "borderSubtle": "#dfdfdf",
+      "text": "#171717"
+    },
+    "anchors": {
+      "colors": [
+        "#3ecf8e"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/supabase（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "deep-teal-data",
+      "name": "深青資料庫",
+      "scenario": "資料庫雲服務等深青底、亮綠膠囊按鈕的深色介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/mongodb/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas-dark",
+          "hex": "#001e2b"
+        },
+        {
+          "role": "surface",
+          "name": "charcoal",
+          "hex": "#1c2d38"
+        },
+        {
+          "role": "accent",
+          "name": "brand-green",
+          "hex": "#00ed64"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#001e2b"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "deep-teal-data",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "primary": "#00ed64",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "補綠色開發者工具的深色版本。亮綠配深青字在三種狀態都合格，可直接鎖定原色；改用參考色雖可出 3 組，但主色會略為偏移，因此維持鎖定、建議 2 組。",
+          "adjustments": []
+        }
+      ]
+    },
+    "locks": {
+      "background": "#001e2b",
+      "surface": "#1c2d38",
+      "accent": "#00ed64",
+      "onAccent": "#001e2b"
+    },
+    "anchors": {
+      "colors": [
+        "#00ed64"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/mongodb（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "immersive-audio",
+      "name": "沉浸音訊",
+      "scenario": "音樂、串流播放器等近黑底、單一亮綠功能色的媒體介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/spotify/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "Near Black",
+          "hex": "#121212"
+        },
+        {
+          "role": "surface",
+          "name": "Dark Surface",
+          "hex": "#181818"
+        },
+        {
+          "role": "text",
+          "name": "White",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "accent",
+          "name": "Spotify Green",
+          "hex": "#1ed760"
+        },
+        {
+          "role": "textMuted",
+          "name": "Silver",
+          "hex": "#b3b3b3"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "immersive-audio",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#1ed760",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "補高彩度媒體。鎖定 #1ed760 時候選差異太小，seed 20261211 只出 1 組；改用參考色後主色約為 #40ea72，色相相近。原文件的次要文字 #b3b3b3 在引擎補出的懸停底上不足 4.5:1，因此不鎖。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#1ed760",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#b3b3b3",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#121212",
+      "surface": "#181818",
+      "text": "#ffffff"
+    },
+    "anchors": {
+      "colors": [
+        "#1ed760"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/spotify（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "acid-newsroom",
+      "name": "酸性新聞",
+      "scenario": "科技新聞、媒體首頁等炭黑底配酸性薄荷與紫外線色塊的深色介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/theverge/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "Canvas Black",
+          "hex": "#131313"
+        },
+        {
+          "role": "surface",
+          "name": "Surface Slate",
+          "hex": "#2d2d2d"
+        },
+        {
+          "role": "accent",
+          "name": "Jelly Mint",
+          "hex": "#3cffd0"
+        },
+        {
+          "role": "accentSecondary",
+          "name": "Verge Ultraviolet",
+          "hex": "#5200ff"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "acid-newsroom",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#3cffd0",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "補高彩度媒體。紫外線次色是辨識重點，直接鎖定；薄荷主色鎖定時只出 1 組，改用參考色。次色固定後候選差異變小，建議 2 組。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#3cffd0",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#131313",
+      "surface": "#2d2d2d",
+      "accentSecondary": "#5200ff"
+    },
+    "anchors": {
+      "colors": [
+        "#3cffd0"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/theverge（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "cream-editorial",
+      "name": "奶油編輯",
+      "scenario": "AI 產品、長文閱讀等奶油紙底、襯線標題與陶土色行動鈕的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/claude/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#faf9f5"
+        },
+        {
+          "role": "surface",
+          "name": "surface-card",
+          "hex": "#efe9de"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e6dfd8"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#141413"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#cc785c"
+        },
+        {
+          "role": "textMuted",
+          "name": "muted",
+          "hex": "#6c6a64"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "cream-editorial",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#cc785c",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "補閱讀與暖色中性。陶土色 #cc785c 白字 3.27:1、對卡片 2.71:1，改用參考色後變為較深的陶土色。原文件的次要文字 #6c6a64 在較深的懸停底上不足 4.5:1，因此不鎖。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#cc785c",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#6c6a64",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#faf9f5",
+      "surface": "#efe9de",
+      "borderSubtle": "#e6dfd8",
+      "text": "#141413"
+    },
+    "anchors": {
+      "colors": [
+        "#cc785c"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/claude（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "magazine-mono",
+      "name": "雜誌黑白",
+      "scenario": "科技雜誌、評論網站等白底黑字、只以藍色連結點綴的編輯介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/wired/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "canvas-soft",
+          "hex": "#f5f5f5"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e0e0e0"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#000000"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#000000"
+        },
+        {
+          "role": "link",
+          "name": "link",
+          "hex": "#057dbc"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "magazine-mono",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "primary": "#000000",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "補閱讀。黑色主鈕必須鎖定：黑色沒有色相，當參考色會被引擎推成褐色。#057dbc 鎖定時在卡片、懸停與浮起底上都不足 4.5:1，改作參考色讓連結、焦點框維持藍色。代價是 seed 1–20 足額率較低（見品質報告）。",
+          "adjustments": [
+            {
+              "role": "link",
+              "from": "#057dbc",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#f5f5f5",
+      "borderSubtle": "#e0e0e0",
+      "text": "#000000",
+      "accent": "#000000"
+    },
+    "anchors": {
+      "colors": [
+        "#057dbc"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/wired（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "olive-devtool",
+      "name": "橄欖開發工具",
+      "scenario": "產品分析等灰綠紙底、琥珀強調的活潑開發者工具",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/posthog/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#eeefe9"
+        },
+        {
+          "role": "surface",
+          "name": "surface-card",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#bfc1b7"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#23251d"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#f7a501"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "olive-devtool",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#f7a501",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "補暖色中性。亮琥珀在淺色模式對白卡片遠低於 3:1，無法作為主鈕填色；改用參考色後變成深琥珀褐，保留色相但失去亮度，需要亮琥珀時可另作裝飾色使用。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#f7a501",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#eeefe9",
+      "surface": "#ffffff",
+      "borderSubtle": "#bfc1b7",
+      "text": "#23251d"
+    },
+    "anchors": {
+      "colors": [
+        "#f7a501"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/posthog（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "cafe-green",
+      "name": "咖啡館綠",
+      "scenario": "零售、會員等暖米色底、品牌綠行動鈕的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/starbucks/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "Warm-neutral canvas",
+          "hex": "#f2f0eb"
+        },
+        {
+          "role": "surface",
+          "name": "White content sections",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "accent",
+          "name": "Green Accent",
+          "hex": "#00754a"
+        },
+        {
+          "role": "text",
+          "name": "House Green",
+          "hex": "#1e3932"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "cafe-green",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "primary": "#00754a",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "補暖色中性。#00754a 白字與對卡片都合格，直接鎖定。原文件的深綠 #1e3932 主要用於深色色帶，不作為正文色鎖定。",
+          "adjustments": [
+            {
+              "role": "text",
+              "from": "#1e3932",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#f2f0eb",
+      "surface": "#ffffff",
+      "accent": "#00754a"
+    },
+    "anchors": {
+      "colors": [
+        "#00754a"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/starbucks（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "creator-gallery",
+      "name": "創作者畫廊",
+      "scenario": "作品集、設計社群等白底、墨黑膠囊按鈕配粉紅重點的畫廊介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/dribbble/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "surface-soft",
+          "hex": "#f3f3f6"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e7e7e9"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#0d0c22"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#0d0c22"
+        },
+        {
+          "role": "accentSecondary",
+          "name": "accent",
+          "hex": "#ea4c89"
+        },
+        {
+          "role": "textMuted",
+          "name": "ink-muted",
+          "hex": "#6e6d7a"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "creator-gallery",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "primary": "#0d0c22",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "墨黑主鈕鎖定原色；粉紅原為重點色，鎖成次色時候選只剩 1 組，改作參考色讓連結、焦點框與圖表帶粉紅色相。次要文字 #6e6d7a 在懸停底上不足 4.5:1，不鎖。",
+          "adjustments": [
+            {
+              "role": "accentSecondary",
+              "from": "#ea4c89",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#6e6d7a",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#f3f3f6",
+      "borderSubtle": "#e7e7e9",
+      "text": "#0d0c22",
+      "accent": "#0d0c22"
+    },
+    "anchors": {
+      "colors": [
+        "#ea4c89"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/dribbble（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "luxury-gold",
+      "name": "奢華金",
+      "scenario": "高級品牌、展示頁等純黑底、金色唯一行動鈕的深色介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/lamborghini/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "Absolute Black",
+          "hex": "#000000"
+        },
+        {
+          "role": "surface",
+          "name": "Charcoal",
+          "hex": "#202020"
+        },
+        {
+          "role": "text",
+          "name": "Pure White",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "accent",
+          "name": "Lamborghini Gold",
+          "hex": "#ffc000"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "luxury-gold",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#ffc000",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "金色配黑字合格，但鎖定後候選差異太小，seed 20261211 只出 1 組；改用參考色後主色約為 #fabb00，與原色幾乎相同。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#ffc000",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#000000",
+      "surface": "#202020",
+      "text": "#ffffff"
+    },
+    "anchors": {
+      "colors": [
+        "#ffc000"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/lamborghini（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "console-blue",
+      "name": "主機藍",
+      "scenario": "遊戲平台、商店等純黑底與鈷藍行動鈕的深色介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/playstation/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas-dark",
+          "hex": "#000000"
+        },
+        {
+          "role": "surface",
+          "name": "surface-dark-elevated",
+          "hex": "#121314"
+        },
+        {
+          "role": "surfaceRaised",
+          "name": "surface-dark-card",
+          "hex": "#181818"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#0070d1"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "console-blue",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#0070d1",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#0070d1 預設配白字合格，但深色模式的懸停會被提亮使白字不足；改用參考色，主色變為亮藍，按鈕改配黑字。需要保留原色時可比照 precise-dark 建議版，另鎖略暗的懸停與按下。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#0070d1",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "onAccent",
+              "from": "#ffffff",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#000000",
+      "surface": "#121314",
+      "surfaceRaised": "#181818"
+    },
+    "anchors": {
+      "colors": [
+        "#0070d1"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/playstation（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "marketplace-coral",
+      "name": "市集珊瑚",
+      "scenario": "訂房、市集等白底、珊瑚紅行動鈕的消費者介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/airbnb/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "surface-soft",
+          "hex": "#f7f7f7"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#dddddd"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#222222"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#ff385c"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "marketplace-coral",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#ff385c",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#ff385c 白字 3.51:1 不合格；黑字在預設狀態 5.97:1 合格，但淺色模式的懸停、按下變暗後黑字不足，鎖定時全部淘汰。改用參考色後變為較深的玫瑰紅。改用參考色後的主色與引擎的危險色幾乎相同（OKLab 距離約 0.03），錯誤狀態需搭配圖示或文字。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#ff385c",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#f7f7f7",
+      "borderSubtle": "#dddddd",
+      "text": "#222222"
+    },
+    "anchors": {
+      "colors": [
+        "#ff385c"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/airbnb（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "enterprise-carbon",
+      "name": "企業碳灰",
+      "scenario": "企業後台、文件等白底碳灰字、方角與單一藍色的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/ibm/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "surface-1",
+          "hex": "#f4f4f4"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e0e0e0"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#161616"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#0f62fe"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "enterprise-carbon",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#0f62fe",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#0f62fe 可直接鎖定，但 seed 1–20 只有 4 個足額；改用參考色後主色約為 #0752db，色相幾乎不變且穩定出 3 組。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#0f62fe",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#f4f4f4",
+      "borderSubtle": "#e0e0e0",
+      "text": "#161616"
+    },
+    "anchors": {
+      "colors": [
+        "#0f62fe"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/ibm（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "money-lime",
+      "name": "匯款萊姆",
+      "scenario": "金融、匯款等白底灰綠卡片、萊姆綠品牌色的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/wise/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "canvas-soft",
+          "hex": "#e8ebe6"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#0e0f0c"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#9fe870"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "money-lime",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#9fe870",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "萊姆綠配深色字合格，但在淺色模式對卡片遠低於 3:1，無法作主鈕填色；改用參考色後變為深綠。保留萊姆的方式是把原色當裝飾或深色模式使用。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#9fe870",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#e8ebe6",
+      "text": "#0e0f0c"
+    },
+    "anchors": {
+      "colors": [
+        "#9fe870"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/wise（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "aubergine-workplace",
+      "name": "茄紫協作",
+      "scenario": "團隊協作、訊息等白底與奶油色區塊、茄紫主色的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/slack/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "canvas-cream",
+          "hex": "#f4ede4"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e6e6e6"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#1d1d1d"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#4a154b"
+        },
+        {
+          "role": "link",
+          "name": "link-blue",
+          "hex": "#1264a3"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "aubergine-workplace",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#4a154b",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#4a154b 可直接鎖定，但 seed 1–20 只有 6 個足額；改用參考色後主色變亮、茄紫的深度變淺（實際值見品質報告），換得穩定的 3 組。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#4a154b",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "link",
+              "from": "#1264a3",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#f4ede4",
+      "borderSubtle": "#e6e6e6",
+      "text": "#1d1d1d"
+    },
+    "anchors": {
+      "colors": [
+        "#4a154b"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/slack（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "sunset-cream",
+      "name": "夕陽奶油",
+      "scenario": "AI 模型、品牌頁等奶油黃區塊與日落橙的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/mistral.ai/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "surface",
+          "name": "surface-cream",
+          "hex": "#fff8e0"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e5e5e5"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#1f1f1f"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#fa520f"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "sunset-cream",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#fa520f",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#fa520f 白字 3.34:1 不合格；黑字預設 6.27:1 合格，但懸停、按下變暗後不足，鎖定時全部淘汰。改用參考色後變為磚紅。改用參考色後的主色與引擎的危險色幾乎相同（OKLab 距離約 0.03），錯誤狀態需搭配圖示或文字。與 industrial-hardware 原版相同的取捨：需要保留橙色時可比照其建議版鎖定同色相較深的橙。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#fa520f",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#ffffff",
+      "surface": "#fff8e0",
+      "borderSubtle": "#e5e5e5",
+      "text": "#1f1f1f"
+    },
+    "anchors": {
+      "colors": [
+        "#fa520f"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/mistral.ai（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "wellness-earth",
+      "name": "健康大地",
+      "scenario": "健康、生活風格等米色紙底、大地色系配藍色行動鈕的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/oura/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#f7f1e8"
+        },
+        {
+          "role": "surface",
+          "name": "surface",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e1dcd3"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#1c1b1a"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#2a72de"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "wellness-earth",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#2a72de",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#2a72de 可直接鎖定，但 seed 1–20 只有 4 個足額；改用參考色後主色較深（約 #0153bd），穩定出 3 組。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#2a72de",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#f7f1e8",
+      "surface": "#ffffff",
+      "borderSubtle": "#e1dcd3",
+      "text": "#1c1b1a"
+    },
+    "anchors": {
+      "colors": [
+        "#2a72de"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/oura（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "midnight-violet",
+      "name": "午夜紫羅蘭",
+      "scenario": "錯誤追蹤等深紫夜色底、電光萊姆強調的開發者工具",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/sentry/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "surface-night",
+          "hex": "#150f23"
+        },
+        {
+          "role": "surface",
+          "name": "surface-canvas-dark",
+          "hex": "#1f1633"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline-violet",
+          "hex": "#362d59"
+        },
+        {
+          "role": "accent",
+          "name": "accent-lime",
+          "hex": "#c2ef4e"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "dark",
+          "path": "midnight-violet",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#c2ef4e",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "萊姆配黑字合格，但鎖定時 seed 20261211 只出 1 組；改用參考色後主色約為 #aed931，色相相近。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#c2ef4e",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#150f23",
+      "surface": "#1f1633",
+      "borderSubtle": "#362d59"
+    },
+    "anchors": {
+      "colors": [
+        "#c2ef4e"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/sentry（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "retro-chrome",
+      "name": "復古鉻灰",
+      "scenario": "懷舊遊戲、收藏站等淡冰藍底、白卡片與鉻靛藍邊框的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/nintendo-2001/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "ice",
+          "hex": "#c0d5e6"
+        },
+        {
+          "role": "surface",
+          "name": "surface",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "periwinkle",
+          "hex": "#8ba1d4"
+        },
+        {
+          "role": "accent",
+          "name": "chrome-indigo",
+          "hex": "#3d4f97"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "retro-chrome",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "lock",
+          "primary": "#3d4f97",
+          "seed": "20261211",
+          "count": 2,
+          "rationale": "原介面主體是中明度的金屬藍灰 #7a8aba，在淺色模式下文字與連結無法同時合格，因此改用同文件的淡冰藍 #c0d5e6 作背景。主鈕採鉻靛藍；訊號橙 #f68d1f 對淺色卡片不到 3:1，改當參考色會變成褐色，不採用。",
+          "adjustments": []
+        }
+      ]
+    },
+    "locks": {
+      "background": "#c0d5e6",
+      "surface": "#ffffff",
+      "borderSubtle": "#8ba1d4",
+      "accent": "#3d4f97"
+    },
+    "anchors": {
+      "colors": [
+        "#3d4f97"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/nintendo-2001（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  },
+  {
+    "style": {
+      "id": "warm-tasks",
+      "name": "暖色待辦",
+      "scenario": "待辦、生產力工具等暖白底、單一紅色行動鈕的介面",
+      "source": {
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/todoist/DESIGN.md"
+      },
+      "colors": [
+        {
+          "role": "background",
+          "name": "canvas",
+          "hex": "#fefdfc"
+        },
+        {
+          "role": "surface",
+          "name": "surface",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#d8d7d6"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#25221e"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#e34432"
+        },
+        {
+          "role": "textMuted",
+          "name": "ink-muted",
+          "hex": "#6f6c69"
+        }
+      ],
+      "versions": [
+        {
+          "version": "suggested",
+          "mode": "light",
+          "path": "warm-tasks",
+          "locks": "locks.json",
+          "anchors": "anchors.json",
+          "accentStrategy": "anchor",
+          "primary": "#e34432",
+          "seed": "20261211",
+          "count": 3,
+          "rationale": "#e34432 白字 4.08:1 不合格；黑字預設 5.13:1 合格，但懸停、按下變暗後不足，鎖定時全部淘汰。改用參考色後變為較深的紅。改用參考色後的主色與引擎的危險色幾乎相同（OKLab 距離約 0.03），錯誤狀態需搭配圖示或文字。次要文字 #6f6c69 在懸停底上不足 4.5:1，不鎖。",
+          "adjustments": [
+            {
+              "role": "accent",
+              "from": "#e34432",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#6f6c69",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的值。"
+            }
+          ]
+        }
+      ]
+    },
+    "locks": {
+      "background": "#fefdfc",
+      "surface": "#ffffff",
+      "borderSubtle": "#d8d7d6",
+      "text": "#25221e"
+    },
+    "anchors": {
+      "colors": [
+        "#e34432"
+      ],
+      "source": "VoltAgent/awesome-design-md@f263c87 design-md/todoist（衍生，非官方配色）",
+      "license": "MIT"
+    }
+  }
+]

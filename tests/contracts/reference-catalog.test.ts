@@ -31,42 +31,60 @@ async function fixture(locks: unknown, files = true) {
 }
 
 describe('風格資料庫 catalog v1', () => {
-  it('舊索引外另有 catalog，原十組各有原版與建議版', () => {
-    const originals = ['precise-dark', 'monochrome', 'fintech-grid', 'warm-document', 'airy-gallery',
-      'industrial-hardware', 'dark-glass', 'dot-matrix', 'mood-pastel', 'swiss-functional'];
-    for (const id of originals) {
-      const style = catalog.styles.find((entry) => entry.id === id)!;
-      expect(style.versions.map(({ version }) => version)).toEqual(['original', 'suggested']);
-      expect(style.versions[0].path).toBe(id);
-      expect(style.source.ref).toBe('community-atlas');
+  it('原十組沿用 ID 與模式，現行版只有新目錄下的建議版', async () => {
+    const legacy = await loadReferenceCatalog(referencesRoot, 'legacy-catalog.json');
+    expect(catalog.legacy!.replaced).toEqual(legacy.catalog.styles.map(({ id }) => id));
+    for (const old of legacy.catalog.styles) {
+      const style = catalog.styles.find((entry) => entry.id === old.id)!;
+      expect(style.name).toBe(old.name);
+      expect(style.versions.map(({ version, mode, path }) => ({ version, mode, path })))
+        .toEqual([{ version: 'suggested', mode: old.versions[0].mode, path: `refreshed/${old.id}` }]);
+      expect(style.source.ref).toBe('awesome-design-md');
     }
   });
 
-  it('合計 30–40 個不同風格 ID，其中新增 20–30 組', () => {
+  it('現行索引恰有 30 個不同風格 ID，全部來自可散布的固定版本來源', () => {
     const ids = new Set(catalog.styles.map(({ id }) => id));
     expect(ids.size).toBe(catalog.styles.length);
-    expect(ids.size).toBeGreaterThanOrEqual(30);
-    expect(ids.size).toBeLessThanOrEqual(40);
-    const added = catalog.styles.filter(({ source }) => source.ref !== 'community-atlas').length;
-    expect(added).toBeGreaterThanOrEqual(20);
-    expect(added).toBeLessThanOrEqual(30);
+    expect(ids.size).toBe(30);
+    expect(catalog.sources.map(({ id, license, distribution }) => ({ id, license, distribution })))
+      .toEqual([{ id: 'awesome-design-md', license: 'MIT', distribution: 'bundle' }]);
   });
 
-  it('新增樣本可追溯固定版本與授權，舊資料標為未標示', async () => {
+  it('原二十組的條目、鎖色與參考色和替換前相同', async () => {
+    const frozen = JSON.parse(await readFile(new URL('../fixtures/added-styles-golden.json', import.meta.url), 'utf8')) as
+      { style: { id: string; versions: { path: string }[] }; locks: unknown; anchors: unknown }[];
+    expect(frozen).toHaveLength(20);
+    for (const { style, locks, anchors } of frozen) {
+      expect(raw.styles.find(({ id }: { id: string }) => id === style.id)).toEqual(style);
+      const path = style.versions[0].path;
+      expect(JSON.parse(await readFile(new URL(`${path}/locks.json`, referencesRoot), 'utf8'))).toEqual(locks);
+      expect(JSON.parse(await readFile(new URL(`${path}/anchors.json`, referencesRoot), 'utf8'))).toEqual(anchors);
+    }
+  });
+
+  it('每組可追溯固定版本與授權，現行資料不引用舊檔或未標示授權', async () => {
     const sources = new Map(catalog.sources.map((source) => [source.id, source]));
-    expect(sources.get('community-atlas')).toMatchObject({ license: '未標示' });
-    expect(sources.get('community-atlas')).not.toHaveProperty('url');
     const external = sources.get('awesome-design-md')!;
     expect(external).toMatchObject({ license: 'MIT', notice: 'licenses/awesome-design-md.txt' });
     expect(await readFile(new URL(external.notice!, referencesRoot), 'utf8')).toContain('Permission is hereby granted');
     const listing = await readFile(new URL('SOURCES.md', referencesRoot), 'utf8');
-    for (const style of catalog.styles.filter(({ source }) => source.ref === 'awesome-design-md')) {
+    const legacyPaths = new Set((await loadReferenceCatalog(referencesRoot, 'legacy-catalog.json')).recipes.map(({ version }) => version.path));
+    for (const style of catalog.styles) {
+      const { path } = style.versions[0];
+      expect(legacyPaths.has(path)).toBe(false);
       expect(style.source.document).toContain(`/blob/${external.revision}/design-md/`);
-      expect(listing).toContain(`[\`${style.id}\`](${style.id}/)`);
+      expect(listing).toContain(`[\`${style.id}\`](${path}/)`);
       expect(listing).toContain(style.source.document);
-      const dataset = JSON.parse(await readFile(new URL(`${style.id}/anchors.json`, referencesRoot), 'utf8'));
+      const dataset = JSON.parse(await readFile(new URL(`${path}/anchors.json`, referencesRoot), 'utf8'));
       expect(dataset).toMatchObject({ license: 'MIT', source: expect.stringContaining('衍生，非官方配色') });
     }
+    // 跨文件的工業硬體：第二來源的顏色與調整紀錄都標出 zapier 的固定版本網址。
+    const industrial = catalog.styles.find(({ id }) => id === 'industrial-hardware')!;
+    const zapier = `https://github.com/VoltAgent/awesome-design-md/blob/${external.revision}/design-md/zapier/DESIGN.md`;
+    expect(industrial.colors.find(({ role }) => role === 'accent')!.name).toBe('primary（zapier）');
+    expect(industrial.versions[0].adjustments.find(({ role }) => role === 'accent')!.reason).toContain(zapier);
+    expect(listing).toContain(zapier);
   });
 
   it('拒絕重複 ID、未知來源與無效角色', () => {
@@ -104,10 +122,10 @@ describe('風格資料庫 catalog v1', () => {
 
   // 完整矩陣由 check:references 執行；這裡抽兩個種子確認報告記錄的不足原因可重現。
   it('品質報告的不足原因可用相同種子重現', () => {
-    const recipe = recipes.find(({ style, version }) => style.id === 'monochrome' && version.version === 'original')!;
-    const recorded = report.recipes.find(({ id, version }) => id === 'monochrome' && version === 'original')!;
+    const recipe = recipes.find(({ style }) => style.id === 'precise-dark')!;
+    const recorded = report.recipes.find(({ id }) => id === 'precise-dark')!;
     const { alternatives } = measureRecipe(recipe, recipe.version.count, ['1', '2']);
     expect(alternatives.shortfalls).toEqual(recorded.alternatives.shortfalls.filter(({ seed }) => seed === '1' || seed === '2'));
-    expect(alternatives.shortfalls[0]).toMatchObject({ reason: 'similarity' });
+    expect(alternatives.shortfalls.length).toBeGreaterThan(0);
   });
 });

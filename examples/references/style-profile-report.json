@@ -6,6 +6,485 @@
   },
   "styles": [
     {
+      "id": "precise-dark",
+      "mode": "dark",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#b87c00",
+      "targets": {
+        "backgroundChroma": 0.008,
+        "surfaceLightness": 0.1031,
+        "borderContrast": 1.2422,
+        "textContrast": 19.6096,
+        "accentChroma": 0.1585
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1795,
+            "meanDeviation": 0.0917,
+            "bestDeviation": 0.0657
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.11,
+            "meanDeviation": 0.0461,
+            "bestDeviation": 0.0452
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.101,
+            "meanDeviation": 0.0939,
+            "bestDeviation": 0.0547
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0605,
+            "meanDeviation": 0.0517,
+            "bestDeviation": 0.0464
+          }
+        }
+      }
+    },
+    {
+      "id": "monochrome",
+      "mode": "dark",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#b87c00",
+      "targets": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.1457,
+        "textContrast": 20.6332,
+        "accentChroma": 0.0029
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1795,
+            "meanDeviation": 0.1877,
+            "bestDeviation": 0.1335
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0832,
+            "meanDeviation": 0.1158,
+            "bestDeviation": 0.1126
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.101,
+            "meanDeviation": 0.2008,
+            "bestDeviation": 0.1471
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0661,
+            "meanDeviation": 0.1476,
+            "bestDeviation": 0.1405
+          }
+        }
+      }
+    },
+    {
+      "id": "fintech-grid",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundChroma": 0.0051,
+        "surfaceLightness": 0.0193,
+        "borderContrast": 1.2321,
+        "textContrast": 14.7314,
+        "accentChroma": 0.2679
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1653,
+            "meanDeviation": 0.1078,
+            "bestDeviation": 0.093
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1142,
+            "meanDeviation": 0.0433,
+            "bestDeviation": 0.042
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1132,
+            "meanDeviation": 0.1458,
+            "bestDeviation": 0.1408
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.061,
+            "meanDeviation": 0.1082,
+            "bestDeviation": 0.1074
+          }
+        }
+      }
+    },
+    {
+      "id": "warm-document",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 3,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundChroma": 0,
+        "surfaceLightness": -0.0294,
+        "borderContrast": 1.1771,
+        "textContrast": 12.2611,
+        "accentChroma": 0.2092
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 3,
+            "requested": 3,
+            "minDistance": 0.1552,
+            "meanDeviation": 0.0628,
+            "bestDeviation": 0.0413
+          },
+          "on": {
+            "returned": 3,
+            "requested": 3,
+            "minDistance": 0.0718,
+            "meanDeviation": 0.0134,
+            "bestDeviation": 0.0047
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 3,
+            "requested": 3,
+            "minDistance": 0.0813,
+            "meanDeviation": 0.109,
+            "bestDeviation": 0.0894
+          },
+          "on": {
+            "returned": 3,
+            "requested": 3,
+            "minDistance": 0.0607,
+            "meanDeviation": 0.0798,
+            "bestDeviation": 0.0709
+          }
+        }
+      }
+    },
+    {
+      "id": "airy-gallery",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundChroma": 0.0027,
+        "surfaceLightness": 0.0293,
+        "borderContrast": 1.3201,
+        "textContrast": 15.4568,
+        "accentChroma": 0.1771
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1653,
+            "meanDeviation": 0.0656,
+            "bestDeviation": 0.0462
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1236,
+            "meanDeviation": 0.0214,
+            "bestDeviation": 0.0195
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1132,
+            "meanDeviation": 0.1023,
+            "bestDeviation": 0.0912
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0764,
+            "meanDeviation": 0.066,
+            "bestDeviation": 0.0637
+          }
+        }
+      }
+    },
+    {
+      "id": "industrial-hardware",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.0298,
+        "borderContrast": 1.4115,
+        "textContrast": 13.881,
+        "accentChroma": 0.222
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1653,
+            "meanDeviation": 0.0877,
+            "bestDeviation": 0.0839
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1142,
+            "meanDeviation": 0.0316,
+            "bestDeviation": 0.0302
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1132,
+            "meanDeviation": 0.1257,
+            "bestDeviation": 0.1197
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0619,
+            "meanDeviation": 0.0886,
+            "bestDeviation": 0.087
+          }
+        }
+      }
+    },
+    {
+      "id": "dark-glass",
+      "mode": "dark",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#b87c00",
+      "targets": {
+        "backgroundChroma": 0.0051,
+        "surfaceLightness": 0.0482,
+        "borderContrast": 1.2452,
+        "textContrast": 18.2394,
+        "accentChroma": 0.193
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1795,
+            "meanDeviation": 0.0919,
+            "bestDeviation": 0.0666
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0673,
+            "meanDeviation": 0.0272,
+            "bestDeviation": 0.0255
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.101,
+            "meanDeviation": 0.0948,
+            "bestDeviation": 0.0557
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0661,
+            "meanDeviation": 0.0513,
+            "bestDeviation": 0.0483
+          }
+        }
+      }
+    },
+    {
+      "id": "dot-matrix",
+      "mode": "dark",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#b87c00",
+      "targets": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.1001,
+        "borderContrast": 1,
+        "textContrast": 17.7563,
+        "accentChroma": 0.2126
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1795,
+            "meanDeviation": 0.1023,
+            "bestDeviation": 0.0723
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0938,
+            "meanDeviation": 0.026,
+            "bestDeviation": 0.0256
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.101,
+            "meanDeviation": 0.1046,
+            "bestDeviation": 0.0614
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0661,
+            "meanDeviation": 0.0614,
+            "bestDeviation": 0.0558
+          }
+        }
+      }
+    },
+    {
+      "id": "mood-pastel",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundHue": 298.8685,
+        "backgroundChroma": 0.029,
+        "surfaceLightness": 0.0823,
+        "textContrast": 9.5434,
+        "accentChroma": 0.247
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1653,
+            "meanDeviation": 0.1499,
+            "bestDeviation": 0.1223
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0821,
+            "meanDeviation": 0.0703,
+            "bestDeviation": 0.0603
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1132,
+            "meanDeviation": 0.2029,
+            "bestDeviation": 0.1577
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.069,
+            "meanDeviation": 0.1221,
+            "bestDeviation": 0.1177
+          }
+        }
+      }
+    },
+    {
+      "id": "swiss-functional",
+      "mode": "light",
+      "seed": "20261211",
+      "count": 2,
+      "primary": "#482a00",
+      "targets": {
+        "backgroundChroma": 0,
+        "surfaceLightness": 0.0388,
+        "borderContrast": 14.8194,
+        "textContrast": 13.2376,
+        "accentChroma": 0.2383
+      },
+      "scenarios": {
+        "free": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1653,
+            "meanDeviation": 0.2308,
+            "bestDeviation": 0.2281
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0877,
+            "meanDeviation": 0.171,
+            "bestDeviation": 0.1702
+          }
+        },
+        "newPrimary": {
+          "off": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.1132,
+            "meanDeviation": 0.2689,
+            "bestDeviation": 0.2564
+          },
+          "on": {
+            "returned": 2,
+            "requested": 2,
+            "minDistance": 0.0748,
+            "meanDeviation": 0.2283,
+            "bestDeviation": 0.2275
+          }
+        }
+      }
+    },
+    {
       "id": "emerald-platform",
       "mode": "light",
       "seed": "20261211",

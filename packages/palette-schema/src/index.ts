@@ -338,6 +338,12 @@ function requireStyleModes(profile: StyleProfile | undefined, modes: readonly Mo
   if (missing) throw new ContractError('INVALID_INPUT', `Style profile has no targets for ${missing}.`);
 }
 
+// 專案設定能否用於某個生成模式：單一模式須有該側規則；雙主題各側依自己是否涵蓋判定，
+// 設定至少涵蓋一側（schema 保證），所以雙主題一定可用。CLI、Worker 與 Explorer 套用前共用這條規則。
+export function projectProfileApplies(profile: IntegrationProfile, mode: ThemeRequest['mode']): boolean {
+  return mode === 'both' || Boolean(profile.modes[mode]);
+}
+
 // 專案設定可用於驗證及匯出，不必為了讀取設定建立生成請求。
 export function parseIntegrationProfile(input: unknown): IntegrationProfile {
   const parsed = integrationProfileSchema.safeParse(input);
@@ -372,7 +378,7 @@ export function parseExplorationRequest(input: unknown): ExplorationRequest {
   if (parsed.data.strategy === 'image') {
     throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
   }
-  if (parsed.data.integration && !parsed.data.integration.modes[parsed.data.mode]) {
+  if (parsed.data.integration && !projectProfileApplies(parsed.data.integration, parsed.data.mode)) {
     throw new ContractError('INVALID_INPUT', `Project profile does not apply to ${parsed.data.mode}.`);
   }
   requireStyleModes(parsed.data.styleProfile, [parsed.data.mode]);
@@ -384,7 +390,7 @@ export function parseThemeRequest(input: unknown): ThemeRequest {
   const parsed = themeRequestSchema.safeParse(input);
   if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
   if (parsed.data.strategy === 'image') throw new ContractError('INVALID_INPUT', 'Image extraction is not supported.');
-  if (parsed.data.mode !== 'both' && parsed.data.integration && !parsed.data.integration.modes[parsed.data.mode]) {
+  if (parsed.data.integration && !projectProfileApplies(parsed.data.integration, parsed.data.mode)) {
     throw new ContractError('INVALID_INPUT', `Project profile does not apply to ${parsed.data.mode}.`);
   }
   if (parsed.data.mode === 'both' && parsed.data.pairing === 'independent' && parsed.data.anchors?.length) {

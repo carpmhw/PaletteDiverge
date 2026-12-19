@@ -45,7 +45,7 @@ export function compareStyle(style: Style) {
   };
 }
 
-// 交付量測表：只收可散布的 MIT 來源風格，與 Explorer 可選的 20 組一致。
+// 交付量測表：只收可散布來源的現行風格，與 Explorer 可選的風格一致；數量由索引決定，不寫死。
 export function styleProfileReport(catalog: ReferenceCatalog) {
   const bundled = new Set(catalog.sources.filter(({ distribution }) => distribution === 'bundle').map(({ id }) => id));
   return { schemaVersion: 1, budget, styles: catalog.styles.filter(({ source }) => bundled.has(source.ref)).map(compareStyle) };

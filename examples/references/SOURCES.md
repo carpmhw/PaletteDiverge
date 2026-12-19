@@ -1,16 +1,37 @@
-# 新增樣本來源與授權
+# 風格來源與授權
 
-新增的 20 組風格取自 [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md)，固定在 commit [`f263c87`](https://github.com/VoltAgent/awesome-design-md/tree/f263c872e7ca1d41581cfee762df0017ce9018cc)。授權為 MIT，全文與上游聲明保存在 [`licenses/awesome-design-md.txt`](licenses/awesome-design-md.txt)。
+現行 30 組風格都取自 [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md)，固定在 commit [`f263c87`](https://github.com/VoltAgent/awesome-design-md/tree/f263c872e7ca1d41581cfee762df0017ce9018cc)。授權為 MIT，全文與上游聲明保存在 [`licenses/awesome-design-md.txt`](licenses/awesome-design-md.txt)。
 
 ## 使用範圍
 
 - **只取色值事實**：從各 DESIGN.md 的色彩表擷取背景、卡片、邊框、文字與強調色，改寫成鎖色、參考色與中文說明；每個 HEX 都在固定版本的原文件中逐筆核對過。
 - **不收錄**：標誌、原站圖片、字型檔或整份 DESIGN.md。
 - **衍生標示**：風格名稱只描述風格（例如「翡翠平台」），不代表任何品牌的官方配色，也不表示與相關品牌有關聯。`anchors.json` 的 `source` 欄位標明「衍生，非官方配色」，在 Explorer 匯入時會顯示。上游聲明其文件來自公開網站可見的 CSS 值，且不主張任何網站的視覺識別；原站商標與視覺識別權利屬於各自的權利人。
-- **可散布範圍**：上游 MIT 授權允許重製與散布，需保留著作權與授權通知（即 `licenses/awesome-design-md.txt`）。此來源在 `catalog.json` 標為 `"distribution": "bundle"`，Explorer 建置時會把這 20 組的鎖色、參考色與授權全文收進同源的 `style-library.json`，並在風格對話框顯示授權通知。
-- **舊資料**：原十組來自未標示授權的社群圖鑑，在 `catalog.json` 標為 `未標示`，不改掛 MIT；未標 `distribution` 即只留在本機範例，不進入 Explorer 建置。
+- **可散布範圍**：上游 MIT 授權允許重製與散布，需保留著作權與授權通知（即 `licenses/awesome-design-md.txt`）。此來源在 `catalog.json` 標為 `"distribution": "bundle"`，Explorer 建置時會把這 30 組的鎖色、參考色與授權全文收進同源的 `style-library.json`，並在風格對話框顯示授權通知。
+- **舊資料**：原十組的舊原版與建議版來自未標示授權的社群圖鑑，移到本機相容索引 [`legacy-catalog.json`](legacy-catalog.json)，仍標 `未標示`、不改掛 MIT，也不進入 Explorer 建置。現行版以相同 ID 重新取材（見下方「原十組重新取材」），資料放在 `refreshed/<id>/`，不引用舊檔。
 
-## 清單
+## 原十組重新取材
+
+原十組沿用 ID、名稱、模式與定位，改以同一固定版本重新取材。每色都在固定版本原文件的色彩表核對過原名與原值；「→」後為對應的 token 角色，「僅記錄」表示只保留來源事實、不對應角色。鎖色或參考色採用與否、推導的互動狀態與偏移，逐色寫在 [`catalog.json`](catalog.json) 該組的 `adjustments` 與 `rationale`。
+
+- **跨文件**：`industrial-hardware` 的底色、卡片、邊框與文字取自 dji（`source.document`），dji 沒有功能橙，主色另取 zapier 的 primary，名稱標為「primary（zapier）」，調整紀錄附第二來源網址。
+- **同文件兩組**：`warm-document` 與 `mood-pastel` 都取自 notion。前者白底、鎖定炭色文字、以 primary 為參考色，著重長文閱讀；後者以薰衣草卡片色為底、鎖定 brand-purple，並把桃、玫瑰、薄荷卡片色當參考色。
+- **定位微調**：`swiss-functional` 的底色由舊版米白改為來源的淺灰 canvas-soft，場景說明同步改寫。
+
+| 目錄 | 名稱 | 原文件（固定版本） | 原色與角色 | 主色用法 |
+| --- | --- | --- | --- | --- |
+| [`precise-dark`](refreshed/precise-dark/) | 精密暗黑 | [`design-md/linear.app`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/linear.app/DESIGN.md) | canvas `#010102` → background、surface-1 `#0f1011` → surface、surface-2 `#141516` → surfaceRaised、hairline `#23252a` → borderSubtle、hairline-strong `#34343a` → borderInteractive、ink `#f7f8f8` → text、ink-muted `#d0d6e0` → textMuted、primary `#5e6ad2` → accent、primary-hover `#828fff` → accentHover、on-primary `#ffffff` → onAccent | 鎖定 `#5e6ad2`，2 組 |
+| [`monochrome`](refreshed/monochrome/) | 極致黑白 | [`design-md/resend`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/resend/DESIGN.md) | canvas `#000000` → background、surface-card `#0a0a0c` → surface、surface-elevated `#101012` → surfaceRaised、ink `#fcfdff` → text、mute `#a1a4a5` → textMuted、primary `#fcfdff` → accent、primary-on `#000000` → onAccent | 鎖定 `#fcfdff`，2 組 |
+| [`fintech-grid`](refreshed/fintech-grid/) | 金融精密 | [`design-md/stripe`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/stripe/DESIGN.md) | canvas-soft `#f6f9fc` → background、canvas `#ffffff` → surface、hairline `#e3e8ee` → borderSubtle、ink `#0d253d` → text、ink-mute `#64748d` → textMuted、primary `#533afd` → accent、primary-press `#2e2b8c` → accentActive、on-primary `#ffffff` → onAccent | 鎖定 `#533afd`，2 組 |
+| [`warm-document`](refreshed/warm-document/) | 溫潤文檔 | [`design-md/notion`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/notion/DESIGN.md) | canvas `#ffffff` → background、surface `#f6f5f4` → surface、hairline `#e5e3df` → borderSubtle、hairline-strong `#c8c4be` → borderInteractive、charcoal `#37352f` → text、slate `#5d5b54` → textMuted、primary `#5645d4` → accent、primary-pressed `#4534b3` → accentActive、on-primary `#ffffff` → onAccent、link-blue `#0075de` → link | 參考色 `#5645d4`，3 組 |
+| [`airy-gallery`](refreshed/airy-gallery/) | 光感留白 | [`design-md/apple`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/apple/DESIGN.md) | canvas-parchment `#f5f5f7` → background、canvas `#ffffff` → surface、hairline `#e0e0e0` → borderSubtle、ink `#1d1d1f` → text、primary `#0066cc` → accent、primary-focus `#0071e3` → focusRing、on-primary `#ffffff` → onAccent | 鎖定 `#0066cc`，2 組 |
+| [`industrial-hardware`](refreshed/industrial-hardware/) | 工業硬體 | [`design-md/dji`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/dji/DESIGN.md)；主色另取 [`design-md/zapier`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/zapier/DESIGN.md) | fog `#f5f5f5` → background、canvas `#ffffff` → surface、card-border `#d9d9d9` → borderSubtle、ink `#262626` → text、ink-secondary `#595959` → textMuted、error `#f5222d` → danger、primary（zapier） `#ff4f00` → accent | 鎖定 `#d74100`，2 組 |
+| [`dark-glass`](refreshed/dark-glass/) | 效率毛玻璃 | [`design-md/raycast`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/raycast/DESIGN.md) | canvas `#07080a` → background、surface-card `#121212` → surface、hairline `#242728` → borderSubtle、ink `#f4f4f6` → text、mute `#9c9c9d` → textMuted、accent-red `#ff6161` → accent、primary `#ffffff`（僅記錄） | 鎖定 `#ff6161`，2 組 |
+| [`dot-matrix`](refreshed/dot-matrix/) | 點陣機械 | [`design-md/ferrari`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/ferrari/DESIGN.md) | canvas `#181818` → background、surface-card `#303030` → surface、hairline `#303030` → borderSubtle、ink `#ffffff` → text、body `#969696` → textMuted、primary `#da291c` → accent、primary-hover `#9d2211` → accentHover、primary-active `#b01e0a` → accentActive、on-primary `#ffffff` → onAccent | 鎖定 `#da291c`，2 組 |
+| [`mood-pastel`](refreshed/mood-pastel/) | 情緒色彩 | [`design-md/notion`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/notion/DESIGN.md) | card-tint-lavender `#e6e0f5` → background、canvas `#ffffff` → surface、charcoal `#37352f` → text、brand-purple `#7b3ff2` → accent、on-primary `#ffffff` → onAccent、card-tint-peach `#ffe8d4`（僅記錄）、card-tint-rose `#fde0ec`（僅記錄）、card-tint-mint `#d9f3e1`（僅記錄） | 鎖定 `#7b3ff2`，2 組 |
+| [`swiss-functional`](refreshed/swiss-functional/) | 功能主義 | [`design-md/vodafone`](https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/vodafone/DESIGN.md) | canvas-soft `#f2f2f2` → background、canvas `#ffffff` → surface、ink `#25282b` → text、ink `#25282b` → borderSubtle、body `#7e7e7e` → textMuted、primary `#e60000` → accent、on-primary `#ffffff` → onAccent | 鎖定 `#e60000`，2 組 |
+
+## 新增二十組清單
 
 | 目錄 | 名稱 | 原文件（固定版本） | 擷取的原色 | 強調色用法 |
 | --- | --- | --- | --- | --- |
