@@ -14,3 +14,7 @@ export { summarizeCandidates } from './candidate-summary.ts';
 export type { CandidateSummary, SummaryLanguage } from './candidate-summary.ts';
 export { componentChecks } from './component-checks.ts';
 export type { ComponentCheck } from './component-checks.ts';
+export { checkDesignColors } from './design-colors.ts';
+export type { DesignColorCheck, DesignPairGap, DesignPairResult } from './design-colors.ts';
+export { compareStyleMatches, matchStyle, styleFeatureValues, styleProfileFromColors } from './style-profile.ts';
+export type { StyleMatch, StyleSkipReason } from './style-profile.ts';

@@ -11,6 +11,8 @@
     "test": "vitest run",
     "build": "tsc --project tsconfig.build.json && node apps/explorer/node_modules/vite/bin/vite.js build apps/explorer",
     "check:coverage": "node scripts/check-coverage.ts",
+    "check:references": "node scripts/check-references.ts",
+    "check:style-profiles": "node scripts/check-style-profiles.ts",
     "test:e2e": "node apps/explorer/node_modules/vite/bin/vite.js build apps/explorer && playwright test",
     "skill:build": "node scripts/build-skill.ts",
     "skill:check": "node scripts/build-skill.ts --check",
@@ -18,7 +20,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@types/node": "24.19.4",
     "esbuild": "0.28.2",
     "eslint": "10.16.0",

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
   canonicalHash, canonicalJson, closestAnchor, contrastUsage, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
-  projectReport, rejectedFingerprints, summarizeCandidates,
+  inspectProjectPalette, projectReport, rejectedFingerprints, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
@@ -27,7 +27,7 @@ type GenerateOptions = OutputOptions & {
   mode: string; pairing?: string; seed?: string; candidates?: string; count?: string; harmony?: string;
   exclude?: string; minDistance?: string; locks?: string; anchors?: string;
   history?: string; ignoreHistory?: boolean;
-  integration?: string; summary?: boolean; lang: SummaryLanguage;
+  integration?: string; styleProfile?: string; summary?: boolean; lang: SummaryLanguage;
 };
 
 const entry = fileURLToPath(import.meta.url);
@@ -66,8 +66,9 @@ async function readThemeDirectory(input: string) {
 }
 
 // export 與 preview 對映射選項採相同限制與讀取方式，審閱值才等於匯出值。
-async function readMapping({ map, integration }: { map?: string; integration?: string }) {
-  if (integration && !map) throw new ContractError('INVALID_INPUT', 'Use --integration only with --map.');
+// standalone 只給 DESIGN.md 匯出：專案設定用來說明用途，不需要搭配映射。
+async function readMapping({ map, integration }: { map?: string; integration?: string }, standalone = false) {
+  if (integration && !map && !standalone) throw new ContractError('INVALID_INPUT', 'Use --integration only with --map.');
   return {
     mapping: map === undefined ? undefined : parseCssMapping(await readJson(map)),
     profile: integration === undefined ? undefined : parseIntegrationProfile(await readJson(integration)),
@@ -89,6 +90,7 @@ program.command('generate')
   .option('--anchors <path>', 'JSON array of HEX values')
   .option('--min-distance <number>')
   .option('--integration <file>', 'Apply a local project profile')
+  .option('--style-profile <file>', 'Prefer eligible candidates closer to a local style profile')
   .option('--summary', 'Include deterministic candidate summaries')
   .addOption(new Option('--lang <language>').choices(['en', 'zh-TW']).default('en'))
   .requiredOption('--out <directory>')
@@ -106,6 +108,7 @@ program.command('generate')
       locks: options.locks === undefined ? undefined : await readJson(options.locks),
       anchors: options.anchors === undefined ? undefined : parseAnchorsFile(await readJson(options.anchors)),
       integration: options.integration === undefined ? undefined : await readJson(options.integration),
+      styleProfile: options.styleProfile === undefined ? undefined : await readJson(options.styleProfile),
       ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });
     if (options.history && !options.ignoreHistory) {
@@ -137,6 +140,8 @@ program.command('generate')
       : { id: theme.id, contrast: theme.contrast });
     artifacts.set('contrast-report.json', `${canonicalJson(contrasts)}\n`);
     if (result.integration) artifacts.set('integration-report.json', `${canonicalJson(result.integration)}\n`);
+    // 風格偏差與專案檢查分開存放；完整設定已隨 request 寫入 manifest，可據以重播同一順序。
+    if (result.style) artifacts.set('style-report.json', `${canonicalJson(result.style)}\n`);
     if (summaries) artifacts.set('candidate-summary.json', `${canonicalJson(summaries)}\n`);
     artifacts.set('preview.html', renderPreview(themes, false, request.mode, { summaries, project: result.integration?.palettes }));
     const anchors = request.anchors;
@@ -161,7 +166,10 @@ program.command('generate')
       ? [...result.diagnostics.dark.warnings.map((warning) => `Dark: ${warning}`),
         ...result.diagnostics.light.warnings.map((warning) => `Light: ${warning}`)]
       : result.diagnostics.warnings;
-    report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
+    // 人讀輸出只摘要可比較的組數；逐項目標、實測與偏差在 style-report.json 與 --json 輸出。
+    const styled = result.style?.palettes;
+    const styleLine = styled ? `Style profile: ${styled.filter(({ evaluated }) => evaluated > 0).length}/${styled.length} palettes compared · style-report.json` : '';
+    report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${[styleLine, ...warnings].filter(Boolean).join('\n')}`.trimEnd());
   });
 
 registerHistory(program, parseTheme, skillRoot);
@@ -236,15 +244,20 @@ program.command('export <input>')
   .option('--force')
   .option('--json')
   .option('--map <file>', 'Apply an explicit local CSS variable mapping')
-  .option('--integration <file>', 'Revalidate mapped project roles against a local profile')
+  .option('--integration <file>', 'Revalidate mapped project roles, or explain project roles in DESIGN.md, against a local profile')
   // 單一檔案代表使用者的選定方案；目錄僅供映射後的批次 CSS，任一組不合格就整批不寫。
+  // DESIGN.md 搭配 --integration 時以目前 HEX 重算專案檢查，不讀可能過期的報告檔。
   .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design'; map?: string; integration?: string }) => {
     const bulk = (await stat(input)).isDirectory();
     if ((options.map && options.format !== 'css') || (bulk && !options.map)) {
       throw new ContractError('INVALID_INPUT', bulk
         ? 'A generation directory requires --format css with --map.' : 'Provide --map with --format css.');
     }
-    const { mapping, profile } = await readMapping(options);
+    const design = options.format === 'design';
+    if (options.integration && !options.map && !design) {
+      throw new ContractError('INVALID_INPUT', 'Use --integration only with --map or --format design.');
+    }
+    const { mapping, profile } = await readMapping(options, design);
     // 單檔與批次共用同一段摘要，未對應的角色在兩種路徑都看得到。
     const describe = (reviews: ReturnType<typeof exportMappedCss>['reviews']) => reviews.map(({ mode, variables, unmapped }) =>
       `${mode}: ${variables.map(({ name, role, hex }) => `${name}=${hex}${role ? ` (${role})` : ' (fixed)'}`).join(', ')}\nUnmapped: ${unmapped.join(', ') || 'none'}`);
@@ -279,9 +292,11 @@ program.command('export <input>')
     }
     const theme = await readTheme(input);
     const mapped = mapping ? exportMappedCss(theme, mapping, profile) : undefined;
+    const project = design && profile
+      ? ('pairId' in theme ? [theme.dark, theme.light] : [theme]).map((side) => inspectProjectPalette(side, profile)) : undefined;
     const data = mapped?.css ?? ('pairId' in theme
-      ? (options.format === 'design' ? renderPairDesign(theme) : exportThemePair(theme, options.format))
-      : (options.format === 'design' ? renderDesign(theme) : exportPalette(theme, options.format)));
+      ? (options.format === 'design' ? renderPairDesign(theme, project) : exportThemePair(theme, options.format))
+      : (options.format === 'design' ? renderDesign(theme, undefined, project) : exportPalette(theme, options.format)));
     await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
     report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
       [`Wrote ${options.out}`, ...describe(mapped?.reviews ?? [])].join('\n'));

@@ -71,6 +71,7 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 | `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；參考色可為 HEX 陣列或色彩資料集 `{ colors, source, license }`（雙主題需 `paired`） |
 | `--exclude <JSON>`、`--history <file>` | 排除指定 fingerprint 或歷史中已拒絕的候選；`--ignore-history` 略過歷史檔 |
 | `--integration <file>` | 套用專案設定檔，見[專案整合](#專案整合) |
+| `--style-profile <file>` | 優先選出背景色溫、表面層次與文字對比較接近目標風格的合格候選，偏差寫入 `style-report.json`；格式見 [`cli-usage.md`](skills/color-exploration/references/cli-usage.md#style-profiles) |
 | `--summary`、`--lang en\|zh-TW` | 附上候選摘要與其語言 |
 | `--force` | 替換本工具輸出、且沒有自訂檔案的目錄 |
 
@@ -91,11 +92,11 @@ node apps/cli/src/index.ts extract inspiration.webp --seed 20261205 --count 5 --
 node apps/cli/src/index.ts generate --anchors anchors.json --seed 20261205 --out ./palette-output
 ```
 
-**從風格參考開始**：[`examples/references/`](examples/references/) 有 10 組常見設計語言的背景、卡片、邊框鎖色與強調色，可直接傳給 `--locks`／`--anchors`。
+**從風格參考開始**：[`examples/references/`](examples/references/) 有 30 組常見設計語言的背景、卡片、邊框鎖色與強調色，可直接傳給 `--locks`／`--anchors`；索引與欄位說明見 [`CATALOG.md`](examples/references/CATALOG.md)。
 
 **預覽**：`--layout grid`（預設）列出全部候選，`review` 一次一組並可釘選比較；`--template` 可選 `dashboard`、`admin`、`content` 或自訂 HTML 檔。
 
-**匯出**：顯示的對比值一律無條件捨去到小數兩位，判定仍用原值。`export <generation-dir> --format css --map mapping.json --out <dir>` 會為每個候選寫出 `NNN.css`，任一候選未通過就整批不寫。
+**匯出**：顯示的對比值一律無條件捨去到小數兩位，判定仍用原值。選定方案後以 `export <palette-or-pair.json> --format design --out DESIGN.md` 寫出交接文件，按用途列出各角色檢查過的底色、狀態、比值與門檻；只驗證為填色的顏色會註明未驗證作文字。雙主題另附各角色的深淺對照。`generate` 不會產生這份文件。`export <generation-dir> --format css --map mapping.json --out <dir>` 會為每個候選寫出 `NNN.css`，任一候選未通過就整批不寫。
 
 自訂範本限制、批次匯出與 `--force` 的細節見 [`cli-usage.md`](skills/color-exploration/references/cli-usage.md)。
 
@@ -112,6 +113,17 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 - **決定**：接受、拒絕或儲存候選；狀態記在本機歷史，重新載入後保留。
 - **比較**：勾選最多四個候選並排比較，可下載離線 HTML。
 - **檢查**：編輯色碼後重新驗證，或複製、下載 token；改過色的色票視為新的一組。
+- **風格參考**：「瀏覽風格參考」依模式與用途篩選 MIT 授權的 20 組風格，檢視原色、角色、來源與授權。套用前會列出模式、seed、結果數、鎖色與參考色的變更，按「套用風格」才整批取代，之後仍需按「生成」。「保留原色」帶入該版本的鎖色與參考色，結果與 CLI 使用同一份配方檔一致；「自由延伸」清除鎖色，只以主色作參考。之後手動改色或改用其他參考色會標示「已自訂」，「重設風格」清除風格帶入的鎖色與參考色，並還原套用前的模式與生成參數。
+- **匯入 DESIGN.md**：「匯入 DESIGN.md」讀取本機 UTF-8 Markdown（上限 256 KiB），先在審閱草稿列出每個色彩的行號、原名、HEX、模式與建議角色，可修改、略過，或標為參考色。未讀取的行也會列出原因。
+  - 支援格式：
+    - 檔首 YAML 前置區塊的 `colors:` 單層鍵值。
+    - 表頭含 HEX／sRGB／Color／Value 欄的 Markdown 色表，包含本工具匯出的單、雙模式色表。
+    - 標題含 Color／Palette／色彩等字樣的段落中，每行恰好一個色值的條列。
+  - 讀取限制：只收不透明的六位 `#RRGGBB`；程式碼區塊、HTML 與腳本都不讀取，也不跟隨連結或執行任何內容。前置區塊出現標籤、別名或巢狀 `colors` 時整份拒絕。
+  - 模式判定：只看前置 `mode:`、`Dark`／`Light` 標題、`- Mode:` 欄位或色表的 Mode 欄，其餘需手動指定。同一模式的同一角色有不同值，或參考色超過 32 個時，解決前不能套用。
+  - 原色檢查：草稿依已映射的角色檢查原色色對，只列出兩端都有值的色對，其餘標為未驗證，不視為整組合格。
+  - 套用方式：「保留文件原色」鎖定所選模式的已映射角色；「允許調色」只以勾選的參考色引導；「相似風格」以背景、表面、文字與主色作為風格目標；「延伸深淺配對」以參考色生成品牌配對的雙主題，不把單側原色鎖到另一模式。
+  - 套用後：按「套用文件設定」才取代模式、鎖色與參考色，仍需另按「生成」。檢查頁會標出結果中哪些角色沿用文件原色、哪些經過調整，沒有文件色彩的一側則標為衍生。文件內容不會存入歷史。
 - **輔助工具**：歷史紀錄、圖片取色、匯入外部色彩資料集（1–32 個 `#RRGGBB`，上限 64 KiB）。
 - **介面語言**：繁體中文或英文。
 
@@ -157,9 +169,10 @@ corepack pnpm --filter explorer build   # 產物在 apps/explorer/dist，需透�
 ```sh
 node apps/cli/src/index.ts generate --integration project.json --seed 20261205 --out ./palette-output
 node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format css --map mapping.json --integration project.json --out ./mapped.css
+node apps/cli/src/index.ts export ./palette-output/palettes/001.json --format design --integration project.json --out ./DESIGN.md
 ```
 
-推導角色只出現在專案報告與映射後的 CSS，不寫進 palette JSON。完整欄位見 [`integration.md`](skills/color-exploration/references/integration.md)。
+推導角色只出現在專案報告、映射後的 CSS 與搭配 `--integration` 匯出的 DESIGN.md，不寫進 palette JSON；DESIGN.md 未附專案設定或設定未涵蓋該模式時，專案用途標示為未驗證。完整欄位見 [`integration.md`](skills/color-exploration/references/integration.md)。
 
 ## Agent Skill
 

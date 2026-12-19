@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modes": {
+    "dark": {
+      "backgroundHue": 230.173,
+      "backgroundChroma": 0.044,
+      "surfaceLightness": 0.0672,
+      "accentChroma": 0.2367
+    }
+  }
+}

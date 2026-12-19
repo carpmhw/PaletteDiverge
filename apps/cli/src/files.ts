@@ -28,7 +28,7 @@ async function expectGenerationDirectory(path: string) {
       || !('schemaVersion' in marker) || marker.schemaVersion !== 1) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
-  const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'integration-report.json',
+  const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'integration-report.json', 'style-report.json',
     'candidate-summary.json', 'preview.html'];
   const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {

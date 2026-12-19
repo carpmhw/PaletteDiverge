@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CSSProperties, FormEvent } from 'react';
+import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { canonicalJson, contrastUsage, formatRatio, mapToGamut } from '@palettediverge/color-engine';
 import { exportFormats, exportPalette, exportThemePair } from '@palettediverge/palette-export';
 import type { ExportFormat } from '@palettediverge/palette-export';
@@ -20,13 +20,15 @@ function channels(oklch: string) {
 }
 
 // 修改只影響當前 palette，未通過的色對仍可探索但在旁清楚顯示。
+// summary 由呼叫端提供與本次生成請求相關的摘要（參考色距離、風格偏差），放在標頭資訊之後，歸屬於檢查區塊。
 export function Inspector({
-  palette, pair, project, requestJson, onEdit,
+  palette, pair, project, requestJson, summary, onEdit,
 }: {
   palette: Palette;
   pair?: ThemePair;
   project?: ProjectPalette;
   requestJson?: string;
+  summary?: ReactNode;
   onEdit: (tokens: Palette['tokens']) => void;
 }) {
   const { locale, text } = useExplorerLocale();
@@ -110,6 +112,7 @@ export function Inspector({
       <p className="metadata">{text('Seed')} <code>{palette.seed}</code> / {text('Engine')} <code>{palette.engineVersion}</code> / {text('Harmony')}: {text(palette.harmony)}</p>
       {project && <p role="status">{text(project.status === 'not-applicable' ? 'Project checks not applicable'
         : project.checks.every(({ pass }) => pass) ? 'Project checks passed' : 'Project checks failed')}</p>}
+      {summary}
       {requestJson && <details className="parameters"><summary>{text('Generation parameters')}</summary><pre>{requestJson}</pre></details>}
       <div className="inspect-grid">
         <div>

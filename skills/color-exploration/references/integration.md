@@ -1,6 +1,16 @@
 # Integration
 
-After selection, use `export --format design --out ./DESIGN.md`, `export --format css --out ./theme.css`, and `validate --json` for the selected palette or pair. A pair report contains separate dark and light validation; a pair stylesheet scopes each mode under its own `[data-theme]` selector. To integrate separate files, export the individual palettes. Map semantic roles rather than replacing arbitrary website colors. Apply changes only with explicit user permission, and recheck actual default, hover, active, selected and focus pairs across relevant components. Keep an explicit user theme selection ahead of any `prefers-color-scheme` fallback.
+After selection, use `export --format design --out ./DESIGN.md` (add `--integration project.json` when project settings apply), `export --format css --out ./theme.css`, and `validate --json` for the selected palette or pair. A pair report contains separate dark and light validation; a pair stylesheet scopes each mode under its own `[data-theme]` selector. To integrate separate files, export the individual palettes. Map semantic roles rather than replacing arbitrary website colors. Apply changes only with explicit user permission, and recheck actual default, hover, active, selected and focus pairs across relevant components. Keep an explicit user theme selection ahead of any `prefers-color-scheme` fallback.
+
+## Explaining DESIGN.md
+
+`DESIGN.md` keeps the header, the role table and the closing scope sentence, and adds `Color usage`: each role's purpose and the pairs it was checked on, for example ``Text on `surface`: 8.49 (needs 4.5) Pass``. Read the evidence as three kinds and report them separately:
+
+- **Base checks** come from the palette itself and hold for every project. A fill role (`accent`, status fills, charts) is checked only as a fill or graphic: `Text use: not verified` means no text check exists, and `Not for ordinary text: below 4.5 on …` means the ratio is too low for text.
+- **Project checks** appear only when `export --format design` was run with `--integration`. They are recomputed from the current HEX values, so they never describe an older version of the palette. They list derived roles (`accentText`, `inkOn*`, admin roles) with the surfaces and states they were checked on, and rule results such as `avoidHues` or `fixedColors`. With `accentUsage: "split"`, the accent line reads `Project: fill only …; use accentText for text.` and the `accentText` line gives its checked ratio.
+- **Not verified** covers everything else: a mode the profile has no rules for, an export without `--integration`, and the `Not covered` list (typography, spacing, images, unlisted component states and combinations).
+
+Explain `accentText` and other derived roles only for the mode and surfaces where `Project checks` lists them. If a dual export covers one mode only, say the other mode's project roles are not verified rather than reusing values across modes. An `integration-report.json` from `generate` applies only to the palette whose `id`, `mode` and `tokenHash` match and whose request profile matches its `profileHash`; once the colors are edited, export again with `--integration` instead of quoting the old report. The document is a hand-off artifact: selecting a palette does not authorize editing the site.
 
 ## Project checks and mapped CSS
 

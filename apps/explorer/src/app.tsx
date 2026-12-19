@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { buildPalette, canonicalJson, closestAnchor, contrastRatio, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
+import { buildPalette, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, restorePalette, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
 import { harmonySchema, hexSchema, locksSchema, parseIntegrationProfile } from '@palettediverge/palette-schema';
-import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, StyleFeature, ThemePair, ThemeRequest, TokenRole } from '@palettediverge/palette-schema';
 import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import { Inspector } from './inspector.tsx';
@@ -14,6 +14,10 @@ import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 import { LocalJson } from './local-json.tsx';
 import { ProjectMapping } from './project-mapping.tsx';
+import { StylePicker, formatStyleValue, styleBrowserButton, styleFeatureLabels } from './style-picker.tsx';
+import type { StylePlan } from './style-picker.tsx';
+import { DesignImport, designImportInput, designStrategyLabels } from './design-import.tsx';
+import type { DesignOriginals, DesignPlan } from './design-import.tsx';
 import { ExplorerLanguage, explorerText, saveExplorerLocale, storedExplorerLocale } from './locale.ts';
 import type { ExplorerLocale } from './locale.ts';
 
@@ -50,7 +54,8 @@ export function App() {
   const [hiddenBelow, setHiddenBelow] = useState(0);
   const [view, setView] = useState<WorkspaceView>('preview');
   const [runNumber, setRunNumber] = useState(0);
-  const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number; warnings: string[] }>();
+  // originals 記下該批請求套用的文件原色，檢查頁據此標出原色與衍生色；之後再匯入其他文件不影響已生成的結果。
+  const [generation, setGeneration] = useState<{ request: ThemeRequest; count: number; warnings: string[]; originals?: DesignOriginals }>();
   const [locale, setLocale] = useState(storedExplorerLocale);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -64,6 +69,13 @@ export function App() {
   const [vision, setVision] = useState<VisionMode>('original');
   const [integration, setIntegration] = useState<IntegrationProfile>();
   const [{ colors: anchors, attribution }, setInspiration] = useState<{ colors: string[]; attribution?: Attribution }>({ colors: [] });
+  // 套用風格或 DESIGN.md 時記下被取代前的模式、配對與設定，重設才能回到套用前的狀態。
+  const [appliedStyle, setAppliedStyle] = useState<{
+    plan: StylePlan | DesignPlan;
+    previous: { mode: ThemeRequest['mode']; pairing: ThemePair['strategy']; settings: typeof defaultSettings };
+  }>();
+  // 重設後要交回焦點的入口 id；空字串表示不需移動焦點。
+  const focusStyleEntry = useRef('');
   const worker = useRef<Worker | null>(null);
   const preview = useRef<HTMLIFrameElement>(null);
   const previewState = useRef(defaultPreviewState);
@@ -195,7 +207,7 @@ export function App() {
           warnings.push(`${side} project rules: ${findings.failures.slice(0, 4).map(({ id, count }) => `${id} (${count})`).join(', ')}.`);
         }
       }
-      setGeneration({ request: used, count: candidates.length, warnings });
+      setGeneration({ request: used, count: candidates.length, warnings, ...(originals && { originals }) });
       setMessage('');
     };
     active.onerror = () => {
@@ -206,6 +218,7 @@ export function App() {
       setMessage('');
       setError('The generation worker could not run. Reload and try again.');
     };
+    const originals = appliedStyle && 'fileName' in appliedStyle.plan ? appliedStyle.plan.originals : undefined;
     let excluded;
     if (excludeRejected) {
       try {
@@ -228,6 +241,7 @@ export function App() {
       ...(excluded && { exclude: excluded }),
       ...(anchors.length && (mode !== 'both' || pairing === 'paired') && { anchors }),
       ...(integration && { integration }),
+      ...(styleProfile && { styleProfile }),
       locks: activeLocks.length ? Object.fromEntries(activeLocks) : undefined,
     });
   }
@@ -254,6 +268,7 @@ export function App() {
     setInspiration({ colors: [] });
     setLocks({});
     setLockError('');
+    setAppliedStyle(undefined);
     importEpoch.current += 1;
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
@@ -265,6 +280,50 @@ export function App() {
     setError('');
     setErrorDetails('');
   }
+
+  // 風格整批取代模式、生成參數、鎖色、參考色與出處；專案設定、歷史排除與既有結果維持不動，生成仍需另行觸發。
+  function applyStyle(plan: StylePlan) {
+    setAppliedStyle({ plan, previous: { mode, pairing, settings } });
+    setMode(plan.mode);
+    setSettings(plan.settings);
+    setLocks(plan.locks);
+    setLockError('');
+    setInspiration({ colors: plan.anchors, attribution: plan.attribution });
+    setMessage('Style settings applied. Generate to see palettes.');
+  }
+
+  // DESIGN.md 只帶入已核准的模式、鎖色、參考色與風格目標；seed 等生成參數不變，生成仍需另行觸發。
+  function applyDesign(plan: DesignPlan) {
+    setAppliedStyle({ plan, previous: { mode, pairing, settings } });
+    setMode(plan.mode);
+    if (plan.pairing) setPairing(plan.pairing);
+    setLocks(plan.locks);
+    setLockError('');
+    setInspiration({ colors: plan.anchors, attribution: plan.attribution });
+    setMessage('Design settings applied. Generate to see palettes.');
+  }
+
+  // 清除風格或文件帶入的鎖色與參考色，並還原套用前的模式與配對；只有風格改過生成參數，才一併還原。
+  function resetStyle() {
+    if (!appliedStyle) return;
+    setMode(appliedStyle.previous.mode);
+    setPairing(appliedStyle.previous.pairing);
+    if (!('fileName' in appliedStyle.plan)) setSettings(appliedStyle.previous.settings);
+    setLocks({});
+    setLockError('');
+    setInspiration({ colors: [] });
+    setAppliedStyle(undefined);
+    setMessage('fileName' in appliedStyle.plan ? 'Design settings cleared.' : 'Style settings cleared.');
+    focusStyleEntry.current = 'fileName' in appliedStyle.plan ? designImportInput : styleBrowserButton;
+  }
+
+  useEffect(() => {
+    // 重設風格後按鈕會消失，焦點交回風格入口，鍵盤使用者不會掉到頁首。
+    if (!appliedStyle && focusStyleEntry.current) {
+      document.getElementById(focusStyleEntry.current)?.focus();
+      focusStyleEntry.current = '';
+    }
+  }, [appliedStyle]);
 
   // 匯入只讀本機檔，以實際 token 重算驗證，原檔與匯入方案的來源版本仍可辨識。
   async function importPalette(file?: File) {
@@ -320,12 +379,28 @@ export function App() {
     : backgroundTone === 'light' ? 'The locked background is light. Switch the theme mode to Light before generating.'
     : 'The locked background is dark. Switch the theme mode to Dark before generating.';
 
+  // 相似風格的目標只涵蓋套用時的模式；之後若改了模式，請求不帶目標，以免整個請求因缺模式被拒。
+  const styleProfile = appliedStyle?.plan.styleProfile && mode === appliedStyle.plan.mode ? appliedStyle.plan.styleProfile : undefined;
+
+  // 套用後若鎖色或參考色與風格不同（手改、匯入鎖色、改用圖片或資料集），標示為自訂。
+  const styleCustomized = appliedStyle && (canonicalJson(Object.fromEntries(activeLocks)) !== canonicalJson(appliedStyle.plan.locks)
+    || canonicalJson(anchors) !== canonicalJson(appliedStyle.plan.anchors));
+
   const activeCandidate = palettes[inspected];
   const request = generation && inspected < generation.count ? generation.request : undefined;
   const activePair = activeCandidate && 'pairId' in activeCandidate ? activeCandidate : undefined;
   const activePalette = activeCandidate && ('pairId' in activeCandidate ? activeCandidate[editMode] : activeCandidate);
   const anchorMatch = activePalette && request?.seed === activePalette.seed && request.anchors?.length
     ? closestAnchor(activePalette.tokens.accent.hex, request.anchors) : undefined;
+  // 偏差一律以產生該批結果的請求目標對目前色值即時計算：編輯後隨之更新，不帶風格的新請求則不顯示任何分數。
+  const styleMatchFor = (palette: Palette, index: number) => {
+    const targets = generation && index < generation.count ? generation.request.styleProfile?.modes[palette.mode] : undefined;
+    return targets && matchStyle(targets, palette);
+  };
+  const activeStyle = activePalette && styleMatchFor(activePalette, inspected);
+  // 只對套用文件設定後生成的結果比對：同角色 HEX 相同為原色，不同為調整；文件沒有該模式的角色時整側為衍生。
+  const activeOriginals = activePalette && generation?.originals && inspected < generation.count
+    ? Object.entries(generation.originals[activePalette.mode] ?? {}) as [TokenRole, string][] : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
   const shownSegment = Math.min(segment, Math.max(compared.length - 1, 0));
   const visibleNumbers = view !== 'compare' ? (activeCandidate ? [inspected] : [])
@@ -523,6 +598,22 @@ export function App() {
                   {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <button type="button" onClick={reset}>{text('Reset')}</button>
                 </div>
+                <div className="style-entry">
+                  <StylePicker busy={busy} onApply={applyStyle} current={{
+                    mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
+                    projectActive: Boolean(integration),
+                  }} />
+                  <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
+                  {appliedStyle && <div className="actions">
+                    <p className="metadata" role="status">{'fileName' in appliedStyle.plan
+                      ? <>{text('Design:')} <span translate="no">{appliedStyle.plan.fileName}</span>{' · '}{text(designStrategyLabels[appliedStyle.plan.strategy])}</>
+                      : <>{text('Style:')} <span lang="zh-TW">{appliedStyle.plan.style.name}</span>
+                        {' · '}{text(appliedStyle.plan.approach === 'keep' ? 'Keep source colors' : appliedStyle.plan.approach === 'similar' ? 'Similar style' : 'Extend freely')}</>}
+                      {appliedStyle.plan.styleProfile && !styleProfile && <> · {text('Style targets are off in this theme mode')}</>}
+                      {styleCustomized && <> · <strong>{text('Customized')}</strong></>}</p>
+                    <button type="button" onClick={resetStyle}>{text('fileName' in appliedStyle.plan ? 'Clear design settings' : 'Reset style')}</button>
+                  </div>}
+                </div>
               </div>
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
                  <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
@@ -600,6 +691,7 @@ export function App() {
                     const samples = pair ? [candidate.dark, candidate.light] : [candidate];
                      const caption = `${text(pair ? 'Theme pair' : 'Palette')} ${index + 1}`;
                     const cardDecision = decisions.get(candidateKey(candidate));
+                    const cardStyle = samples.map((palette) => styleMatchFor(palette, index)).filter(Boolean);
                     return (
                       <div className="specimen" key={index} data-decision={cardDecision}>
                         <button type="button" aria-label={locale === 'zh-TW' ? `預覽${caption}${cardDecision ? `，${text(cardDecision)}` : ''}`
@@ -614,7 +706,9 @@ export function App() {
                           <span className="specimen-caption">{caption}</span>
                         </button>
                         <span className="specimen-result">{text(samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review')}
-                          {cardDecision && <> · <strong className="specimen-decision">{text(cardDecision === 'accepted' ? 'Accepted' : cardDecision === 'rejected' ? 'Rejected' : 'Saved')}</strong></>}</span>
+                          {cardDecision && <> · <strong className="specimen-decision">{text(cardDecision === 'accepted' ? 'Accepted' : cardDecision === 'rejected' ? 'Rejected' : 'Saved')}</strong></>}
+                          {cardStyle.map((match, side) => <span key={side}> · {match!.deviation === null ? text('Style not comparable')
+                            : `${text('Style deviation')} ${match!.deviation.toFixed(3)}`}</span>)}</span>
                         <label className="compare-choice"><input
                           type="checkbox" aria-label={locale === 'zh-TW' ? `比較候選 ${index + 1}` : `Compare candidate ${index + 1}`}
                           checked={compared.includes(index)}
@@ -703,12 +797,40 @@ export function App() {
                         <option value="dark">{text('Dark')}</option><option value="light">{text('Light')}</option>
                       </select>
                     </label>}
-                    {anchorMatch && <p className="metadata">{locale === 'zh-TW' ? '主色與參考色的距離' : 'Accent distance to'} <code>{anchorMatch.anchor}</code>: {anchorMatch.distance.toFixed(3)} ΔOK</p>}
                     {activePalette && <Inspector
                       key={`${runNumber}:${inspected}:${activePalette.mode}`}
                       palette={activePalette}
                       pair={activePair}
                       project={activeProject}
+                      summary={<>
+                        {activeStyle && <div className="table-scroll"><table className="style-deviation">
+                          <caption>{text('Style deviation')}: {activeStyle.deviation === null ? text('Style not comparable') : activeStyle.deviation.toFixed(3)}
+                            {' · '}{text('{count} targets compared').replace('{count}', String(activeStyle.evaluated))}</caption>
+                          <thead><tr><th scope="col">{text('Target')}</th><th scope="col">{text('Goal')}</th><th scope="col">{text('Actual')}</th><th scope="col">{text('Deviation')}</th></tr></thead>
+                          <tbody>
+                            {Object.entries(activeStyle.features).map(([feature, { target, actual, deviation }]) => <tr key={feature}>
+                              <th scope="row">{text(styleFeatureLabels[feature as StyleFeature])}</th>
+                              <td>{formatStyleValue(feature as StyleFeature, target)}</td><td>{formatStyleValue(feature as StyleFeature, actual)}</td><td>{deviation.toFixed(3)}</td>
+                            </tr>)}
+                            {Object.entries(activeStyle.skipped).map(([feature, reason]) => <tr key={feature}>
+                              <th scope="row">{text(styleFeatureLabels[feature as StyleFeature])}</th>
+                              <td colSpan={3}>{text(reason === 'neutral' ? 'Not compared: near-neutral color has no hue' : 'Not compared: value unavailable')}</td>
+                            </tr>)}
+                          </tbody>
+                        </table></div>}
+                        {activeOriginals && (activeOriginals.length === 0
+                          ? <p className="metadata">{text('Every role in this theme was generated; the document only guided it.')}</p>
+                          : <div className="table-scroll" tabIndex={0} role="region" aria-labelledby="design-origin-caption"><table className="design-origin">
+                            <caption id="design-origin-caption">{text('Document colors in this result')} · {text('Roles not listed were generated.')}</caption>
+                            <thead><tr><th scope="col">{text('Role')}</th><th scope="col">{text('Document')}</th><th scope="col">{text('Result')}</th><th scope="col">{text('Origin')}</th></tr></thead>
+                            <tbody>{activeOriginals.map(([role, hex]) => <tr key={role}>
+                              <th scope="row"><code translate="no">{role}</code></th><td><code translate="no">{hex}</code></td>
+                              <td><code translate="no">{activePalette.tokens[role].hex}</code></td>
+                              <td>{text(activePalette.tokens[role].hex === hex ? 'Document color' : 'Adjusted')}</td>
+                            </tr>)}</tbody>
+                          </table></div>)}
+                        {anchorMatch && <p className="metadata">{locale === 'zh-TW' ? '主色與參考色的距離' : 'Accent distance to'} <code>{anchorMatch.anchor}</code>: {anchorMatch.distance.toFixed(3)} ΔOK</p>}
+                      </>}
                       requestJson={request && (request.seed === activePalette.seed || (activePair?.strategy === 'independent' && `${request.seed}:${editMode}` === activePalette.seed)) ? canonicalJson(request) : undefined}
                       onEdit={(tokens) => {
                         const edited = buildPalette({ ...activePalette, strategy: 'manual' }, tokens);

@@ -163,6 +163,30 @@ export const exclusionSchema = z.array(fingerprintSchema);
 export const locksSchema = z.partialRecord(tokenRoleSchema, hexSchema);
 export type Locks = z.infer<typeof locksSchema>;
 
+// 風格特徵 v1：各項皆為選用目標，數值範圍即其可能值域；色相與色相距離以度表示。
+// 規則凍結於 v1，新增或改變特徵須升版，舊版讀取器會因 schemaVersion 拒絕而非默默忽略。
+export const styleFeatures = [
+  'backgroundHue', 'backgroundChroma', 'surfaceLightness', 'borderContrast', 'textContrast', 'accentChroma', 'accentHueDistance',
+] as const;
+export type StyleFeature = typeof styleFeatures[number];
+export const styleTargetsSchema = z.strictObject({
+  backgroundHue: z.number().min(0).lt(360).optional(),
+  backgroundChroma: z.number().min(0).max(0.4).optional(),
+  surfaceLightness: z.number().min(-1).max(1).optional(),
+  borderContrast: z.number().min(1).max(21).optional(),
+  textContrast: z.number().min(1).max(21).optional(),
+  accentChroma: z.number().min(0).max(0.4).optional(),
+  accentHueDistance: z.number().min(0).max(180).optional(),
+}).refine((targets) => Object.keys(targets).length > 0, { message: 'Provide at least one target.' });
+export const styleProfileSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  modes: z.partialRecord(modeSchema, styleTargetsSchema).refine(
+    (modes) => Object.keys(modes).length > 0, { message: 'Provide targets for at least one mode.' },
+  ),
+});
+export type StyleProfile = z.infer<typeof styleProfileSchema>;
+export type StyleTargets = NonNullable<StyleProfile['modes']['dark']>;
+
 export const requestSchema = z.strictObject({
   schemaVersion: z.literal(1),
   seed: z.string().min(1),
@@ -177,6 +201,7 @@ export const requestSchema = z.strictObject({
   exclude: exclusionSchema.optional(),
   minDistance: z.number().min(0).default(0.06),
   integration: integrationProfileSchema.optional(),
+  styleProfile: styleProfileSchema.optional(),
 });
 export const pairingSchema = z.enum(['paired', 'independent']);
 export const themeRequestSchema = z.discriminatedUnion('mode', [
@@ -220,10 +245,27 @@ const diagnosticsSchema = z.strictObject({
     returned: z.int().nonnegative(),
     warnings: z.array(z.string()),
 });
+// 風格比較報告與色票分開保存：分數不進 token hash 或歷史 fingerprint，憑 id、模式與 token hash 對回色票。
+const styleFeatureSchema = z.enum(styleFeatures);
+const styleMatchSchema = z.strictObject({
+  id: idSchema, mode: modeSchema, tokenHash: tokenHashSchema,
+  evaluated: z.int().nonnegative(),
+  deviation: z.number().min(0).max(1).nullable(),
+  features: z.partialRecord(styleFeatureSchema, z.strictObject({ target: z.number(), actual: z.number(), deviation: z.number().min(0).max(1) })),
+  skipped: z.partialRecord(styleFeatureSchema, z.enum(['neutral', 'missing'])),
+  reason: z.string().optional(),
+});
+export const styleReportSchema = z.strictObject({
+  schemaVersion: z.literal(1), profileHash: tokenHashSchema, palettes: z.array(styleMatchSchema),
+});
+export type StyleReport = z.infer<typeof styleReportSchema>;
+export type StyleReportEntry = z.infer<typeof styleMatchSchema>;
+
 export const resultSchema = z.strictObject({
   palettes: z.array(paletteSchema),
   diagnostics: diagnosticsSchema,
   integration: integrationReportSchema.optional(),
+  style: styleReportSchema.optional(),
 });
 
 export const pairDiagnosticsSchema = z.strictObject({
@@ -283,6 +325,19 @@ export class ContractError extends Error {
   }
 }
 
+// 風格設定檔單獨讀取時的入口；欄位錯誤以 zod 路徑指明，呼叫端回傳輸入錯誤而不退回一般生成。
+export function parseStyleProfile(input: unknown): StyleProfile {
+  const parsed = styleProfileSchema.safeParse(input);
+  if (!parsed.success) throw new ContractError('INVALID_INPUT', z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
+// 請求的每個模式都必須有目標；缺一側就無法比較，直接拒絕而不是只排序其中一側。
+function requireStyleModes(profile: StyleProfile | undefined, modes: readonly Mode[]) {
+  const missing = profile && modes.find((mode) => !profile.modes[mode]);
+  if (missing) throw new ContractError('INVALID_INPUT', `Style profile has no targets for ${missing}.`);
+}
+
 // 專案設定可用於驗證及匯出，不必為了讀取設定建立生成請求。
 export function parseIntegrationProfile(input: unknown): IntegrationProfile {
   const parsed = integrationProfileSchema.safeParse(input);
@@ -320,6 +375,7 @@ export function parseExplorationRequest(input: unknown): ExplorationRequest {
   if (parsed.data.integration && !parsed.data.integration.modes[parsed.data.mode]) {
     throw new ContractError('INVALID_INPUT', `Project profile does not apply to ${parsed.data.mode}.`);
   }
+  requireStyleModes(parsed.data.styleProfile, [parsed.data.mode]);
   return parsed.data;
 }
 
@@ -334,5 +390,6 @@ export function parseThemeRequest(input: unknown): ThemeRequest {
   if (parsed.data.mode === 'both' && parsed.data.pairing === 'independent' && parsed.data.anchors?.length) {
     throw new ContractError('INVALID_INPUT', 'Shared anchors require paired mode.');
   }
+  requireStyleModes(parsed.data.styleProfile, parsed.data.mode === 'both' ? ['dark', 'light'] : [parsed.data.mode]);
   return parsed.data;
 }
