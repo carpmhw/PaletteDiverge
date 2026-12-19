@@ -1,10 +1,12 @@
 # 風格參考範例
 
-共 30 種風格：下方原十組取自社群整理的設計語言圖鑑，另 20 組取自 [VoltAgent/awesome-design-md](SOURCES.md)（MIT，固定版本）。完整清單、建議配方與出處在 [`catalog.json`](catalog.json)（格式見 [`CATALOG.md`](CATALOG.md)）；舊的 [`index.json`](index.json) 只列原十組，維持不變。
+現行共 30 種風格，全部取自 [VoltAgent/awesome-design-md](SOURCES.md)（MIT，固定版本）：原十組沿用 ID 與名稱重新取材，另 20 組為第六期新增。完整清單、建議配方與出處在 [`catalog.json`](catalog.json)（格式見 [`CATALOG.md`](CATALOG.md)）。原十組的舊配方來自未標示授權的社群圖鑑，保留在本機相容版（下一節）；舊的 [`index.json`](index.json) 只列這些舊配方，維持不變。
 
 `style-profile.json` 是由 `deep-teal-data` 來源原色算出的風格特徵範例，可直接傳給 `generate --style-profile`。啟用前後的足額率、組內距離與偏差見 [`STYLE-PROFILES.md`](STYLE-PROFILES.md)。
 
-## 原十組
+## 舊十組（本機相容版）
+
+這十組的原版與建議版來自未標示授權的社群圖鑑，現行版已改用 awesome-design-md 重新製作（見下方「現行三十組」）。舊配方原樣保留供重現：目錄、[`index.json`](index.json) 與以下指令都不變，同一引擎與參數會得到相同的 HEX、雜湊、順序與組數。機器可讀的條目在 [`legacy-catalog.json`](legacy-catalog.json)（格式同 `catalog.json`），量測在 [`legacy-quality-report.json`](legacy-quality-report.json)；相容索引只留在本機，不會進入 Explorer 建置。
 
 原十組是常見產品設計語言的起點配色。每組原本只有背景、卡片、邊框與強調 4 色；這裡把它們拆成 `generate` 可以直接讀的鎖色（`--locks`）與參考色（`--anchors`），其餘角色由引擎補齊並驗證對比。名稱只描述風格，不代表任何品牌的官方配色。
 
@@ -48,12 +50,22 @@ node apps/cli/src/index.ts generate --mode dark --seed 20261211 --count 3 \
 2. 有 `anchors.json` 的組：展開「色彩資料集工具」，以「匯入色彩資料集」選 `anchors.json`，確認出處後按「套用資料集參考色」。
 3. 種子填 `20261211`、結果數填表中組數，再生成。
 
-## 新增二十組
+## 現行三十組
 
-每組資料夾都有 `locks.json` 與 `anchors.json`（參考色檔的 `source` 標明衍生出處），用法與原十組相同。來源文件、擷取的原色與授權範圍見 [`SOURCES.md`](SOURCES.md)；為什麼鎖定或改用參考色寫在 `catalog.json` 的 `rationale`。
+每組資料夾都有 `locks.json` 與 `anchors.json`（參考色檔的 `source` 標明衍生出處），用法與舊十組相同。原十組的現行版放在 `refreshed/<id>/`，不引用舊資料夾。來源文件、擷取的原色與授權範圍見 [`SOURCES.md`](SOURCES.md)；為什麼鎖定或改用參考色寫在 `catalog.json` 的 `rationale`。
 
 | 目錄 | 模式 | 風格與場景 | 強調色 | seed／組數 |
 | --- | --- | --- | --- | --- |
+| [`precise-dark`](refreshed/precise-dark/) | dark | 精密暗黑：開發者工具、專案追蹤等資訊密集的深色產品介面 | 鎖定 `#5e6ad2` | 20261211／2 |
+| [`monochrome`](refreshed/monochrome/) | dark | 極致黑白：作品集、發表頁等以黑白對比為主的深色頁面 | 鎖定 `#fcfdff` | 20261211／2 |
+| [`fintech-grid`](refreshed/fintech-grid/) | light | 金融精密：金融、支付後台等冷色淺底與網格線介面 | 鎖定 `#533afd` | 20261211／2 |
+| [`warm-document`](refreshed/warm-document/) | light | 溫潤文檔：筆記、文件、知識庫等長文閱讀介面 | 參考 `#5645d4` | 20261211／3 |
+| [`airy-gallery`](refreshed/airy-gallery/) | light | 光感留白：產品展示、畫廊等大量留白的淺色頁面 | 鎖定 `#0066cc` | 20261211／2 |
+| [`industrial-hardware`](refreshed/industrial-hardware/) | light | 工業硬體：硬體產品、工具類介面的陽極鋁灰與功能橙 | 鎖定 `#d74100` | 20261211／2 |
+| [`dark-glass`](refreshed/dark-glass/) | dark | 效率毛玻璃：啟動器、指令面板等深炭底與珊瑚強調的工具 | 鎖定 `#ff6161` | 20261211／2 |
+| [`dot-matrix`](refreshed/dot-matrix/) | dark | 點陣機械：硬體品牌、極簡工具等啞黑底單點紅介面 | 鎖定 `#da291c` | 20261211／2 |
+| [`mood-pastel`](refreshed/mood-pastel/) | light | 情緒色彩：健康、生活風格等霧紫柔彩的淺色介面 | 鎖定 `#7b3ff2` | 20261211／2 |
+| [`swiss-functional`](refreshed/swiss-functional/) | light | 功能主義：編輯、檔案類等淺灰底墨黑線條與信號紅的介面 | 鎖定 `#e60000` | 20261211／2 |
 | [`emerald-platform`](emerald-platform/) | light | 翡翠平台：資料庫、後端平台等白底近黑字、單一翠綠行動鈕的開發者工具 | 參考 `#3ecf8e` | 20261211／3 |
 | [`deep-teal-data`](deep-teal-data/) | dark | 深青資料庫：資料庫雲服務等深青底、亮綠膠囊按鈕的深色介面 | 鎖定 `#00ed64` | 20261211／2 |
 | [`immersive-audio`](immersive-audio/) | dark | 沉浸音訊：音樂、串流播放器等近黑底、單一亮綠功能色的媒體介面 | 參考 `#1ed760` | 20261211／3 |

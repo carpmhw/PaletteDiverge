@@ -1,6 +1,6 @@
 # 風格資料庫格式（catalog v1）
 
-[`catalog.json`](catalog.json) 是擴充後的風格資料庫。舊的 [`index.json`](index.json) 與原十組資料夾保持原樣，既有指令與匯入方式不必遷移；新消費端改讀 `catalog.json`。結構由 `@palettediverge/palette-schema/references` 的 `parseReferenceCatalog` 驗證，檔案存在與鎖色內容由 `scripts/reference-catalog.ts` 的 `loadReferenceCatalog` 檢查。
+[`catalog.json`](catalog.json) 是現行風格資料庫。舊的 [`index.json`](index.json) 與原十組舊資料夾保持原樣，既有指令與匯入方式不必遷移；新消費端改讀 `catalog.json`。原十組的舊條目移到本機相容索引 [`legacy-catalog.json`](legacy-catalog.json)，格式相同、分開解析，避免同 ID、模式與版本碰撞；相容索引不得含可打包的來源，永不進入建置。結構由 `@palettediverge/palette-schema/references` 的 `parseReferenceCatalog` 驗證，檔案存在與鎖色內容由 `scripts/reference-catalog.ts` 的 `loadReferenceCatalog` 檢查。
 
 ## 結構
 
@@ -8,9 +8,12 @@
 {
   "schemaVersion": 1,
   "sources": [ /* 來源紀錄 */ ],
-  "styles": [ /* 風格 */ ]
+  "styles": [ /* 風格 */ ],
+  "legacy": { "catalog": "legacy-catalog.json", "replaced": [ /* 已替換的風格 ID */ ] }
 }
 ```
+
+`legacy` 可省略：指向本機相容索引，`replaced` 列出現行版已替換、舊配方仍可在相容索引重現的風格 ID，每個 ID 都必須存在於現行 `styles`。
 
 ### 來源（`sources[]`）
 
@@ -50,7 +53,7 @@
 
 ## 品質報告
 
-[`quality-report.json`](quality-report.json) 記錄每個配方的量測結果，以 `id`＋`version`＋`mode` 對應 catalog：
+[`quality-report.json`](quality-report.json) 記錄現行索引每個配方的量測結果，以 `id`＋`version`＋`mode` 對應 catalog；相容索引另寫 [`legacy-quality-report.json`](legacy-quality-report.json)，兩份不混算：
 
 - `published`：建議 seed 的組數、鎖色是否保留、所有色對是否合格、組內最小距離，主色按鈕各狀態的實際前景／背景／比值／門檻（`interaction`），以及文字三階與主色／危險色距離（`readability`）。
 - `sourceAccent`：直接鎖定來源強調色時，引擎補出的預設、懸停、按下狀態分別配白字、黑字與對卡片的比值，用來說明鎖色失敗出在哪個狀態。
@@ -69,4 +72,4 @@ corepack pnpm check:references
 corepack pnpm check:references --write
 ```
 
-日常的 `corepack pnpm test` 只跑每個配方的建議 seed（`tests/contracts/reference-catalog.test.ts`）與原十組舊輸出金樣（`tests/contracts/reference-examples.test.ts`，比對 `tests/fixtures/reference-golden.json`）；完整矩陣在交付前另跑。
+日常的 `corepack pnpm test` 只跑每個配方的建議 seed（`tests/contracts/reference-catalog.test.ts`）、原十組舊輸出金樣（`tests/contracts/reference-examples.test.ts`，比對 `tests/fixtures/reference-golden.json`）與相容索引金樣（`tests/contracts/legacy-references.test.ts`，比對 `tests/fixtures/legacy-reference-golden.json`）；完整矩陣在交付前另跑。
