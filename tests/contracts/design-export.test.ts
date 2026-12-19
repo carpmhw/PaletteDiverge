@@ -103,10 +103,34 @@ describe('DESIGN.md 用途說明', () => {
     const project = inspectProjectPalette(palette, parseIntegrationProfile(split));
     const design = renderDesign(palette, undefined, [project]);
     const accentText = project.derivedTokens!.accentText!;
-    expect(design).toContain(`- \`accentText\` \`${accentText}\` — Accent-colored text; use it instead of the accent fill for text.`);
+    expect(design).toContain(`- \`accentText\` \`${accentText}\` — Accent-colored text. Use it instead of the accent fill for text on \`surface\`.`);
     expect(design).toMatch(/`accentText` .*Text on `surface`: \d\.\d\d \(needs 4\.5\) Pass/);
-    expect(design).toMatch(/- `accent` .*Project: fill only on `surface` \(\d\.\d\d, text needs 4\.5\); use `accentText` for text\./);
+    expect(design).toMatch(/- `accent` .*Project: fill only on `surface` \(\d\.\d\d, text needs 4\.5\)\. Use `accentText` for text on `surface`\./);
     expect(design).toContain('- Checked against the current HEX values:');
+  });
+
+  it('衍生文字色只在通過的底色推薦，未通過與未涵蓋的底色分開說明', () => {
+    const set = (role: 'background' | 'surface' | 'accent', hex: string) => ({ [role]: { ...dark.tokens[role], hex } });
+    const palette = restorePalette({ ...dark, tokens: { ...dark.tokens, ...set('background', '#111111'), ...set('surface', '#eeeeee'), ...set('accent', '#5385c8') } });
+    const project = inspectProjectPalette(palette, parseIntegrationProfile({ schemaVersion: 1, modes: { dark: {
+      textUsage: { accent: ['background', 'surface'] }, accentUsage: 'split' } } }));
+    expect(project.derivedTokens!.accentText).toBe('#5385c8');
+    const surfaceCheck = project.checks.find(({ id }) => id === 'textUsage.accentText.surface')!;
+    expect(surfaceCheck.ratio).toBeGreaterThan(3.25);
+    expect(surfaceCheck.ratio).toBeLessThan(3.26);
+    const lines = renderDesign(palette, undefined, [project]).split('\n');
+    const accentText = lines.find((entry) => entry.startsWith('- `accentText` '))!;
+    expect(accentText).toContain('Use it instead of the accent fill for text on `background`.');
+    expect(accentText).toContain('Not for ordinary text on `surface`.');
+    expect(accentText).toContain('Text use on `surfaceRaised`, `surfaceHover`: not verified.');
+    expect(accentText).toContain('Text on `surface`: 3.25 (needs 4.5) Fail');
+    const accent = lines.find((entry) => entry.startsWith('- `accent` '))!;
+    expect(accent).toContain('Use `accentText` for text on `background`.');
+    expect(accent).toContain('No verified text color on `surface`; not for ordinary text there.');
+    for (const line of [accent, accentText]) {
+      expect(line).not.toMatch(/for text\.(?! on)|use `accentText` for text\./);
+      expect(line).not.toContain('instead of the accent fill for text;');
+    }
   });
 
   it('缺乏專案證據、報告過期或未涵蓋此模式時，專案用途標示未驗證', () => {
@@ -120,6 +144,7 @@ describe('DESIGN.md 用途說明', () => {
     expect(uncovered).toContain('- Not verified: the project settings have no rules for light.');
     for (const design of [missing, stale, uncovered]) {
       expect(design.split('\n').find((entry) => entry.startsWith('- `accent` '))).toContain('Text use: not verified; checked only as a fill.');
+      expect(design).not.toMatch(/Use (it|`accentText`) /);
     }
   });
 });
@@ -140,7 +165,11 @@ describe('雙主題 DESIGN.md', () => {
     const checked = renderPairDesign(pair, project);
     const [darkPart, lightPart] = checked.split('\n## Light\n');
     expect(darkPart).toContain('`accentText` `');
+    expect(darkPart).toContain('instead of the accent fill for text on `surface`.');
     expect(lightPart).toContain('- Not verified: the project settings have no rules for light.');
+    // 淺色側沒有專案檢查，不得引用深色側的通過結果。
+    expect(lightPart.split('\n## Role comparison\n')[0]).not.toMatch(/Use (it|`accentText`) /);
+    expect(lightPart.split('\n').find((entry) => entry.startsWith('- `accent` '))).toContain('Text use: not verified; checked only as a fill.');
   });
 });
 
