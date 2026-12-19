@@ -4,7 +4,7 @@ import { syncReleaseVersions } from '../../scripts/sync-release-versions.ts';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { publishedRelease, releaseBranchUpdate } from '../../scripts/prepare-release.ts';
+import { prepareArtifacts, publishedRelease, releaseBranchUpdate } from '../../scripts/prepare-release.ts';
 
 describe('發佈版號建議', () => {
   it.each([
@@ -81,4 +81,70 @@ it('同步所有工作區版號而不重寫其他欄位或鎖檔，重跑不產�
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+describe('版本準備同步配方品質報告', () => {
+  const report = 'examples/references/quality-report.json';
+  // 以假執行器取代子程序：記錄呼叫順序，回應版本查詢與乾淨的 git 狀態；fail 指定要失敗的指令。
+  function setup(fail?: string) {
+    const root = mkdtempSync(join(tmpdir(), 'palette-prepare-'));
+    writeFileSync(join(root, 'package.json'), '{\n  "version": "4.13.0"\n}\n');
+    const calls: string[] = [];
+    let version = '4.13.0';
+    const run = (executable: string, args: string[]) => {
+      const command = [executable, ...args].join(' ');
+      calls.push(command);
+      if (fail && command.startsWith(fail)) throw new Error(`${command} failed`);
+      if (command.startsWith('pnpm -r list')) return JSON.stringify([{ path: root }]);
+      if (command.includes('--version --json')) {
+        version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+        return JSON.stringify({ skillVersion: version, engineVersion: version });
+      }
+      return '';
+    };
+    return { root, calls, run };
+  }
+
+  it.each([['自動建議', '4.14.0'], ['人工覆寫', '5.0.0']])('%s的版本在暫存前重建並比對品質報告', (_, version) => {
+    const { root, calls, run } = setup();
+    try {
+      prepareArtifacts(version, run);
+      const rebuild = calls.indexOf('pnpm check:references --write');
+      expect(rebuild).toBeGreaterThan(calls.indexOf('pnpm skill:check'));
+      expect(calls[rebuild + 1]).toBe('pnpm check:references');
+      const staged = calls.find((call) => call.startsWith('git add'))!;
+      expect(calls.indexOf(staged)).toBeGreaterThan(rebuild + 1);
+      expect(staged.split(' ')).toContain(report);
+      expect(staged.split(' ')).toContain(join(root, 'package.json'));
+      expect(calls).toContain('git status --porcelain --untracked-files=normal');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['pnpm check:references --write', 'pnpm check:references'])('%s 失敗時中止，不暫存任何檔案', (failing) => {
+    const { root, calls, run } = setup(failing);
+    try {
+      expect(() => prepareArtifacts('4.14.0', run)).toThrow('failed');
+      expect(calls.some((call) => call.startsWith('git add'))).toBe(false);
+      if (failing.endsWith('--write')) expect(calls).not.toContain('pnpm check:references');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('同版本重跑走相同步驟，只差已同步的 manifest', () => {
+    const { root, calls, run } = setup();
+    try {
+      prepareArtifacts('4.14.0', run);
+      const first = [...calls];
+      calls.length = 0;
+      prepareArtifacts('4.14.0', run);
+      const strip = (list: string[]) => list.map((call) => call.replace(` ${join(root, 'package.json')}`, ''));
+      expect(strip(calls)).toEqual(strip(first));
+      expect(calls.find((call) => call.startsWith('git add'))).not.toContain(join(root, 'package.json'));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

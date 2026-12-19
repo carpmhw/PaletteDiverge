@@ -237,6 +237,6 @@ tests/contracts/、tests/e2e/  Vitest 契約測試、Playwright 驗收
 
 ## 發佈
 
-1. **準備版本**：合入 `main` 後，[Prepare release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/prepare-release.yml) 依 Conventional Commits 維護發佈 PR（`fix` 升修訂、`feat` 升次版、`!`／`BREAKING CHANGE` 升主版），並同步版號、重建 Skill。合併 PR 即核准版本；不要直接修改 `release/next`。
+1. **準備版本**：合入 `main` 後，[Prepare release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/prepare-release.yml) 依 Conventional Commits 維護發佈 PR（`fix` 升修訂、`feat` 升次版、`!`／`BREAKING CHANGE` 升主版），並同步版號、重建 Skill，再以新版引擎重建 `examples/references/quality-report.json` 並執行 `check:references` 比對。任一配方的建議 seed 不足額、鎖色改變或必要對比失敗，或重建後比對不符時，就不更新發佈 PR。合併 PR 即核准版本；不要直接修改 `release/next`。
 2. **正式發佈**：確認該 `main` 提交已通過 CI，手動執行 [Publish release](https://github.com/carpmhw/PaletteDiverge/actions/workflows/release.yml)（`tag` 留空）。工作流程建立 tag 與 Release，接著部署 Pages，並把 tag 帶回 `dev`。
 3. **失敗處理**：重跑同一次 workflow 會沿用既有 tag，不移動 tag；部署失敗時 Release 保留，修正後重新部署同一 tag；帶回 `dev` 衝突時在本機 `git merge vX.Y.Z` 解決後推送。
