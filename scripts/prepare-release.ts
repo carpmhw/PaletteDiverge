@@ -52,7 +52,8 @@ const runCommand: Run = (executable, args) => streamed.includes(args[0])
   : output(executable, ...args);
 
 // 產物範圍只含 pnpm 工作區 manifest、現有 Skill 產物與配方品質報告，避免意外納入其他檔案。
-// 品質報告以提案版本的引擎重建後再完整比對；任一步失敗即拋出，不暫存、不提交也不推送。
+// 品質報告以提案版本的引擎重建後再完整比對；現行與相容索引的兩份報告都記錄引擎版本，一併暫存。
+// 任一步失敗即拋出，不暫存、不提交也不推送。
 // run 只為隔離測試注入，正式流程一律用實際子程序。
 export function prepareArtifacts(version: string, run: Run = runCommand): void {
   const workspaces: { path: string }[] = JSON.parse(run('pnpm', ['-r', 'list', '--depth', '-1', '--json']));
@@ -65,7 +66,7 @@ export function prepareArtifacts(version: string, run: Run = runCommand): void {
   run('pnpm', ['check:references']);
   const generated = ['scripts/color-explore.mjs', 'manifest.json', 'THIRD-PARTY-LICENSES.txt', 'LICENSE', 'assets/preview-template.html', 'assets/preview-pairs.json']
     .map((file) => `skills/color-exploration/${file}`);
-  run('git', ['add', '--', ...manifests, ...generated, 'examples/references/quality-report.json']);
+  run('git', ['add', '--', ...manifests, ...generated, 'examples/references/quality-report.json', 'examples/references/legacy-quality-report.json']);
   if (run('git', ['status', '--porcelain', '--untracked-files=normal']).split('\n').some((line) => line && line[1] !== ' ')) {
     throw new Error('Version preparation produced unexpected files.');
   }

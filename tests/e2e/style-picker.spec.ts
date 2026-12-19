@@ -62,9 +62,9 @@ test('窄畫面以鍵盤篩選、切換語言後取消，既有輸入與結果�
   await entry.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Style references' });
-  await expect(dialog.getByText('20 styles', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('30 styles', { exact: true })).toBeVisible();
   await dialog.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('dark');
-  await expect(dialog.getByText('6 styles', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('10 styles', { exact: true })).toBeVisible();
   await dialog.getByLabel('Purpose or name').fill('no-such-style');
   await expect(dialog.getByRole('status')).toHaveText('No styles match these filters. Clear the search or choose All modes.');
   await expect(dialog.getByRole('button', { name: 'Apply style' })).toBeDisabled();
@@ -261,6 +261,59 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
   await expect(dialog.getByLabel(/Switch the theme mode/)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.screenshot({ path: test.info().outputPath('style-picker-desktop.png'), fullPage: true });
+});
+
+test('重新取材的原十組：三種套用方式都與 CLI 一致，跨文件來源逐色標示', async ({ page }) => {
+  const external = await isolate(page);
+  await page.goto('/');
+  const path = 'refreshed/dot-matrix';
+
+  let dialog = await openStyle(page, 'dot-matrix');
+  await expect(dialog.getByText(/Source: VoltAgent\/awesome-design-md @ f263c87 · License: MIT/)).toBeVisible();
+  await expect(dialog.getByRole('row', { name: /primary.*accent.*#da291c.*Locked/ })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Apply style' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('2 of 2 palettes found.')).toBeVisible();
+  await expectCliMatch(page, ['--mode', 'dark', '--seed', '20261211', '--count', '2',
+    '--locks', `${references}${path}/locks.json`, '--anchors', `${references}${path}/anchors.json`], 'dot-matrix-keep', {
+    mode: 'dark', seed: '20261211', count: 2, candidates: 512,
+    locks: await json(`${path}/locks.json`), anchors: (await json(`${path}/anchors.json`)).colors,
+  });
+
+  dialog = await openStyle(page, 'dot-matrix');
+  await dialog.getByLabel('Extend freely').check();
+  await dialog.getByRole('button', { name: 'Apply style' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('2 of 2 palettes found.')).toBeVisible();
+  const anchors = test.info().outputPath('dot-matrix-primary.json');
+  await writeFile(anchors, JSON.stringify(['#da291c']));
+  await expectCliMatch(page, ['--mode', 'dark', '--seed', '20261211', '--count', '2', '--anchors', anchors], 'dot-matrix-extend', {
+    mode: 'dark', seed: '20261211', count: 2, anchors: ['#da291c'],
+  });
+
+  dialog = await openStyle(page, 'dot-matrix');
+  await dialog.getByRole('radio', { name: 'Similar style' }).check();
+  await dialog.getByRole('button', { name: 'Apply style' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('2 of 2 palettes found.')).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await page.getByText('Generation parameters').click();
+  const { styleProfile } = JSON.parse(await page.locator('.parameters pre').innerText());
+  // 收合生成參數，讓 expectCliMatch 自行展開讀取同一份請求。
+  await page.getByText('Generation parameters').click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const profile = test.info().outputPath('dot-matrix-style.json');
+  await writeFile(profile, JSON.stringify(styleProfile));
+  await expectCliMatch(page, ['--mode', 'dark', '--seed', '20261211', '--count', '2', '--style-profile', profile], 'dot-matrix-similar', {
+    mode: 'dark', seed: '20261211', count: 2, styleProfile,
+  });
+
+  // 工業硬體跨文件：主色列標出第二來源，原值為 zapier 的 #ff4f00，鎖定的是推導後的 #d74100。
+  dialog = await openStyle(page, 'industrial-hardware');
+  await expect(dialog.getByRole('row', { name: /primary（zapier）.*accent.*#ff4f00/ })).toBeVisible();
+  await expect(dialog.getByText(/#d74100/).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(external).toEqual([]);
 });
 
 test('已載入的專案設定不涵蓋目標模式時阻擋套用，合法單側與雙主題不受影響', async ({ page }) => {

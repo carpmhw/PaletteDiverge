@@ -2,12 +2,6 @@
   "schemaVersion": 1,
   "sources": [
     {
-      "id": "community-atlas",
-      "title": "社群整理的科技產品設計語言圖鑑",
-      "license": "未標示",
-      "note": "原十組的來源，原文件未標示授權，也沒有保存網址與版本；這裡只保留背景、卡片、邊框、強調等色值事實，不改掛其他授權。"
-    },
-    {
       "id": "awesome-design-md",
       "title": "VoltAgent/awesome-design-md",
       "url": "https://github.com/VoltAgent/awesome-design-md",
@@ -24,81 +18,111 @@
       "name": "精密暗黑",
       "scenario": "開發者工具、專案追蹤等資訊密集的深色產品介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/linear.app/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#08090a",
-          "role": "background"
+          "role": "background",
+          "name": "canvas",
+          "hex": "#010102"
         },
         {
-          "name": "卡片",
-          "hex": "#141517",
-          "role": "surface"
+          "role": "surface",
+          "name": "surface-1",
+          "hex": "#0f1011"
         },
         {
-          "name": "邊框",
-          "hex": "#26272b",
-          "role": "borderSubtle"
+          "role": "surfaceRaised",
+          "name": "surface-2",
+          "hex": "#141516"
         },
         {
-          "name": "強調",
-          "hex": "#5e6ad2",
-          "role": "accent"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#23252a"
+        },
+        {
+          "role": "borderInteractive",
+          "name": "hairline-strong",
+          "hex": "#34343a"
+        },
+        {
+          "role": "text",
+          "name": "ink",
+          "hex": "#f7f8f8"
+        },
+        {
+          "role": "textMuted",
+          "name": "ink-muted",
+          "hex": "#d0d6e0"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#5e6ad2"
+        },
+        {
+          "role": "accentHover",
+          "name": "primary-hover",
+          "hex": "#828fff"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "dark",
-          "path": "precise-dark",
-          "locks": "locks.json",
-          "anchors": "anchors.json",
-          "accentStrategy": "anchor",
-          "primary": "#5e6ad2",
-          "seed": "20261211",
-          "count": 3,
-          "rationale": "原強調色配白字或黑字無法讓預設、懸停、按下三種狀態同時達 4.5:1，鎖定時 512 個候選全數淘汰，因此改用參考色保留色相與彩度、由引擎調整亮度。代價是強調色變成亮紫 #b2c1ff，與原色差距大。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "dark",
-          "path": "precise-dark/suggested",
+          "path": "refreshed/precise-dark",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#5e6ad2",
           "seed": "20261211",
           "count": 2,
-          "rationale": "實測 #5e6ad2 配白字 4.69:1，預設狀態合格；失敗的是深色模式下引擎把懸停、按下提亮為 #7180ea、#6e7ce6，白字只剩 3.51:1、3.69:1；黑字則在預設狀態只有 4.46:1，所以沒有任何一種文字色能同時通過三種狀態。改為鎖定原色並把懸停、按下改成略暗的同色相，白字在三種狀態都過 4.5:1、對卡片都過 3:1。四色加三個狀態全鎖後候選差異只剩次色與文字，組數降為 2，換種子足額率也較低。",
+          "rationale": "取 linear.app 的近黑三層（canvas、surface-1、hairline）與靛紫 primary。#5e6ad2 配白字 4.70:1、對卡片 4.05:1，預設狀態合格；原文件的懸停色 #828fff 配白字只有 2.87:1，引擎補出的提亮狀態也不合格，因此鎖定原主色並以同色相略暗的懸停、按下取代。改用參考色雖可出 3 組，但主色會變成淺藍紫 #b2c1ff，失去靛紫。",
           "adjustments": [
             {
-              "role": "accent",
-              "from": null,
-              "to": "#5e6ad2",
-              "reason": "保留原強調色，不再交由引擎改亮度。"
-            },
-            {
               "role": "accentHover",
-              "from": null,
+              "from": "#828fff",
               "to": "#5964cb",
-              "reason": "OKLCH 亮度 -0.02，白字 5.11:1、對卡片 3.58:1。"
+              "reason": "原懸停色配白字 2.87:1；改為原主色 OKLCH 亮度 -0.02，白字 5.11:1、對卡片 3.73:1。"
             },
             {
               "role": "accentActive",
               "from": null,
               "to": "#535ec5",
-              "reason": "OKLCH 亮度 -0.04，白字 5.56:1、對卡片 3.28:1。"
+              "reason": "原文件未提供按下色；亮度 -0.04，白字 5.56:1、對卡片 3.42:1。"
             },
             {
-              "role": "onAccent",
-              "from": null,
-              "to": "#ffffff",
-              "reason": "原設計為白字；三種狀態都合格。"
+              "role": "surfaceRaised",
+              "from": "#141516",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；與卡片只差約 0.01 亮度，由引擎產生可辨識的層次。"
+            },
+            {
+              "role": "borderInteractive",
+              "from": "#34343a",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依互動邊框對比產生。"
+            },
+            {
+              "role": "text",
+              "from": "#f7f8f8",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 2 個足額（未鎖 5 個）。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#d0d6e0",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
             }
-          ],
-          "primary": "#5e6ad2"
+          ]
         }
       ]
     },
@@ -107,54 +131,78 @@
       "name": "極致黑白",
       "scenario": "作品集、發表頁等以黑白對比為主的深色頁面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/resend/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#000000",
-          "role": "background"
+          "role": "background",
+          "name": "canvas",
+          "hex": "#000000"
         },
         {
-          "name": "卡片",
-          "hex": "#0a0a0a",
-          "role": "surface"
+          "role": "surface",
+          "name": "surface-card",
+          "hex": "#0a0a0c"
         },
         {
-          "name": "邊框",
-          "hex": "#262626",
-          "role": "borderSubtle"
+          "role": "surfaceRaised",
+          "name": "surface-elevated",
+          "hex": "#101012"
         },
         {
-          "name": "強調",
-          "hex": "#ffffff",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#fcfdff"
+        },
+        {
+          "role": "textMuted",
+          "name": "mute",
+          "hex": "#a1a4a5"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#fcfdff"
+        },
+        {
+          "role": "onAccent",
+          "name": "primary-on",
+          "hex": "#000000"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "dark",
-          "path": "monochrome",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#ffffff",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "白色主鈕配黑字 21:1，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "dark",
-          "path": "monochrome",
+          "path": "refreshed/monochrome",
           "locks": "locks.json",
+          "anchors": "anchors.json",
           "accentStrategy": "lock",
-          "primary": "#ffffff",
+          "primary": "#fcfdff",
           "seed": "20261211",
           "count": 2,
-          "rationale": "保留原值。換種子不足的原因是組內距離：四色全鎖後候選只剩次色與文字不同，多數候選彼此距離低於 0.06，並非對比淘汰（每個種子仍有四百多個合格候選）。試過放開卡片色可讓 seed 1–20 全數足額，但卡片會出現青綠、墨綠等彩色，破壞黑白風格；調整 harmony 也只小幅改善，因此不採用。",
-          "adjustments": []
+          "rationale": "取 resend 的純黑 canvas 與冷白 ink、primary：冷白主色配黑字 20.63:1，三種狀態都合格，直接鎖定。卡片 #0a0a0c 與純黑只差 1.06:1，一併鎖定時 seed 1–20 只有 4 個足額；改由引擎產生卡片後為 19 個。",
+          "adjustments": [
+            {
+              "role": "surface",
+              "from": "#0a0a0c",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；對純黑 1.06:1，鎖定後懸停與互動邊框難以合格。"
+            },
+            {
+              "role": "surfaceRaised",
+              "from": "#101012",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依卡片產生。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#a1a4a5",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
+            }
+          ]
         }
       ]
     },
@@ -163,62 +211,83 @@
       "name": "金融精密",
       "scenario": "金融、支付後台等冷色淺底與網格線介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/stripe/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#f6f9fc",
-          "role": "background"
+          "role": "background",
+          "name": "canvas-soft",
+          "hex": "#f6f9fc"
         },
         {
-          "name": "卡片",
-          "hex": "#ffffff",
-          "role": "surface"
+          "role": "surface",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "邊框",
-          "hex": "#e3e8ee",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e3e8ee"
         },
         {
-          "name": "強調",
-          "hex": "#635bff",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#0d253d"
+        },
+        {
+          "role": "textMuted",
+          "name": "ink-mute",
+          "hex": "#64748d"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#533afd"
+        },
+        {
+          "role": "accentActive",
+          "name": "primary-press",
+          "hex": "#2e2b8c"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "fintech-grid",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#635bff",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "#635bff 配白字 4.69:1、對白卡片 4.69:1，三種狀態都合格，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "fintech-grid/suggested",
+          "path": "refreshed/fintech-grid",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#533afd",
           "seed": "20261211",
           "count": 2,
-          "rationale": "原版沒有參考色時，連結、焦點框與圖表色相是隨機取樣，可能與紫色主色無關。加上同色的參考色後這些次要色改跟主色色相；參考色不影響距離計算的角色，足額率不變。文字色仍由引擎在暖灰與冷灰間取樣：鎖定冷色文字會讓換種子足額率由 18/20 降到 7/20，因此不鎖。",
+          "rationale": "取 stripe 的冰藍 canvas-soft 底、白卡片、冷灰 hairline 與科技紫 primary。#533afd 配白字 6.19:1，三種狀態都合格，直接鎖定。",
           "adjustments": [
             {
-              "role": "link",
-              "from": null,
+              "role": "text",
+              "from": "#0d253d",
               "to": null,
-              "reason": "加入參考色 #635bff，讓連結、焦點框與圖表沿用主色色相。"
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 7 個足額（未鎖 18 個）；引擎產生的文字對卡片仍過 4.5:1。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#64748d",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
+            },
+            {
+              "role": "accentActive",
+              "from": "#2e2b8c",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依主色產生按下狀態。"
             }
-          ],
-          "primary": "#635bff"
+          ]
         }
       ]
     },
@@ -227,68 +296,105 @@
       "name": "溫潤文檔",
       "scenario": "筆記、文件、知識庫等長文閱讀介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/notion/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#ffffff",
-          "role": "background"
+          "role": "background",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "卡片",
-          "hex": "#f7f6f3",
-          "role": "surface"
+          "role": "surface",
+          "name": "surface",
+          "hex": "#f6f5f4"
         },
         {
-          "name": "邊框",
-          "hex": "#e9e9e6",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e5e3df"
         },
         {
-          "name": "強調",
-          "hex": "#2383e2",
-          "role": "accent"
+          "role": "borderInteractive",
+          "name": "hairline-strong",
+          "hex": "#c8c4be"
         },
         {
-          "name": "文字",
-          "hex": "#37352f",
-          "role": "text"
+          "role": "text",
+          "name": "charcoal",
+          "hex": "#37352f"
+        },
+        {
+          "role": "textMuted",
+          "name": "slate",
+          "hex": "#5d5b54"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#5645d4"
+        },
+        {
+          "role": "accentActive",
+          "name": "primary-pressed",
+          "hex": "#4534b3"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "link",
+          "name": "link-blue",
+          "hex": "#0075de"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "warm-document",
-          "locks": "locks.json",
-          "anchors": "anchors.json",
-          "accentStrategy": "anchor",
-          "primary": "#2383e2",
-          "seed": "20261211",
-          "count": 3,
-          "rationale": "#2383e2 配白字 3.87:1，鎖定時淘汰全部候選；改用參考色後主色變深為 #0059b4。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "warm-document/suggested",
+          "path": "refreshed/warm-document",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "anchor",
+          "primary": "#5645d4",
           "seed": "20261211",
           "count": 3,
-          "rationale": "原版的次要文字色由引擎在暖灰與冷灰間隨機取樣，部分種子會在暖紙底上出現冷灰說明文字。鎖定與正文同色相的暖灰 #65635e，在白、米白與懸停底上都過 4.5:1。代價是換種子足額率下降。另試過鎖定保留色相的較深藍 #0e76d4，但足額率降到 3/20，因此強調色維持參考色。",
+          "rationale": "取 notion 的白底、暖灰 surface、hairline 與炭色 charcoal 文字，鎖定文字以保留長文閱讀層次（對卡片 11.26:1）。藍紫 primary 改用參考色：鎖定主色加文字時 seed 1–20 只有 7 個足額，改用參考色後 20 個足額、可出 3 組，建議 seed 的主色為 #5543d2，與原色幾乎相同。",
           "adjustments": [
             {
+              "role": "accent",
+              "from": "#5645d4",
+              "to": null,
+              "reason": "改為參考色，由引擎依對比調整亮度；實際值見品質報告。"
+            },
+            {
+              "role": "borderInteractive",
+              "from": "#c8c4be",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；對卡片不到 3:1，由引擎產生合格的互動邊框。"
+            },
+            {
               "role": "textMuted",
-              "from": null,
-              "to": "#65635e",
-              "reason": "與正文同為暖灰，對白底 6.00:1、對卡片 5.55:1。"
+              "from": "#5d5b54",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
+            },
+            {
+              "role": "accentActive",
+              "from": "#4534b3",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依主色產生按下狀態。"
+            },
+            {
+              "role": "link",
+              "from": "#0075de",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依主色產生連結色。"
             }
-          ],
-          "primary": "#2383e2"
+          ]
         }
       ]
     },
@@ -297,61 +403,72 @@
       "name": "光感留白",
       "scenario": "產品展示、畫廊等大量留白的淺色頁面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/apple/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#f5f5f7",
-          "role": "background"
+          "role": "background",
+          "name": "canvas-parchment",
+          "hex": "#f5f5f7"
         },
         {
-          "name": "卡片",
-          "hex": "#ffffff",
-          "role": "surface"
+          "role": "surface",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "邊框",
-          "hex": "#e5e5ea",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#e0e0e0"
         },
         {
-          "name": "強調",
-          "hex": "#0071e3",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#1d1d1f"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#0066cc"
+        },
+        {
+          "role": "focusRing",
+          "name": "primary-focus",
+          "hex": "#0071e3"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "airy-gallery",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#0071e3",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "#0071e3 配白字 4.69:1、對白卡片 4.69:1，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "airy-gallery/suggested",
+          "path": "refreshed/airy-gallery",
           "locks": "locks.json",
+          "anchors": "anchors.json",
           "accentStrategy": "lock",
-          "seed": "20261212",
+          "primary": "#0066cc",
+          "seed": "20261211",
           "count": 2,
-          "rationale": "原版的互動邊框沿背景色相取樣，在中性灰介面上可能帶色偏。鎖定中性灰 #6e6e73 後，表單與控制邊界和其他灰階一致。#7a7a80 在較深的懸停底上不足 3:1，因此選較深的灰。seed 20261211 在此配方只出 1 組，建議改用 20261212。",
+          "rationale": "取 apple 的淺灰 canvas-parchment、白卡片、hairline 與功能藍 primary。#0066cc 配白字 5.57:1，三種狀態都合格，直接鎖定。",
           "adjustments": [
             {
-              "role": "borderInteractive",
-              "from": null,
-              "to": "#6e6e73",
-              "reason": "中性灰，對背景 4.66:1、對白卡片 5.07:1。"
+              "role": "text",
+              "from": "#1d1d1f",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 3 個足額（未鎖 16 個）。"
+            },
+            {
+              "role": "focusRing",
+              "from": "#0071e3",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生與主色可區分的焦點框。"
             }
-          ],
-          "primary": "#0071e3"
+          ]
         }
       ]
     },
@@ -360,75 +477,102 @@
       "name": "工業硬體",
       "scenario": "硬體產品、工具類介面的陽極鋁灰與功能橙",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/dji/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#ecece8",
-          "role": "background"
+          "role": "background",
+          "name": "fog",
+          "hex": "#f5f5f5"
         },
         {
-          "name": "卡片",
-          "hex": "#dfdfd9",
-          "role": "surface"
+          "role": "surface",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "邊框",
-          "hex": "#b5b5ac",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "card-border",
+          "hex": "#d9d9d9"
         },
         {
-          "name": "強調",
-          "hex": "#ff4f00",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#262626"
+        },
+        {
+          "role": "textMuted",
+          "name": "ink-secondary",
+          "hex": "#595959"
+        },
+        {
+          "role": "danger",
+          "name": "error",
+          "hex": "#f5222d"
+        },
+        {
+          "role": "accent",
+          "name": "primary（zapier）",
+          "hex": "#ff4f00"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "industrial-hardware",
-          "locks": "locks.json",
-          "anchors": "anchors.json",
-          "accentStrategy": "anchor",
-          "primary": "#ff4f00",
-          "seed": "20261211",
-          "count": 3,
-          "rationale": "#ff4f00 對卡片 #dfdfd9 只有 2.46:1，且白字 3.29:1；改用參考色後主色變成磚紅 #b51b00，色相由 37° 偏到約 32°。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "industrial-hardware/suggested",
+          "path": "refreshed/industrial-hardware",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#d74100",
           "seed": "20261211",
           "count": 2,
-          "rationale": "保留原色相往暗處找第一個讓白字在預設與懸停都過 4.5:1 的橙色 #d74100（色相 37°，對卡片 3.38:1），並把懸停、按下鎖成同色相更暗的橙，避免引擎把狀態色拉回磚紅。原版的磚紅主色與危險色幾乎相同（OKLab 距離約 0.03），建議版拉開到約 0.11。全鎖後組數降為 2。",
+          "rationale": "dji 只有灰階與錯誤紅，沒有功能橙，因此主色另取 zapier 的 primary（跨文件，逐色標於來源與調整紀錄）。底色、卡片、邊框取 dji 的 fog、canvas、card-border。#ff4f00 配白字只有 3.30:1、配黑字的懸停與按下也不合格；保持色相 37° 往暗處找白字在預設與懸停都過 4.5:1 的橙 #d74100 並鎖定同色相更暗的狀態。改用參考色雖可出 3 組，但主色會偏成磚紅 #b51b00，與錯誤色混淆。",
           "adjustments": [
             {
               "role": "accent",
               "from": "#ff4f00",
               "to": "#d74100",
-              "reason": "同色相降低亮度，白字 4.52:1、黑字 4.65:1。"
+              "reason": "第二來源 zapier primary（https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/zapier/DESIGN.md）。同色相降低亮度，白字 4.52:1。"
             },
             {
               "role": "accentHover",
               "from": null,
-              "to": "#c13a00",
-              "reason": "亮度 -0.045，白字 5.42:1。"
+              "to": "#c23a00",
+              "reason": "亮度 -0.045，白字 5.39:1。"
             },
             {
               "role": "accentActive",
               "from": null,
-              "to": "#ae3300",
-              "reason": "亮度 -0.085，白字 6.42:1。"
+              "to": "#af3300",
+              "reason": "亮度 -0.085，白字 6.37:1。"
+            },
+            {
+              "role": "onAccent",
+              "from": null,
+              "to": "#ffffff",
+              "reason": "白字三種狀態都過 4.5:1。"
+            },
+            {
+              "role": "text",
+              "from": "#262626",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 2 個足額（未鎖 16 個）。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#595959",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
+            },
+            {
+              "role": "danger",
+              "from": "#f5222d",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生危險色，報告列出與主色的 OKLab 距離。"
             }
-          ],
-          "primary": "#ff4f00"
+          ]
         }
       ]
     },
@@ -437,54 +581,77 @@
       "name": "效率毛玻璃",
       "scenario": "啟動器、指令面板等深炭底與珊瑚強調的工具",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/raycast/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#111113",
-          "role": "background"
+          "role": "background",
+          "name": "canvas",
+          "hex": "#07080a"
         },
         {
-          "name": "卡片",
-          "hex": "#1c1c22",
-          "role": "surface"
+          "role": "surface",
+          "name": "surface-card",
+          "hex": "#121212"
         },
         {
-          "name": "邊框",
-          "hex": "#2e2e38",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#242728"
         },
         {
-          "name": "強調",
-          "hex": "#ff6363",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#f4f4f6"
+        },
+        {
+          "role": "textMuted",
+          "name": "mute",
+          "hex": "#9c9c9d"
+        },
+        {
+          "role": "accent",
+          "name": "accent-red",
+          "hex": "#ff6161"
+        },
+        {
+          "name": "primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "dark",
-          "path": "dark-glass",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#ff6363",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "#ff6363 配黑字 7.21:1、對卡片 5.82:1，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "dark",
-          "path": "dark-glass",
+          "path": "refreshed/dark-glass",
           "locks": "locks.json",
+          "anchors": "anchors.json",
           "accentStrategy": "lock",
-          "primary": "#ff6363",
+          "primary": "#ff6161",
           "seed": "20261211",
           "count": 2,
-          "rationale": "保留原值。換種子不足與 monochrome 相同，是距離而非對比造成。改用參考色雖可讓 seed 1–20 全數足額，但主色會變淡為 #ffa6a1，失去珊瑚的飽和度；放開卡片色則會出現彩色卡片，因此都不採用。另外珊瑚主色與引擎的危險色非常接近（OKLab 距離約 0.02），錯誤狀態須搭配圖示或文字。",
-          "adjustments": []
+          "rationale": "取 raycast 的深炭表面階梯（canvas、surface-card、hairline）與珊瑚紅 accent-red。raycast 的 primary 是白色膠囊，與「珊瑚強調」定位不同，只記為來源；主色鎖定 #ff6161，配黑字 7.13:1、對卡片 6.36:1。白字只有 2.94:1，因此鎖定黑字。原文件也以 accent-red 表示破壞性操作與錯誤，引擎的危險色與主色幾乎同色（報告列出 OKLab 距離），錯誤狀態須另以圖示或文字區分。",
+          "adjustments": [
+            {
+              "role": "onAccent",
+              "from": null,
+              "to": "#000000",
+              "reason": "珊瑚紅配白字 2.94:1，改用黑字 7.13:1。"
+            },
+            {
+              "role": "text",
+              "from": "#f4f4f6",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 2 個足額（未鎖 8 個）。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#9c9c9d",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
+            }
+          ]
         }
       ]
     },
@@ -493,81 +660,106 @@
       "name": "點陣機械",
       "scenario": "硬體品牌、極簡工具等啞黑底單點紅介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/ferrari/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#0a0a0a",
-          "role": "background"
+          "role": "background",
+          "name": "canvas",
+          "hex": "#181818"
         },
         {
-          "name": "卡片",
-          "hex": "#141414",
-          "role": "surface"
+          "role": "surface",
+          "name": "surface-card",
+          "hex": "#303030"
         },
         {
-          "name": "邊框",
-          "hex": "#2a2a2a",
-          "role": "borderSubtle"
+          "role": "borderSubtle",
+          "name": "hairline",
+          "hex": "#303030"
         },
         {
-          "name": "強調",
-          "hex": "#d71921",
-          "role": "accent"
+          "role": "text",
+          "name": "ink",
+          "hex": "#ffffff"
+        },
+        {
+          "role": "textMuted",
+          "name": "body",
+          "hex": "#969696"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#da291c"
+        },
+        {
+          "role": "accentHover",
+          "name": "primary-hover",
+          "hex": "#9d2211"
+        },
+        {
+          "role": "accentActive",
+          "name": "primary-active",
+          "hex": "#b01e0a"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "dark",
-          "path": "dot-matrix",
-          "locks": "locks.json",
-          "anchors": "anchors.json",
-          "accentStrategy": "anchor",
-          "primary": "#d71921",
-          "seed": "20261211",
-          "count": 3,
-          "rationale": "原強調色配白字或黑字無法讓預設、懸停、按下三種狀態同時達 4.5:1，鎖定時 512 個候選全數淘汰，因此改用參考色保留色相與彩度、由引擎調整亮度。代價是強調色變成粉橘 #ffa79c。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "dark",
-          "path": "dot-matrix/suggested",
+          "path": "refreshed/dot-matrix",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#da291c",
           "seed": "20261211",
           "count": 2,
-          "rationale": "實測 #d71921 配白字 5.18:1，預設狀態合格；失敗的是深色模式下引擎把懸停、按下提亮為 #f13b38、#f8433f，白字只剩 3.87:1、3.57:1；黑字在預設狀態只有 4.05:1。改為鎖定原色與略暗的懸停、按下，白字三種狀態都過 4.5:1、對卡片都過 3:1。錯誤狀態仍由引擎產生的危險色表示，與紅色主色同屬紅色系，應另以圖示或文字區分，報告會列出兩者的 OKLab 距離。",
+          "rationale": "取 ferrari 的近黑 canvas 與機械紅 primary。#da291c 配白字 4.87:1、對底色 3.65:1；原文件的懸停 #9d2211、按下 #b01e0a 對底色只有 2.26:1、2.57:1，卡片 #303030 對主色也只有 2.71:1，因此只鎖底色與主色，以同色相略暗的狀態取代原狀態色，卡片與邊框由引擎產生。錯誤狀態由引擎的危險色表示，與主色同屬紅色系，應另以圖示或文字區分，報告會列出兩者的 OKLab 距離。",
           "adjustments": [
             {
-              "role": "accent",
-              "from": null,
-              "to": "#d71921",
-              "reason": "保留原強調色。"
-            },
-            {
               "role": "accentHover",
-              "from": null,
-              "to": "#d00719",
-              "reason": "亮度 -0.02，白字 5.64:1、對卡片 3.27:1。"
+              "from": "#9d2211",
+              "to": "#d31f13",
+              "reason": "原懸停色對底色 2.26:1；改為原主色亮度 -0.02，白字 5.28:1、對底色 3.36:1。"
             },
             {
               "role": "accentActive",
-              "from": null,
-              "to": "#c80011",
-              "reason": "亮度 -0.04，白字 6.06:1、對卡片 3.04:1。"
+              "from": "#b01e0a",
+              "to": "#cb1107",
+              "reason": "原按下色對底色 2.57:1；亮度 -0.04，白字 5.80:1、對底色 3.06:1。"
             },
             {
-              "role": "onAccent",
-              "from": null,
-              "to": "#ffffff",
-              "reason": "原設計為白字；三種狀態都合格。"
+              "role": "surface",
+              "from": "#303030",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；主色對其只有 2.71:1。"
+            },
+            {
+              "role": "borderSubtle",
+              "from": "#303030",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎依卡片產生。"
+            },
+            {
+              "role": "text",
+              "from": "#ffffff",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 有 13 個足額（未鎖 18 個）。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#969696",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
             }
-          ],
-          "primary": "#d71921"
+          ]
         }
       ]
     },
@@ -576,125 +768,142 @@
       "name": "情緒色彩",
       "scenario": "健康、生活風格等霧紫柔彩的淺色介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/notion/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#ede8ff",
-          "role": "background"
+          "role": "background",
+          "name": "card-tint-lavender",
+          "hex": "#e6e0f5"
         },
         {
-          "name": "卡片",
-          "hex": "#ffffff",
-          "role": "surface"
+          "role": "surface",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "邊框",
-          "hex": "#d8d2f8",
-          "role": "borderSubtle"
+          "role": "text",
+          "name": "charcoal",
+          "hex": "#37352f"
         },
         {
-          "name": "強調",
-          "hex": "#4c5bff",
-          "role": "accent"
+          "role": "accent",
+          "name": "brand-purple",
+          "hex": "#7b3ff2"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
+        },
+        {
+          "name": "card-tint-peach",
+          "hex": "#ffe8d4"
+        },
+        {
+          "name": "card-tint-rose",
+          "hex": "#fde0ec"
+        },
+        {
+          "name": "card-tint-mint",
+          "hex": "#d9f3e1"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "mood-pastel",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#4c5bff",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "#4c5bff 配白字 4.94:1、對白卡片 4.94:1，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "mood-pastel/suggested",
+          "path": "refreshed/mood-pastel",
           "locks": "locks.json",
           "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#7b3ff2",
           "seed": "20261211",
           "count": 2,
-          "rationale": "加入同色參考色，讓連結、焦點框與圖表跟隨霧紫主色，避免柔彩背景上出現無關色相。文字層次由引擎產生並通過 4.5:1；鎖定紫調深色正文會讓換種子足額率由 18/20 降到 6/20，因此不鎖。",
+          "rationale": "與溫潤文檔同取 notion，但目標是柔彩卡片而非長文閱讀：底色改用薰衣草卡片色 card-tint-lavender，主色用較亮的 brand-purple（配白字 5.48:1，直接鎖定），桃、玫瑰、薄荷三種卡片色作為參考色帶入圖表與次要色。溫潤文檔則是白底、鎖定炭色文字、以 primary 為參考色。",
           "adjustments": [
             {
-              "role": "link",
-              "from": null,
+              "role": "text",
+              "from": "#37352f",
               "to": null,
-              "reason": "加入參考色 #4c5bff，讓連結、焦點框與圖表沿用主色色相。"
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 5 個足額（未鎖 19 個）。"
             }
-          ],
-          "primary": "#4c5bff"
+          ]
         }
       ]
     },
     {
       "id": "swiss-functional",
       "name": "功能主義",
-      "scenario": "編輯、檔案類等米白底墨黑線條與信號紅的介面",
+      "scenario": "編輯、檔案類等淺灰底墨黑線條與信號紅的介面",
       "source": {
-        "ref": "community-atlas"
+        "ref": "awesome-design-md",
+        "document": "https://github.com/VoltAgent/awesome-design-md/blob/f263c872e7ca1d41581cfee762df0017ce9018cc/design-md/vodafone/DESIGN.md"
       },
       "colors": [
         {
-          "name": "背景",
-          "hex": "#f4f3ee",
-          "role": "background"
+          "role": "background",
+          "name": "canvas-soft",
+          "hex": "#f2f2f2"
         },
         {
-          "name": "卡片",
-          "hex": "#eae8e1",
-          "role": "surface"
+          "role": "surface",
+          "name": "canvas",
+          "hex": "#ffffff"
         },
         {
-          "name": "邊框",
-          "hex": "#141413",
-          "role": "borderSubtle"
+          "role": "text",
+          "name": "ink",
+          "hex": "#25282b"
         },
         {
-          "name": "強調",
-          "hex": "#e60012",
-          "role": "accent"
+          "role": "borderSubtle",
+          "name": "ink",
+          "hex": "#25282b"
+        },
+        {
+          "role": "textMuted",
+          "name": "body",
+          "hex": "#7e7e7e"
+        },
+        {
+          "role": "accent",
+          "name": "primary",
+          "hex": "#e60000"
+        },
+        {
+          "role": "onAccent",
+          "name": "on-primary",
+          "hex": "#ffffff"
         }
       ],
       "versions": [
         {
-          "version": "original",
-          "mode": "light",
-          "path": "swiss-functional",
-          "locks": "locks.json",
-          "accentStrategy": "lock",
-          "primary": "#e60012",
-          "seed": "20261211",
-          "count": 2,
-          "rationale": "#e60012 配白字 4.80:1、對卡片 3.91:1，可直接鎖定。",
-          "adjustments": []
-        },
-        {
           "version": "suggested",
           "mode": "light",
-          "path": "swiss-functional/suggested",
+          "path": "refreshed/swiss-functional",
           "locks": "locks.json",
+          "anchors": "anchors.json",
           "accentStrategy": "lock",
+          "primary": "#e60000",
           "seed": "20261211",
           "count": 2,
-          "rationale": "原版的細邊框是墨黑 #141413，但互動邊框由引擎產生較淺的暖灰，造成互動元件的邊框反而比裝飾線弱。鎖定為同一墨黑，維持直線系統。危險色與信號紅同屬紅色系，應搭配圖示或文字區分，報告會列出兩者距離。",
+          "rationale": "取 vodafone 的淺灰 canvas-soft、白 canvas、ink 墨黑線（原文件的 Level 1 hairline 為 1px ink 實線）與信號紅 primary。#e60000 配白字 4.81:1，三種狀態都合格，直接鎖定。原版的米白底改為來源的淺灰。錯誤狀態由引擎的危險色表示，與主色同屬紅色系，應另以圖示或文字區分，報告會列出兩者的 OKLab 距離。",
           "adjustments": [
             {
-              "role": "borderInteractive",
-              "from": null,
-              "to": "#141413",
-              "reason": "與細邊框同為墨黑，對各表面都遠高於 3:1。"
+              "role": "text",
+              "from": "#25282b",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；一併鎖定時 seed 1–20 只有 4 個足額（未鎖 15 個）；ink 已鎖為邊框。"
+            },
+            {
+              "role": "textMuted",
+              "from": "#7e7e7e",
+              "to": null,
+              "reason": "保留為來源紀錄，不鎖定；由引擎產生合格的次要文字。"
             }
-          ],
-          "primary": "#e60012"
+          ]
         }
       ]
     },
@@ -1875,5 +2084,20 @@
         }
       ]
     }
-  ]
+  ],
+  "legacy": {
+    "catalog": "legacy-catalog.json",
+    "replaced": [
+      "precise-dark",
+      "monochrome",
+      "fintech-grid",
+      "warm-document",
+      "airy-gallery",
+      "industrial-hardware",
+      "dark-glass",
+      "dot-matrix",
+      "mood-pastel",
+      "swiss-functional"
+    ]
+  }
 }

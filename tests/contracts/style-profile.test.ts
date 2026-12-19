@@ -46,12 +46,19 @@ describe('風格特徵與偏差', async () => {
   const sourceColors = (style: { colors: { hex: string; role?: string }[] }) =>
     Object.fromEntries(style.colors.filter(({ role }) => role).map(({ role, hex }) => [role, hex]));
 
-  it('第一期 30 組來源原色的特徵與略過原因符合凍結金樣', () => {
-    const actual = Object.fromEntries(catalog.styles.map((style: { id: string; colors: { hex: string; role?: string }[]; versions: { mode: 'dark' | 'light' }[] }) => {
-      const { values, skipped } = styleFeatureValues(style.versions[0].mode, sourceColors(style));
-      return [style.id, { mode: style.versions[0].mode, values, skipped }];
-    }));
-    expect(actual).toEqual(golden.sources);
+  type Style = { id: string; colors: { hex: string; role?: string }[]; versions: { mode: 'dark' | 'light' }[] };
+  const features = (styles: Style[]) => Object.fromEntries(styles.map((style) => {
+    const { values, skipped } = styleFeatureValues(style.versions[0].mode, sourceColors(style));
+    return [style.id, { mode: style.versions[0].mode, values, skipped }];
+  }));
+
+  // 第一期金樣凍結的是當時 30 組來源原色：被替換的十組改從相容索引讀舊色，重新取材的十組另存 refreshed。
+  it('第一期 30 組來源原色的特徵與略過原因符合凍結金樣，重新取材的十組另有金樣', async () => {
+    const legacy = JSON.parse(await readFile(new URL('../../examples/references/legacy-catalog.json', import.meta.url), 'utf8'));
+    const replaced = new Set<string>(catalog.legacy.replaced);
+    const current = catalog.styles as Style[];
+    expect(features([...legacy.styles, ...current.filter(({ id }) => !replaced.has(id))])).toEqual(golden.sources);
+    expect(features(current.filter(({ id }) => replaced.has(id)))).toEqual(golden.refreshed);
     // 各情境在樣本中都要出現，金樣才算涵蓋：無彩色背景、缺文字與次要色、深淺兩種表面層次。
     const entries = Object.values(golden.sources) as { mode: string; values: Record<string, number>; skipped: Record<string, string> }[];
     expect(entries.some(({ skipped }) => skipped.backgroundHue === 'neutral')).toBe(true);

@@ -115,6 +115,7 @@ describe('版本準備同步配方品質報告', () => {
       const staged = calls.find((call) => call.startsWith('git add'))!;
       expect(calls.indexOf(staged)).toBeGreaterThan(rebuild + 1);
       expect(staged.split(' ')).toContain(report);
+      expect(staged.split(' ')).toContain('examples/references/legacy-quality-report.json');
       expect(staged.split(' ')).toContain(join(root, 'package.json'));
       expect(calls).toContain('git status --porcelain --untracked-files=normal');
     } finally {

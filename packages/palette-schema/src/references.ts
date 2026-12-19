@@ -61,11 +61,16 @@ const referenceStyleSchema = z.strictObject({
 });
 // 擴充風格資料庫與舊 index.json 分開，舊消費端不必遷移；深淺變體掛在同一風格 ID 下，不重複計數。
 // 這裡只驗證結構與交叉參照，檔案存在與內容由讀取端（擁有 I/O 的一方）檢查。
+// legacy 指向本機相容索引，列出現行版已替換、舊配方仍可在相容索引重現的風格 ID。
 export const referenceCatalogSchema = z.strictObject({
   schemaVersion: z.literal(1),
   sources: z.array(referenceSourceSchema).min(1),
   styles: z.array(referenceStyleSchema).min(1),
+  legacy: z.strictObject({ catalog: z.string().regex(/^[a-z0-9-]+\.json$/), replaced: z.array(slugSchema).min(1) }).optional(),
 }).superRefine((catalog, ctx) => {
+  for (const id of catalog.legacy?.replaced ?? []) {
+    if (!catalog.styles.some((style) => style.id === id)) ctx.addIssue({ code: 'custom', path: ['legacy', 'replaced'], message: `Unknown replaced style ${id}.` });
+  }
   const sources = new Set(catalog.sources.map(({ id }) => id));
   if (sources.size !== catalog.sources.length) ctx.addIssue({ code: 'custom', path: ['sources'], message: 'Source IDs must be unique.' });
   const ids = catalog.styles.map(({ id }) => id);
