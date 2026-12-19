@@ -9,18 +9,19 @@ import type {
 import { formatRatio, paint, projectContrast } from './contrast.ts';
 import { candidateDiagnostics, collectCandidates, distance, engineVersion, restorePalette } from './exploration.ts';
 import { inspectProjectPalette, neutralChroma, projectReport } from './project-integration.ts';
-import { canonicalHash } from './reproducibility.ts';
+import { canonicalHash, paletteIdentity } from './reproducibility.ts';
 import { updateThemePair } from './theme-pairing.ts';
 
 const toOklch = converter('oklch');
 const toRgb = converter('rgb');
 
 // v1 初始校準值（design.md 決策 3）；變更權重須同步設計與金樣，報告逐筆寫出實際使用的權重。
-export const counterpartWeights: Record<CounterpartStrategy, Record<CounterpartFeature, number>> = {
+export const counterpartWeights = Object.freeze({
   brand: { accentHue: 30, backgroundTemperature: 20, surfaceLayering: 15, accentRelation: 15, textContrast: 10, borderStrength: 10 },
   strict: { accentHue: 30, backgroundTemperature: 20, surfaceLayering: 15, accentRelation: 15, textContrast: 10, borderStrength: 10 },
   similar: { accentHue: 10, backgroundTemperature: 25, surfaceLayering: 20, accentRelation: 20, textContrast: 15, borderStrength: 10 },
-};
+} satisfies Record<CounterpartStrategy, Record<CounterpartFeature, number>>);
+for (const weights of Object.values(counterpartWeights)) Object.freeze(weights);
 // 各特徵的正規化跨度取其值域：色相最短弧 180°、彩度 0.4、明度差絕對值 1、對比 1–21 取 20。
 const spans = { degrees: 180, chroma: 0.4, lightness: 1, ratio: 20 } as const;
 
@@ -33,12 +34,12 @@ type Feature = CounterpartResult['features'][CounterpartFeature] & {};
 export type CounterpartMatch = Pick<CounterpartResult, 'score' | 'evaluated' | 'features' | 'skipped'>;
 
 // 依預覽的實際疊層量測：背景疊在模式畫布、表面疊在背景、主色疊在表面、次要色疊在背景，
-// 透明色因此以畫面上看到的顏色比較；底層缺少時退回下一層。缺少的角色不量，交由評分標為 missing。
+// 缺背景時只讓畫布承接表面，保留背景缺值，避免替未提供的角色評分。
 function measure(mode: Mode, colors: Colors): Measured {
   const canvas = toRgb(mode === 'light' ? lightPreviewCanvas : previewCanvas)!;
   const over = (hex: string | undefined, base: Rgb | undefined) => hex && base ? paint(toRgb(hex)!, base) : undefined;
   const background = over(colors.background, canvas);
-  const surface = over(colors.surface, background);
+  const surface = over(colors.surface, background ?? canvas);
   const lab = (color: Rgb | undefined) => color && toOklch(color)!;
   return {
     background: lab(background),
@@ -183,7 +184,7 @@ export function recommendCounterpartRequest(request: CounterpartRequest): Counte
     kept.mode === 'dark' ? kept : palette, kept.mode === 'dark' ? palette : kept));
   const report: CounterpartReport = {
     schemaVersion: 1, engineVersion, strategy: request.strategy, keep: kept.mode, target: target.mode,
-    weights: counterpartWeights[request.strategy],
+    weights: { ...counterpartWeights[request.strategy] },
     source: { id: kept.id, mode: kept.mode, tokenHash: kept.tokenHash, seed: kept.seed, engineVersion: kept.engineVersion },
     settings: {
       seed: request.seed, candidates: request.candidates, count: request.count, minDistance: request.minDistance,
@@ -203,8 +204,13 @@ export function recommendCounterpartRequest(request: CounterpartRequest): Counte
   return { pairs, diagnostics, report, ...(integration && { integration }) };
 }
 
-// 推薦依據只在配對身分與兩側色值都相符時引用；任一側編輯後 tokenHash 改變，舊分數即失效。
+// 直接編輯 HEX 可能留下舊識別；查詢時只重算兩側身分，不修改配對或重跑推薦。
 export function findCounterpartEvidence(pair: Pick<ThemePair, 'pairId' | 'dark' | 'light'>, report: CounterpartReport): CounterpartResult | undefined {
+  for (const mode of ['dark', 'light'] as const) {
+    const side = pair[mode];
+    const identity = paletteIdentity(mode, colorsOf(side), side.engineVersion);
+    if (side.mode !== mode || side.id !== identity.id || side.tokenHash !== identity.tokenHash) return undefined;
+  }
   return report.results.find(({ pairId, dark, light }) => pairId === pair.pairId
     && dark.id === pair.dark.id && dark.tokenHash === pair.dark.tokenHash
     && light.id === pair.light.id && light.tokenHash === pair.light.tokenHash);

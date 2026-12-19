@@ -1,4 +1,4 @@
-import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette } from '@palettediverge/color-engine';
+import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette, previewPairs } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, chartRoles, derivedRoles, projectSurfaces, tokenRoles } from '@palettediverge/palette-schema';
 import type { ContrastResult, CssMapping, DerivedRole, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 
@@ -210,15 +210,34 @@ function projectSection(palette: Palette, project: readonly ProjectPalette[] | u
       ...(failed.length ? [`Not for ordinary text on ${surfaceList(failed)}.`] : []),
       ...(uncovered.length ? [`Text use on ${surfaceList(uncovered)}: not verified.`] : [])].join(' ');
   };
-  const purpose = (role: DerivedRole) => role === 'accentText' ? accentTextPurpose()
-    : role.startsWith('inkOn') ? `Project text on \`${role[5].toLowerCase()}${role.slice(6)}\` fills.` : 'Admin layout role.';
   const others = matched.checks.filter(({ id, foreground }) => !(derived as readonly string[]).includes(foreground)
     && !(id.startsWith('textUsage.') && (tokenRoles as readonly string[]).includes(foreground)));
   return [
     `- Checked against the current HEX values: ${matched.checks.length} checks, ${failed} failed.`,
     ...derived.map((role) => {
-      const checks = matched.checks.filter(({ foreground }) => foreground === role).map(projectEvidence);
-      return `- \`${role}\` \`${matched.derivedTokens![role]}\` — ${purpose(role)}${checks.length ? ` ${checks.join('; ')}.` : ''}`;
+      const checks = matched.checks.filter(({ foreground }) => foreground === role);
+      const prefix = `- \`${role}\` \`${matched.derivedTokens![role]}\` —`;
+      if (role.startsWith('inkOn')) {
+        // 以預覽契約列舉應驗狀態，避免缺項時誤判全部通過。退回原因只作備註。
+        const fallback = checks.find(check => check.id === `onText.${role}`)?.reason;
+        const states = previewPairs.filter(p => p.foreground === role.replace('inkOn', 'on')).map(({ background, state }) => ({
+          label: `\`${background}\` (${state})`,
+          check: checks.find(c => c.background === background && c.state === state && c.usage === 'text' && c.ratio !== undefined),
+        }));
+        const allPassed = states.length > 0 && states.every(({ check }) => check?.pass);
+        const notes = fallback ? [plain(fallback)] : [];
+        if (allPassed) notes.push(`Project text on \`${role[5].toLowerCase()}${role.slice(6)}\` fills.`);
+        for (const { label, check } of states) {
+          if (!check) notes.push(`Text on ${label}: not verified.`);
+          else {
+            if (!allPassed) notes.push(`${check.pass ? 'Use for text' : 'Not for ordinary text'} on ${label}.`);
+            notes.push(`${projectEvidence(check)}.`);
+          }
+        }
+        return `${prefix} ${notes.join(' ')}`;
+      }
+      const purpose = role === 'accentText' ? accentTextPurpose() : 'Admin layout role.';
+      return `${prefix} ${purpose}${checks.length ? ` ${checks.map(projectEvidence).join('; ')}.` : ''}`;
     }),
     ...others.map((check) => `- \`${safe(check.id)}\` (\`${safe(check.foreground)}\`${check.background ? ` on \`${safe(check.background)}\`` : ''}): ${projectEvidence(check)}`),
   ];

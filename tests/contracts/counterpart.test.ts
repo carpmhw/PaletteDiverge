@@ -24,6 +24,38 @@ const hueOf = (palette: Palette) => Number(palette.tokens.accent.oklch.slice(6, 
 const arc = (left: number, right: number) => Math.min(Math.abs(left - right) % 360, 360 - (Math.abs(left - right) % 360));
 
 describe('三種策略只為相反模式取樣', () => {
+  it.each(['dark', 'light'] as const)('%s 缺背景仍以表面合成主色及量測邊框', (mode) => {
+    const colors = { surface: '#ffffff', accent: '#ff000080', borderSubtle: '#000000' };
+    const target = { mode: mode === 'dark' ? 'light' as const : 'dark' as const, colors: { ...colors, background: '#000000' } };
+    const result = counterpartMatch('brand', { mode, colors }, target);
+    expect(result.features.accentHue?.deviation).toBe(0);
+    expect(result.features.borderStrength?.deviation).toBe(0);
+    expect(result.skipped).toMatchObject({ backgroundTemperature: 'missing', surfaceLayering: 'missing' });
+    const bare = counterpartMatch('brand', { mode, colors: { accent: colors.accent } }, target);
+    expect(bare.features.accentHue).toBeDefined();
+    expect(bare.skipped.borderStrength).toBe('missing');
+  });
+
+  it.each(['brand', 'strict', 'similar'])('%s 修改報告權重不影響同程序重跑', (strategy) => {
+    const source = strategy === 'strict'
+      ? explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', locks: { accent: '#3f6fe6' } }).palettes[6] : dark7;
+    const input = { schemaVersion: 1, source, strategy };
+    const first = recommendCounterparts(input);
+    const baseline = json(first);
+    expect(first.pairs).toHaveLength(6);
+    if (strategy === 'brand') expect(first.pairs[0].light.tokens.accent.hex).toBe('#006287');
+    first.report.weights.textContrast = 1000;
+    const replay = recommendCounterparts(input);
+    expect(replay.report.weights).toEqual(baseline.report.weights);
+    expect(json(replay)).toEqual(baseline);
+  });
+
+  it.each(['dark', 'light'] as const)('只改 %s 色碼而未更新識別也會撤下評分', (side) => {
+    const { pairs: [pair], report } = recommendCounterparts({ schemaVersion: 1, source: dark7 });
+    pair[side].tokens.accent.hex = '#123456';
+    expect(findCounterpartEvidence(pair, report)).toBeUndefined();
+  });
+
   it.each([['dark', dark7], ['light', light7]] as const)('固定%s第七組：品牌一致與相似風格皆足額，每組含同一來源與相反模式候選', (keep, source) => {
     const target = keep === 'dark' ? 'light' : 'dark';
     for (const strategy of ['brand', 'similar'] as const) {

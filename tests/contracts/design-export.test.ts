@@ -133,6 +133,29 @@ describe('DESIGN.md 用途說明', () => {
     }
   });
 
+  it('退回 onAccent 後仍不合格時，不得把退回動作列為通過', () => {
+    const palette = restorePalette({ ...dark, tokens: { ...dark.tokens, onAccent: dark.tokens.accent } });
+    const profile = parseIntegrationProfile({ schemaVersion: 1, modes: { dark: { onText: dark.tokens.accent.hex } } });
+    const line = renderDesign(palette, undefined, [inspectProjectPalette(palette, profile)]).split('\n').find(x => x.startsWith('- `inkOnAccent`'))!;
+    expect(line).toContain('Fell back to onAccent.');
+    expect(line).not.toContain('Pass — Fell back');
+    expect(line).toContain('Text on `accent`: 1.00 (needs 4.5) Fail');
+    expect(line).toContain('Not for ordinary text on `accent` (default)');
+  });
+
+  it('配對兩側分開列出可用、不可用與缺少檢查的狀態', () => {
+    const profile = parseIntegrationProfile({ schemaVersion: 1, modes: { dark: { onText: 'tinted' }, light: { onText: 'tinted' } } });
+    const mixed = inspectProjectPalette(pair.dark, profile);
+    mixed.checks = mixed.checks.filter(x => x.id !== 'onText.inkOnAccent.accentActive');
+    Object.assign(mixed.checks.find(x => x.id === 'onText.inkOnAccent.accentHover')!, { ratio: 2, pass: false });
+    const lines = renderPairDesign(pair, [mixed, inspectProjectPalette(pair.light, profile)]).split('\n').filter(x => x.startsWith('- `inkOnAccent`'));
+    expect(lines[0]).toContain('Use for text on `accent` (default)');
+    expect(lines[0]).toContain('Not for ordinary text on `accentHover` (hover)');
+    expect(lines[0]).toContain('Text on `accentActive` (active): not verified');
+    expect(lines[0]).not.toContain('Project text on `accent` fills.');
+    expect(lines[1]).toContain('Project text on `accent` fills.');
+  });
+
   it('缺乏專案證據、報告過期或未涵蓋此模式時，專案用途標示未驗證', () => {
     const missing = renderDesign(dark);
     expect(missing).toContain('- Not verified: no project settings were checked for this palette. Project roles such as `accentText`, `inkOn*` and admin roles are not described.');

@@ -373,6 +373,7 @@ const zh = {
   'Front matter lines must be key: value pairs.': '前置區塊的每一行必須是「鍵: 值」。',
   'colors must list one name: "#rrggbb" pair per line.': 'colors 必須每行列出一組 name: "#rrggbb"。',
   'Tags, aliases and flow collections are not supported.': '不支援標籤、別名與流式集合。',
+  'Color values must be plain or properly quoted scalars.': '色值須為一般文字或使用正確配對的引號。',
   'Nested colors are not supported.': '不支援巢狀的 colors。',
   'No opaque #RRGGBB colors were found in a supported format.': '在支援的格式中找不到不透明的 #RRGGBB 色彩。',
   'Every role in this theme was generated; the document only guided it.': '這個主題的所有角色都由生成器決定，文件只作為引導。',

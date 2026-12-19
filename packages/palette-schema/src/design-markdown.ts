@@ -63,15 +63,29 @@ function listName(item: string, hex: string) {
   return (clean(before.split(/\(|:\s/)[0]) || clean(before) || clean(item.slice(at + hex.length).split(/[:,;]| [-–—] /)[0]) || hex).slice(0, 80);
 }
 
-// 去掉成對引號與未加引號時的行尾註解；標籤、別名、流式與區塊純量都超出支援的文法。
+// 閉合引號後只容許註解，避免把後續文字吞進欄位。單引號以重複字元跳脫，雙引號用反斜線。
 function scalar(raw: string) {
   const value = raw.trim();
-  if (/^["']/.test(value)) {
-    const match = value.match(/^(["'])(.*?)\1\s*(#.*)?$/);
-    return match ? match[2] : undefined;
-  }
+  if (value.startsWith("'")) return value.match(/^'((?:[^']|'')*)'(?:\s+#.*)?$/)?.[1].replaceAll("''", "'");
+  if (value.startsWith('"')) return value.match(/^"((?:[^"\\]|\\.)*)"(?:\s+#.*)?$/)?.[1].replace(/\\(["\\])/g, '$1');
   if (/^[&*!{[|>]/.test(value)) return undefined;
   return value.replace(/\s+#.*$/, '');
+}
+
+// 逐對消耗跳脫字元，只有奇數個反斜線才會讓管線成為欄位內容；外側分隔符不算空欄。
+function tableCells(row: string) {
+  const cells: string[] = [];
+  let cell = '';
+  for (let i = row.startsWith('|') ? 1 : 0; i < row.length; i++) {
+    const char = row[i];
+    if (char === '\\' && (row[i + 1] === '\\' || row[i + 1] === '|')) cell += row[++i];
+    else if (char === '|') {
+      cells.push(cell.trim());
+      cell = '';
+    } else cell += char;
+  }
+  if (cell) cells.push(cell.trim());
+  return cells;
 }
 
 // 先檢查大小與編碼，再逐行掃描；失敗一律丟出 DesignMarkdownError，不回傳部分結果。
@@ -137,7 +151,7 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
       const entry = nested[2].match(/^("[^"]+"|'[^']+'|[\w.-]+)\s*:(.*)$/);
       if (!entry || !entry[2].trim()) throw broken(index, 'Nested colors are not supported.');
       const value = scalar(entry[2]);
-      if (value === undefined) throw broken(index, 'Tags, aliases and flow collections are not supported.');
+      if (value === undefined) throw broken(index, 'Color values must be plain or properly quoted scalars.');
       const name = entry[1].replace(/^["']|["']$/g, '').slice(0, 80);
       if (!sixDigit.test(value)) {
         skip(index, 'format');
@@ -152,7 +166,7 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
   // 標題堆疊記錄每段的模式、是否為色彩段落與是否為匯出診斷；子標題沿用上層設定。
   type Section = { level: number; mode?: Mode; palette: boolean; diagnostic: boolean };
   const sections: Section[] = [{ level: 0, palette: false, diagnostic: false }];
-  let fence = '';
+  let fence: { marker: string; base: number } | undefined;
   let html: RegExp | undefined;
   let table: { hex: number; name: number; mode: number } | undefined;
   // 縮排程式碼依 CommonMark 簡化：只在空行、標題或文件開頭之後開始（不能打斷段落），
@@ -164,7 +178,9 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     const trimmed = line.trim();
     const found = tokens(line);
     if (fence) {
-      if (trimmed.startsWith(fence)) fence = '';
+      const closing = line.match(/^( *)(`{3,}|~{3,})[ \t]*$/);
+      if (closing && closing[1].length >= fence.base && closing[1].length <= fence.base + 3
+        && closing[2].startsWith(fence.marker)) fence = undefined;
       else if (found.length) skip(index, 'code');
       continue;
     }
@@ -186,8 +202,11 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     if (marker) listContent = marker[1].length + marker[2].length + marker[3].length;
     else if (trimmed && previous === '' && indent < (listContent ?? 0)) listContent = undefined;
     const opening = trimmed.match(/^(`{3,}|~{3,})/);
-    if (opening) {
-      fence = opening[1];
+    // 清單項目的內容起點是圍欄的縮排基準；離開色表後不得沿用先前的欄位。
+    const base = listContent && indent >= listContent ? listContent : 0;
+    if (opening && indent <= base + 3) {
+      table = undefined;
+      fence = { marker: opening[1], base };
       continue;
     }
     // HTML 區塊依 CommonMark：script／style／pre／textarea 與註解到結束標記為止，其他標籤到空行為止。
@@ -227,10 +246,10 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
         // 表頭在分隔列之前，外側管線可有可無；分隔列須含管線且欄數與表頭相同，
         // 避免把含管線的普通敘述當成表格。只有找到色值欄位的表格才算色表。
         const separator = lines[index + 1]?.trim() ?? '';
-        const cellsOf = (row: string) => row.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
-        if (separator.includes('|') && /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(separator)
-          && cellsOf(separator).length === cellsOf(trimmed).length) {
-          const headers = cellsOf(trimmed).map((cell) => cell.toLowerCase());
+        if (!separator.includes('|')) continue;
+        const markers = tableCells(separator);
+        const headers = tableCells(trimmed).map((cell) => cell.toLowerCase());
+        if (markers.length === headers.length && markers.every(marker => /^:?-+:?$/.test(marker))) {
           const column = (pattern: RegExp) => headers.findIndex((cell) => pattern.test(cell));
           const hex = column(/^(hex|srgb|colou?r|value|色值|色碼)$/);
           if (hex >= 0) {
@@ -252,7 +271,7 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     }
     if (table && !trimmed.includes('|')) table = undefined;
     if (table) {
-      const cells = trimmed.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim().replace(/^`|`$/g, ''));
+      const cells = tableCells(trimmed).map((cell) => cell.replace(/^`|`$/g, ''));
       const hex = cells[table.hex] ?? '';
       if (!sixDigit.test(hex)) {
         skip(index, 'format');

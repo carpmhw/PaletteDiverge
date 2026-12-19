@@ -1,6 +1,6 @@
 # 風格參考範例
 
-現行共 30 種風格，全部取自 [VoltAgent/awesome-design-md](SOURCES.md)（MIT，固定版本）：原十組沿用 ID 與名稱重新取材，另 20 組為第六期新增。完整清單、建議配方與出處在 [`catalog.json`](catalog.json)（格式見 [`CATALOG.md`](CATALOG.md)）。原十組的舊配方來自未標示授權的社群圖鑑，保留在本機相容版（下一節）；舊的 [`index.json`](index.json) 只列這些舊配方，維持不變。
+現行共 30 種風格，全部取自 [VoltAgent/awesome-design-md](SOURCES.md)（MIT，固定版本）。第一期擴充風格庫時新增 20 組，第七期沿用原十組的 ID 與名稱重新取材。現行配方及出處見 [`catalog.json`](catalog.json)（格式見 [`CATALOG.md`](CATALOG.md)），30 份配方的量測見 [`quality-report.json`](quality-report.json)。舊的 [`index.json`](index.json) 只列本機相容版的原始配方。
 
 `style-profile.json` 是由 `deep-teal-data` 來源原色算出的風格特徵範例，可直接傳給 `generate --style-profile`。啟用前後的足額率、組內距離與偏差見 [`STYLE-PROFILES.md`](STYLE-PROFILES.md)。
 
@@ -27,7 +27,7 @@
 
 機器可讀的同一份清單在 [`index.json`](index.json)。
 
-## 使用方式
+## 舊十組使用方式
 
 ```sh
 # 強調色鎖定的組（目錄內只有 locks.json）
@@ -95,9 +95,9 @@ node apps/cli/src/index.ts generate --mode light --seed 20261211 --count 3 \
 
 只想取氣氛時，可以只用 `anchors.json`；`catalog.json` 每個配方的 `primary` 是原始主色，也可以單獨當參考色使用。
 
-## 建議版
+## 舊十組建議版（本機相容版）
 
-每組另有建議版（`<目錄>/suggested/`，或在建議值與原版相同時沿用原資料夾），配方、調整理由與來源原色記在 [`catalog.json`](catalog.json)，格式見 [`CATALOG.md`](CATALOG.md)。原版的檔案與輸出都不變。
+每組另有建議版（`<目錄>/suggested/`，或在建議值與原版相同時沿用原資料夾），配方、調整理由與來源原色記在 [`legacy-catalog.json`](legacy-catalog.json)，格式見 [`CATALOG.md`](CATALOG.md)。原版的檔案與輸出都不變。
 
 | 風格 | 建議版調整 | seed／組數 | seed 1–20 足額（建議版／同組數原版） |
 | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ node apps/cli/src/index.ts generate --mode light --seed 20261211 --count 3 \
 | `mood-pastel` | 加入同色參考色，連結、焦點框、圖表跟隨主色色相 | 20261211／2 | 18／18 |
 | `swiss-functional` | 互動邊框鎖定與細線相同的墨黑 `#141413` | 20261211／2 | 15／15 |
 
-建議版優先保留原色與風格一致性；足額率下降的組在 `catalog.json` 的 `rationale` 說明取捨。數字來自 [`quality-report.json`](quality-report.json)，以 `corepack pnpm check:references` 重現。
+建議版優先保留原色與風格一致性；足額率下降的組在 `legacy-catalog.json` 的 `rationale` 說明取捨。原版與建議版共 20 份配方的數字來自 [`legacy-quality-report.json`](legacy-quality-report.json)，以 `corepack pnpm check:references` 重現。
 
 ```sh
 node apps/cli/src/index.ts generate --mode dark --seed 20261211 --count 2 \
@@ -120,12 +120,12 @@ node apps/cli/src/index.ts generate --mode dark --seed 20261211 --count 2 \
   --anchors examples/references/precise-dark/suggested/anchors.json --out ./precise-dark-suggested
 ```
 
-## 為什麼有些強調色不鎖定
+## 舊十組為什麼有些強調色不鎖定
 
-以下比值都是實測（`quality-report.json` 的 `sourceAccent`），分列預設、懸停、按下三種狀態，不以單一狀態概括全部：
+以下比值都是實測（`legacy-quality-report.json` 的 `sourceAccent`），分列預設、懸停、按下三種狀態，不以單一狀態概括全部：
 
 - **`precise-dark`、`dot-matrix`**：原色配白字在預設狀態合格（`#5e6ad2` 4.69:1、`#d71921` 5.18:1），但深色模式下引擎把懸停、按下提亮（`#7180ea`／`#6e7ce6`、`#f13b38`／`#f8433f`），白字只剩 3.51／3.69:1、3.87／3.57:1；黑字則在預設狀態就不足（4.46:1、4.05:1）。`onAccent` 必須同時適用三種狀態，所以鎖定時 512 個候選全數被淘汰。原版改用參考色，代價是強調色變成亮紫 `#b2c1ff`、粉橘 `#ffa79c`；建議版改為連懸停、按下一起鎖成略暗的同色相，保留原色。
 - **`warm-document`**：`#2383e2` 配白字 3.87:1，預設狀態就不合格；黑字 5.41:1 雖合格，但淺色模式的懸停、按下會變暗，黑字降到約 3:1。
 - **`industrial-hardware`**：`#ff4f00` 對卡片 `#dfdfd9` 只有 2.46:1，白字 3.29:1。改用參考色後主色變成磚紅 `#b51b00`，色相由 37° 偏到約 32°，且與危險色幾乎相同；建議版改用保留色相的 `#d74100`。
 - **鎖定組只要 2 組**：4 色全鎖時，候選的差異只剩文字色、次要強調色等少數角色，第 3 組以後會因為太像已選出的組（預設 `--min-distance 0.06`）而被略過，不是對比問題。需要更多組時可以調低 `--min-distance`。
-- **換 seed 時組數可能變少**：表中組數只保證列出的 seed。以 seed 1–20 試跑，`monochrome` 有 13 個、`dark-glass` 有 12 個 seed 只出 1 組；原因是合格候選彼此距離低於 0.06（每個 seed 仍有四百多個對比合格的候選），不是對比不足。其他鎖定組偶爾少 1 組，原版 `precise-dark`、`industrial-hardware`、`dot-matrix` 都能穩定出 3 組。各 seed 的不足原因列在 `quality-report.json`。
+- **換 seed 時組數可能變少**：表中組數只保證列出的 seed。以 seed 1–20 試跑，`monochrome` 有 13 個、`dark-glass` 有 12 個 seed 只出 1 組；原因是合格候選彼此距離低於 0.06（每個 seed 仍有四百多個對比合格的候選），不是對比不足。其他鎖定組偶爾少 1 組，原版 `precise-dark`、`industrial-hardware`、`dot-matrix` 都能穩定出 3 組。各 seed 的不足原因列在 `legacy-quality-report.json`。

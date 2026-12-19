@@ -151,6 +151,10 @@ describe('受限解析邊界', () => {
   });
 
   it.each([
+    ['mode 尾隨文字', '---\nmode: "dark"oops"\ncolors:\n  ink: "#111111"\n---', 2],
+    ['source 尾隨文字', '---\nsource: "broken"text"\ncolors:\n  ink: "#111111"\n---', 2],
+    ['license 尾隨文字', "---\nlicense: 'MIT'oops'\ncolors:\n  ink: '#111111'\n---", 2],
+    ['colors 尾隨文字', '---\ncolors:\n  ink: "#111111"\n  primary: "#abcdef"oops"\n---', 4],
     ['未結束', '---\ncolors:\n  ink: "#111111"\n', 1],
     ['標籤', '---\ncolors:\n  ink: !!str "#111111"\n---\n', 3],
     ['別名', '---\ncolors:\n  base: &ink "#111111"\n  text: *ink\n---\n', 3],
@@ -166,6 +170,43 @@ describe('受限解析邊界', () => {
     ['colors 純量', '---\ncolors: "#111111"\n---\n', 2],
   ])('損壞或超出文法的前置區塊（%s）指出行號', (_, text, line) => {
     expect(failure(bytes(text))).toEqual({ reason: 'front-matter', line });
+  });
+
+  it('前置純量保留合法跳脫引號及引號內的井號', () => {
+    const doc = readDesignMarkdown(bytes(`---
+mode: dark
+source: "Guide \\"A\\" #1" # note
+license: 'It''s MIT'
+colors:
+  primary: '#abcdef' # note
+---`));
+    expect(doc).toMatchObject({ source: 'Guide "A" #1', license: "It's MIT", colors: [{ mode: 'dark', hex: '#abcdef' }] });
+  });
+
+  it.each(['```', '~~~'])('圍欄 %s 只在合法結尾後恢復解析', (fence) => {
+    const doc = readDesignMarkdown(bytes(['# Colors', fence + 'markdown', fence + 'more', '- primary: #111111',
+      fence.slice(1), '- text: #222222', '    ' + fence, '- surface: #333333', '   ' + fence + fence[0] + '  ', '- text: #abcdef'].join('\n')));
+    expect(doc.colors.map(c => c.line)).toEqual([10]);
+    expect(doc.skipped.map(c => [c.line, c.reason])).toEqual([[4, 'code'], [6, 'code'], [8, 'code']]);
+  });
+
+  it('清單內的圍欄縮排以清單內容為基準', () => {
+    const doc = readDesignMarkdown(bytes('# Colors\n- primary: #111111\n\n    ~~~\n    - text: #999999\n    ~~~\n- text: #222222'));
+    expect(doc.colors.map(c => c.hex)).toEqual(['#111111', '#222222']);
+  });
+
+  it('程式碼圍欄中斷色表，後續敘述不沿用欄位', () => {
+    const doc = readDesignMarkdown(bytes('Role | HEX\n- | -\nbrand | #123456\n~~~\nexample\n~~~\nNote | #999999'));
+    expect(doc.colors.map(c => c.hex)).toEqual(['#123456']);
+  });
+
+  it.each(['', '|'])('外管線「%s」與短對齊分隔列、奇偶跳脫', (pipe) => {
+    const rows = ['Role | HEX', ':- | -:', 'brand \\| primary | #112233', 'name\\\\|#445566'];
+    const doc = readDesignMarkdown(bytes(['# Dark', ...rows.map(row => pipe + row + pipe), '', 'Label | #777777'].join('\n')));
+    expect(doc.colors).toMatchObject([
+      { name: 'brand | primary', mode: 'dark', line: 4, hex: '#112233' },
+      { name: 'name\\', mode: 'dark', line: 5, hex: '#445566' },
+    ]);
   });
 
   it('其他前置欄位的空值與損壞純量分開處理：缺值不報錯，未解讀的鍵仍只略過', () => {
