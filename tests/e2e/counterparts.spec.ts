@@ -108,10 +108,13 @@ async function expectCliMatch(page: Page) {
   return outcome;
 }
 
-// 逐欄列出差異路徑：結構、字串與整數須完全相同；非整數只容許誤差 1e-12（數值小於 1 時為絕對誤差），
-// 因為鎖定的 Chromium 與 Node 的 Math.atan2、cbrt、三角、指數與對數函式最後位元不同，接近值相減後的小偏差會放大相對誤差。
+// 只有推薦報告的相似度分數與特徵量測值（source、target、deviation）是由瀏覽器自行計算的浮點值。
+const tolerated = /^\.report\.results\.\d+\.(?:score|features\.\w+\.(?:source|target|deviation))$/;
+
+// 逐欄列出差異路徑：上述報告欄位容許誤差 1e-12（數值小於 1 時為絕對誤差），其餘欄位（含配對內的浮點值）一律須完全相同。
+// 容差只因鎖定的 Chromium 與 Node 的 Math.atan2、cbrt、三角、指數與對數函式最後位元不同，接近值相減後的小偏差會放大相對誤差。
 function differences(browser: unknown, node: unknown, path = ''): string[] {
-  if (typeof browser === 'number' && typeof node === 'number' && !(Number.isInteger(browser) && Number.isInteger(node))) {
+  if (typeof browser === 'number' && typeof node === 'number' && tolerated.test(path)) {
     return Math.abs(browser - node) <= 1e-12 * Math.max(Math.abs(browser), Math.abs(node), 1) ? [] : [`${path}: ${browser} ≠ ${node}`];
   }
   if (browser && node && typeof browser === 'object' && typeof node === 'object' && Array.isArray(browser) === Array.isArray(node)) {
