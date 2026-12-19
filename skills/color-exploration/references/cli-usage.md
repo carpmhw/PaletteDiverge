@@ -10,6 +10,18 @@ History is opt-in. `history add <theme.json> --file <history.json> --status reje
 
 Exit codes: 0 satisfied, 1 execution error, 2 invalid input, 3 validation failed, 4 insufficient candidates (with partial output). `--json` keeps stdout machine readable; check stderr for execution and input failures.
 
+## Style profiles
+
+`generate --style-profile style.json` prefers eligible candidates whose surfaces, borders and text are closer to a target style. It changes only which eligible candidates are chosen and in what order: sampling, required contrast, locks, `--integration` rules, exclusions and `--min-distance` still apply. Without the option, results are unchanged.
+
+```json
+{ "schemaVersion": 1, "modes": { "dark": { "backgroundHue": 230.2, "backgroundChroma": 0.044, "surfaceLightness": 0.067, "borderContrast": 1.3, "textContrast": 14, "accentChroma": 0.24, "accentHueDistance": 120 } } }
+```
+
+Every target is optional, but each requested mode needs at least one (`--mode both` needs `dark` and `light`). `backgroundHue` and `backgroundChroma` are the OKLCH hue and chroma of the background; `surfaceLightness` is surface minus background lightness (negative when surfaces are darker); `borderContrast` is `borderSubtle` on `surface`; `textContrast` is `text` on `background`; `accentChroma` is the accent's chroma; `accentHueDistance` is the shortest hue arc between `accent` and `accentSecondary`. Each difference is divided by a fixed span (hue 180°, chroma 0.4, lightness 2, contrast 20), capped at 1, and averaged. Hues are not compared when either color has chroma below 0.02. Candidates with more comparable targets come first, then lower deviation, then generation order. For `paired`, both sides of a same-index pair are scored together; `independent` ranks each side on its own. A lock always wins over the profile.
+
+An unknown `schemaVersion`, an out-of-range value, an unknown key, an empty mode or a missing requested mode returns 2 and names the field. The full profile is stored in `manifest.json` under `request.styleProfile`, so rerunning that request reproduces the same order; `style-report.json` lists each returned palette's `evaluated` count, `deviation`, per-target `target`/`actual`/`deviation` and `skipped` reasons (`neutral`, `missing`), separately from `integration-report.json`. Scores never enter token hashes or history fingerprints. A shortfall still returns 4 with the eligible results. `examples/references/style-profile.json` is the profile computed from one bundled reference style's source colors.
+
 ## Project settings, summary, and CSS mapping
 
 Use the installed bundle path in place of `color-explore.mjs`. See [integration](integration.md) for `project.json` and `map.json`.

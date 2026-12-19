@@ -3,11 +3,12 @@ import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { parseStyleLibrary } from '@palettediverge/palette-schema/references';
 import type { LibraryStyle, LibraryVersion, StyleLibrary } from '@palettediverge/palette-schema/references';
-import type { Locks, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
+import { styleFeatures } from '@palettediverge/palette-schema';
+import type { Locks, StyleFeature, StyleProfile, StyleTargets, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import type { Attribution } from './color-dataset.tsx';
 import { useExplorerLocale } from './locale.ts';
 
-export type StyleApproach = 'keep' | 'extend';
+export type StyleApproach = 'keep' | 'extend' | 'similar';
 export type StyleSettings = { seed: string; candidates: number; count: number; harmony: string };
 // 一次套用的完整內容：所有欄位整批取代目前設定，生成仍由使用者另行觸發。
 export type StylePlan = {
@@ -18,7 +19,8 @@ export type StylePlan = {
   settings: StyleSettings;
   locks: Locks;
   anchors: string[];
-  attribution: Attribution;
+  attribution?: Attribution;
+  styleProfile?: StyleProfile;
 };
 type Current = {
   mode: ThemeRequest['mode'];
@@ -32,19 +34,41 @@ type Current = {
 export const styleBrowserButton = 'style-browser-button';
 // 配方以 CLI 預設的候選預算與配色關係量測；套用時一併帶入，結果才能與 CLI 重現。
 const recipeDefaults = { candidates: 512, harmony: 'any' };
+const opaqueHex = /^#[\da-f]{6}$/i;
+
+// 特徵名稱與數值格式在對話框與候選偏差共用；色相與距離以度、對比以比值、其餘取三位小數。
+export const styleFeatureLabels: Record<StyleFeature, string> = {
+  backgroundHue: 'Background hue', backgroundChroma: 'Background chroma', surfaceLightness: 'Surface lightness step',
+  borderContrast: 'Border contrast', textContrast: 'Text contrast', accentChroma: 'Accent chroma', accentHueDistance: 'Accent hue distance',
+};
+export function formatStyleValue(feature: StyleFeature, value: number) {
+  if (feature === 'backgroundHue' || feature === 'accentHueDistance') return `${Math.round(value)}°`;
+  if (feature === 'borderContrast' || feature === 'textContrast') return `${value.toFixed(2)}:1`;
+  return `${feature === 'surfaceLightness' && value > 0 ? '+' : ''}${value.toFixed(3)}`;
+}
+// 只列出此版本實際設定的目標，順序與 v1 特徵定義一致。
+export function styleTargetEntries(targets: StyleTargets) {
+  return styleFeatures.filter((feature) => targets[feature] !== undefined).map((feature) => [feature, targets[feature]!] as const);
+}
 
 // 由所選版本與用法組出套用內容；保留原色送出版本明示的鎖色與參考色，自由延伸只送主色參考。
-function planFor(style: LibraryStyle, version: LibraryVersion, approach: StyleApproach, current: Current): StylePlan {
+// 相似風格不送鎖色或參考色，只以版本的風格特徵作為排序目標；填了新主色才鎖定 accent。
+function planFor(style: LibraryStyle, version: LibraryVersion, approach: StyleApproach, current: Current, primary: string): StylePlan {
+  const settings = { ...recipeDefaults, seed: version.seed, count: version.count };
+  const base = { style: { id: style.id, name: style.name }, version, approach, settings };
+  if (approach === 'similar') {
+    // 目標只涵蓋此版本的模式，所以一律切到該模式；雙主題沒有另一側的目標可比較。
+    return { ...base, mode: version.mode, locks: opaqueHex.test(primary) ? { accent: primary.toLowerCase() } : {}, anchors: [],
+      styleProfile: { schemaVersion: 1, modes: { [version.mode]: version.profile } } };
+  }
   const keep = approach === 'keep';
-  const anchors = keep ? version.anchors?.colors ?? [] : [version.primary];
   // 鎖色只適用單一模式；只送參考色時，品牌配對的雙主題可以共用同一組參考色。
   const sharedAnchors = !keep && current.mode === 'both' && current.pairing === 'paired';
   return {
-    style: { id: style.id, name: style.name }, version, approach,
+    ...base,
     mode: current.mode === version.mode || sharedAnchors ? current.mode : version.mode,
-    settings: { ...recipeDefaults, seed: version.seed, count: version.count },
     locks: keep ? version.locks : {},
-    anchors,
+    anchors: keep ? version.anchors?.colors ?? [] : [version.primary],
     attribution: { source: version.anchors?.source ?? style.name, license: version.anchors?.license ?? 'Missing' },
   };
 }
@@ -66,6 +90,7 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
   const [selected, setSelected] = useState<string>();
   const [approach, setApproach] = useState<StyleApproach>('keep');
   const [switchConfirmed, setSwitchConfirmed] = useState(false);
+  const [primary, setPrimary] = useState('');
 
   // 只在第一次開啟時載入；格式錯誤時整份拒絕，不留下可套用的部分資料。
   async function open() {
@@ -94,13 +119,16 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
   const style = styles.find(({ id }) => id === selected) ?? styles[0];
   const version = style && (style.versions.find(({ mode }) => modeFilter === 'all' || mode === modeFilter) ?? style.versions[0]);
   const source = style && library?.sources.find(({ id }) => id === style.source.ref);
-  const plan = style && version && planFor(style, version, approach, current);
+  const plan = style && version && planFor(style, version, approach, current, primary.trim());
+  const primaryInvalid = approach === 'similar' && primary.trim() !== '' && !opaqueHex.test(primary.trim());
   const modeChange = plan && plan.mode !== current.mode;
   const modeName = (mode: ThemeRequest['mode']) => text(mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'Both');
   const removedLocks = plan ? Object.entries(current.locks).filter(([role, hex]) => hex && plan.locks[role as keyof Locks] !== hex) : [];
   const blocked = !plan ? 'Select a style to review its settings.'
+    : primaryInvalid ? 'Enter the new primary as #RRGGBB, or leave it empty.'
     : modeChange && !switchConfirmed ? (approach === 'keep'
       ? 'Locked colors apply to one theme mode. Confirm the mode switch to apply them.'
+      : approach === 'similar' ? 'Style targets apply to one theme mode. Confirm the mode switch to apply them.'
       : 'Independent themes cannot share reference colors. Confirm the mode switch to apply them.')
     : '';
 
@@ -112,6 +140,10 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
 
   const usage = (role?: string) => {
     if (!version || !role) return text('Reference only');
+    if (approach === 'similar') {
+      if (role === 'accent') return text(plan?.locks.accent ? 'Locked as the new primary' : 'Not locked; the generator chooses');
+      return text(['background', 'surface', 'borderSubtle', 'text'].includes(role) ? 'Style target' : 'Reference only');
+    }
     if (approach === 'keep' && version.locks[role as keyof Locks]) return text('Locked');
     if (role === 'accent' && (approach === 'extend' || version.accentStrategy === 'anchor')) return text('Reference color');
     return text('Not locked; the generator chooses');
@@ -171,6 +203,12 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
               <p className="field-help">{text('Locks the colors listed by this version and keeps its reference colors.')}</p>
               <label><input type="radio" name="style-approach" checked={approach === 'extend'} onChange={() => choose(() => setApproach('extend'))} /> {text('Extend freely')}</label>
               <p className="field-help">{text('Clears locks and guides generation with the primary color {hex} only.').replace('{hex}', version.primary)}</p>
+              <label><input type="radio" name="style-approach" checked={approach === 'similar'} onChange={() => choose(() => setApproach('similar'))} /> {text('Similar style')}</label>
+              <p className="field-help">{text('Keeps this style\'s background, surfaces and contrast as ranking targets and lets you choose a new primary color. Candidates still pass every required check.')}</p>
+              {approach === 'similar' && <label className="style-primary">{text('New primary HEX (optional)')}
+                <input value={primary} placeholder={version.primary} autoComplete="off" spellCheck={false} aria-invalid={primaryInvalid}
+                  aria-describedby="style-primary-help" onChange={(event) => setPrimary(event.currentTarget.value)} /></label>}
+              {approach === 'similar' && <p id="style-primary-help" className="field-help">{text('Leave empty to let the generator choose the accent.')}</p>}
             </fieldset>
             <h3>{text('Changes on apply')}</h3>
             <ul className="style-changes">
@@ -184,6 +222,8 @@ export function StylePicker({ current, busy, onApply }: { current: Current; busy
                 {removedLocks.length > 0 && <span className="field-help"> · {text('Replaces {count} current locks').replace('{count}', String(removedLocks.length))}</span>}</li>
               <li><strong>{text('Reference colors')}</strong>{locale === 'zh-TW' ? '：' : ': '}{plan.anchors.length ? plan.anchors.join(', ') : text('None')}
                 {current.anchors.length > 0 && <span className="field-help"> · {text('Replaces {count} current reference colors').replace('{count}', String(current.anchors.length))}</span>}</li>
+              {plan.styleProfile && <li><strong>{text('Style targets')}</strong>{locale === 'zh-TW' ? '：' : ': '}
+                {styleTargetEntries(version.profile).map(([feature, value]) => `${text(styleFeatureLabels[feature])} ${formatStyleValue(feature, value)}`).join(', ')}</li>}
               {current.projectActive && <li>{text('Project settings stay loaded and keep applying their rules.')}</li>}
             </ul>
             {modeChange && <label className="style-switch"><input type="checkbox" checked={switchConfirmed} aria-describedby="style-blocked"

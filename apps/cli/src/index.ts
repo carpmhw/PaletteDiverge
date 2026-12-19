@@ -27,7 +27,7 @@ type GenerateOptions = OutputOptions & {
   mode: string; pairing?: string; seed?: string; candidates?: string; count?: string; harmony?: string;
   exclude?: string; minDistance?: string; locks?: string; anchors?: string;
   history?: string; ignoreHistory?: boolean;
-  integration?: string; summary?: boolean; lang: SummaryLanguage;
+  integration?: string; styleProfile?: string; summary?: boolean; lang: SummaryLanguage;
 };
 
 const entry = fileURLToPath(import.meta.url);
@@ -90,6 +90,7 @@ program.command('generate')
   .option('--anchors <path>', 'JSON array of HEX values')
   .option('--min-distance <number>')
   .option('--integration <file>', 'Apply a local project profile')
+  .option('--style-profile <file>', 'Prefer eligible candidates closer to a local style profile')
   .option('--summary', 'Include deterministic candidate summaries')
   .addOption(new Option('--lang <language>').choices(['en', 'zh-TW']).default('en'))
   .requiredOption('--out <directory>')
@@ -107,6 +108,7 @@ program.command('generate')
       locks: options.locks === undefined ? undefined : await readJson(options.locks),
       anchors: options.anchors === undefined ? undefined : parseAnchorsFile(await readJson(options.anchors)),
       integration: options.integration === undefined ? undefined : await readJson(options.integration),
+      styleProfile: options.styleProfile === undefined ? undefined : await readJson(options.styleProfile),
       ...(options.pairing === undefined ? {} : { pairing: options.pairing }),
     });
     if (options.history && !options.ignoreHistory) {
@@ -138,6 +140,8 @@ program.command('generate')
       : { id: theme.id, contrast: theme.contrast });
     artifacts.set('contrast-report.json', `${canonicalJson(contrasts)}\n`);
     if (result.integration) artifacts.set('integration-report.json', `${canonicalJson(result.integration)}\n`);
+    // 風格偏差與專案檢查分開存放；完整設定已隨 request 寫入 manifest，可據以重播同一順序。
+    if (result.style) artifacts.set('style-report.json', `${canonicalJson(result.style)}\n`);
     if (summaries) artifacts.set('candidate-summary.json', `${canonicalJson(summaries)}\n`);
     artifacts.set('preview.html', renderPreview(themes, false, request.mode, { summaries, project: result.integration?.palettes }));
     const anchors = request.anchors;
@@ -162,7 +166,10 @@ program.command('generate')
       ? [...result.diagnostics.dark.warnings.map((warning) => `Dark: ${warning}`),
         ...result.diagnostics.light.warnings.map((warning) => `Light: ${warning}`)]
       : result.diagnostics.warnings;
-    report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${warnings.join('\n')}`.trimEnd());
+    // 人讀輸出只摘要可比較的組數；逐項目標、實測與偏差在 style-report.json 與 --json 輸出。
+    const styled = result.style?.palettes;
+    const styleLine = styled ? `Style profile: ${styled.filter(({ evaluated }) => evaluated > 0).length}/${styled.length} palettes compared · style-report.json` : '';
+    report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${[styleLine, ...warnings].filter(Boolean).join('\n')}`.trimEnd());
   });
 
 registerHistory(program, parseTheme, skillRoot);

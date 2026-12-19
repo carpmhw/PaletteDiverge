@@ -71,6 +71,7 @@ node apps/cli/src/index.ts preview ./palette-output --layout review --template a
 | `--locks <JSON>`、`--anchors <JSON>` | 角色對 HEX 的鎖色；參考色可為 HEX 陣列或色彩資料集 `{ colors, source, license }`（雙主題需 `paired`） |
 | `--exclude <JSON>`、`--history <file>` | 排除指定 fingerprint 或歷史中已拒絕的候選；`--ignore-history` 略過歷史檔 |
 | `--integration <file>` | 套用專案設定檔，見[專案整合](#專案整合) |
+| `--style-profile <file>` | 優先選出背景色溫、表面層次與文字對比較接近目標風格的合格候選，偏差寫入 `style-report.json`；格式見 [`cli-usage.md`](skills/color-exploration/references/cli-usage.md#style-profiles) |
 | `--summary`、`--lang en\|zh-TW` | 附上候選摘要與其語言 |
 | `--force` | 替換本工具輸出、且沒有自訂檔案的目錄 |
 

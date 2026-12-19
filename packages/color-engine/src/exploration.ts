@@ -12,7 +12,10 @@ import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
 import { adjustChartHues, checkedProjectDiagnostics, projectChecks, projectReport } from './project-integration.ts';
 import type { ChartHueAdjustment } from './project-integration.ts';
-import type { ProjectDiagnostics } from '@palettediverge/palette-schema';
+import type { ProjectDiagnostics, StyleReport, StyleTargets } from '@palettediverge/palette-schema';
+import { canonicalHash } from './reproducibility.ts';
+import { compareStyleMatches, matchStyle } from './style-profile.ts';
+import type { StyleMatch } from './style-profile.ts';
 
 export const engineVersion = manifest.version;
 const toLab = converter('oklab');
@@ -148,14 +151,19 @@ export function collectCandidates(request: ExplorationRequest) {
 }
 
 // max-min 比較最接近的同模式距離；雙主題以兩側中更嚴格的距離篩選。
-export function selectCandidates<T extends { vectors: Oklab[][] }>(eligible: T[], count: number, minDistance: number) {
+// 提供 scores（與 eligible 同序）時改為風格偏好：每輪剩下的都已通過距離門檻，
+// 從中依可評估項數、偏差與原序挑下一組；未提供時完全沿用 max-min，結果不變。
+export function selectCandidates<T extends { vectors: Oklab[][] }>(
+  eligible: T[], count: number, minDistance: number, scores?: readonly Pick<StyleMatch, 'evaluated' | 'deviation'>[],
+) {
   const selected: T[] = [];
   let rejectedSimilarity = 0;
-  let remaining = eligible.map((entry) => ({ entry, nearest: Infinity }));
+  let remaining = eligible.map((entry, order) => ({ entry, nearest: Infinity, score: scores?.[order] }));
   while (remaining.length > 0 && selected.length < count) {
     let best = 0;
     for (let index = 1; index < remaining.length; index++) {
-      if (remaining[index].nearest > remaining[best].nearest) best = index;
+      const { score, nearest } = remaining[index];
+      if (score ? compareStyleMatches(score, remaining[best].score!) < 0 : nearest > remaining[best].nearest) best = index;
     }
     const [{ entry }] = remaining.splice(best, 1);
     selected.push(entry);
@@ -200,15 +208,31 @@ export function candidateDiagnostics(
   };
 }
 
+// 報告列出所選色票的實測與偏差，順序與輸出一致；profileHash 讓重播時能確認用的是同一份設定。
+export function styleReport(profile: NonNullable<ExplorationRequest['styleProfile']>, entries: readonly { palette: Palette; match: StyleMatch }[]): StyleReport {
+  return {
+    schemaVersion: 1, profileHash: canonicalHash(profile),
+    palettes: entries.map(({ palette: { id, mode, tokenHash }, match }) => ({ id, mode, tokenHash, ...match })),
+  };
+}
+
+// 每組合格候選對單側目標的比較結果；只在啟用風格設定時計算。
+export function styleMatches(targets: StyleTargets | undefined, palettes: readonly Palette[]) {
+  return targets && palettes.map((palette) => matchStyle(targets, palette));
+}
+
 // 單主題維持原始選取順序，並沿用雙主題使用的對比、排除與多樣性規則。
+// 風格設定只影響從合格候選中挑選的順序，不改變取樣、對比、專案規則或歷史排除。
 export function exploreRequest(request: ExplorationRequest): ExplorationResult {
   const candidates = collectCandidates(request);
   const eligible = candidates.eligible.map(({ palette, samples }) => ({ palette, vectors: [samples] }));
-  const selection = selectCandidates(eligible, request.count, request.minDistance);
+  const matches = styleMatches(request.styleProfile?.modes[request.mode], candidates.eligible.map(({ palette }) => palette));
+  const selection = selectCandidates(eligible.map((entry, order) => ({ ...entry, order })), request.count, request.minDistance, matches);
   const palettes = selection.selected.map(({ palette }) => palette);
   return {
     palettes,
     diagnostics: candidateDiagnostics(request, candidates, selection.selected.length, selection.rejectedSimilarity),
     ...(request.integration && { integration: projectReport(request.integration, palettes, { [request.mode]: candidates.project }, candidates.adjustments) }),
+    ...(request.styleProfile && { style: styleReport(request.styleProfile, selection.selected.map(({ palette, order }) => ({ palette, match: matches![order] }))) }),
   };
 }

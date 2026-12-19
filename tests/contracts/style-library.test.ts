@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parseReferenceCatalog, parseStyleLibrary } from '../../packages/palette-schema/src/references.ts';
 import { loadReferenceCatalog, referencesRoot } from '../../scripts/reference-catalog.ts';
 import { buildStyleLibrary } from '../../scripts/style-library.ts';
+import { styleProfileFromColors } from '../../packages/color-engine/src/index.ts';
 
 type FixtureOptions = { distribution?: 'bundle' | 'local'; notice?: boolean; locks?: boolean };
 
@@ -49,6 +50,8 @@ describe('Explorer 靜態風格庫', () => {
       expect(style.versions[0].locks).toEqual(recipe.locks);
       expect(style.versions[0].anchors?.colors).toEqual(recipe.anchors);
       expect(style.versions[0].anchors?.source).toContain('衍生，非官方配色');
+      const colors = Object.fromEntries(style.colors.filter(({ role }) => role).map(({ role, hex }) => [role, hex]));
+      expect(style.versions[0].profile).toEqual(styleProfileFromColors(style.versions[0].mode, colors));
     }
     expect(parseStyleLibrary(JSON.parse(JSON.stringify(library)))).toEqual(library);
   });

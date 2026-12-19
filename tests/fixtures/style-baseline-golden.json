@@ -1,0 +1,190 @@
+{
+  "dark": [
+    {
+      "id": "dark-{engine}-95a864f57a84db7af7e82df8bbb0502d1987f153ec596a8f365fc653d3052424",
+      "tokenHash": "95a864f57a84db7af7e82df8bbb0502d1987f153ec596a8f365fc653d3052424",
+      "hex": "#252525 #333333 #393939 #3e3e3e #ded2c3 #bcafa1 #7f766b #454545 #a18484 #c0c0ed #cecefc #b2b2de #000000 #00a776 #000000 #ffafff #bdbce9 #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #a9a1ff #ff8b96 #b9b000 #00dfe2"
+    },
+    {
+      "id": "dark-{engine}-03d713106819a18559e70b0d6889ddeb803b70813eb273986080083fe06bd061",
+      "tokenHash": "03d713106819a18559e70b0d6889ddeb803b70813eb273986080083fe06bd061",
+      "hex": "#0e0c00 #1d1c03 #22220a #272611 #f0e8df #bbafa0 #7f766b #2e2d0e #8e8e76 #009564 #24a371 #099866 #000000 #f27a8e #000000 #05eeff #61dcab #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #03d097 #79baff #f07ec2 #fdb02b"
+    },
+    {
+      "id": "dark-{engine}-9b01a11ccd0f946e412b2a3bdf0383446027e04b07f68eeb14a9f75bb8f27c11",
+      "tokenHash": "9b01a11ccd0f946e412b2a3bdf0383446027e04b07f68eeb14a9f75bb8f27c11",
+      "hex": "#230b2b #2c1732 #311e38 #36243c #d7dee8 #b0bbcb #707883 #402648 #95869b #be52da #cd61e9 #c054dc #000000 #eb994b #000000 #ffb9cd #f396ff #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #dc8ef1 #ff9552 #73c25a #31d2ff"
+    },
+    {
+      "id": "dark-{engine}-e5d965415565e70c59189bb59abb4edcb9b6b179db9edb1284d16b07e8fbee70",
+      "tokenHash": "e5d965415565e70c59189bb59abb4edcb9b6b179db9edb1284d16b07e8fbee70",
+      "hex": "#1a0314 #210c1c #271221 #2b1726 #ddcfbf #b9ad9e #7f766b #351a2e #9b8494 #d4d427 #e3e33f #c6c500 #000000 #efc682 #000000 #79f1a8 #c9c90c #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #b8b91b #00d3dd #aa97ff #ff9d9e"
+    },
+    {
+      "id": "dark-{engine}-cbdd45e1c246b39eecec6badb2235231ae57c8fa8ad40bb61e53d4a7a44d9693",
+      "tokenHash": "cbdd45e1c246b39eecec6badb2235231ae57c8fa8ad40bb61e53d4a7a44d9693",
+      "hex": "#2c1200 #3c250f #422c17 #47311e #dce5f1 #b5c1d0 #707883 #53361a #9c8877 #c96818 #d8762c #cb6a1b #000000 #81e7f0 #000000 #efd551 #ffa45e #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #fe9142 #74d170 #00bafe #f29bfc"
+    }
+  ],
+  "light": [
+    {
+      "id": "light-{engine}-7452a548ea0c7db3663a6c6a6b251441a702405f72ef4b925bb1b2417029d9ab",
+      "tokenHash": "7452a548ea0c7db3663a6c6a6b251441a702405f72ef4b925bb1b2417029d9ab",
+      "hex": "#f4f4f4 #e8e8e8 #eeeeee #dcdcdc #150d04 #3f3528 #797065 #d6d6d6 #705656 #56557c #4a496f #3f3e63 #ffffff #004a2d #ffffff #8e3987 #46446a #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #6152bc #bc3f51 #686000 #007b7d"
+    },
+    {
+      "id": "light-{engine}-326e7195d07717d23005933ef5b0589f952a31c5343a1f532abb925575abc39b",
+      "tokenHash": "326e7195d07717d23005933ef5b0589f952a31c5343a1f532abb925575abc39b",
+      "hex": "#dcdcc7 #d3d3c2 #dad9c9 #c8c7b8 #141617 #3f4956 #6a727d #c2c1ad #605f48 #003e33 #003228 #00281e #ffffff #ce52d3 #000000 #005d7d #134d43 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #007a67 #4c68ce #9f285b #866300"
+    },
+    {
+      "id": "light-{engine}-175f1ff1a97a8a4cd8c7a8be537b290094731ca5984e1ea9cf20afb79aa1040c",
+      "tokenHash": "175f1ff1a97a8a4cd8c7a8be537b290094731ca5984e1ea9cf20afb79aa1040c",
+      "hex": "#e9dbd1 #d6c9c2 #dcd0c9 #c9beb8 #212224 #3c4653 #6a727d #c6b7ae #6e594b #a83036 #99202a #8b0e1f #ffffff #60995b #000000 #854800 #8a0b1e #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #af3339 #6d7100 #006d76 #7559c4"
+    },
+    {
+      "id": "light-{engine}-613c7aebaaccdb063622b3be8bc50cf74c449982d2fa07386540c307c56267fe",
+      "tokenHash": "613c7aebaaccdb063622b3be8bc50cf74c449982d2fa07386540c307c56267fe",
+      "hex": "#daebf9 #d3e2ee #dbe8f4 #cad6e1 #282624 #4d4336 #797065 #bfd0de #4d6070 #ab0690 #9c0082 #8b0074 #ffffff #b03196 #ffffff #a43237 #84006e #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #9c3986 #a65d00 #00743c #006cbf"
+    },
+    {
+      "id": "light-{engine}-2a2426ed39ed75582ba85073b06339613557e95922be39336bcca4250a91825a",
+      "tokenHash": "2a2426ed39ed75582ba85073b06339613557e95922be39336bcca4250a91825a",
+      "hex": "#f7f7f7 #efefef #f6f6f6 #e4e4e4 #27282a #37404d #6a727d #dddddd #705657 #301383 #270075 #1f0066 #ffffff #8a8ac4 #000000 #8c3a8a #43319e #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #5e53bd #bc3f55 #6a5f00 #007c7b"
+    }
+  ],
+  "paired": [
+    {
+      "pairId": "pair-39b1506d5c498f2434d92a20979d267935e06a436c1f21a572758e20b5d32d53",
+      "dark": {
+        "id": "dark-{engine}-03da75e7f26cbb6ad8670c6deb35bec9d1a530f0affb14e072e5aa6561a97a1a",
+        "tokenHash": "03da75e7f26cbb6ad8670c6deb35bec9d1a530f0affb14e072e5aa6561a97a1a",
+        "hex": "#121212 #222222 #282828 #2d2d2d #e1dfde #c9bcad #7f766b #343434 #a18484 #9585ff #a294ff #8877ef #000000 #cca874 #000000 #ffafff #bab5ff #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #a9a1ff #ff8b96 #b9b000 #00dfe2"
+      },
+      "light": {
+        "id": "light-{engine}-35b24fc0c40e3a9ad68eb49311c291abbe0e69b334003389d1b103b3bf20a4bf",
+        "tokenHash": "35b24fc0c40e3a9ad68eb49311c291abbe0e69b334003389d1b103b3bf20a4bf",
+        "hex": "#e1e1e1 #d2d2d2 #d8d8d8 #c6c6c6 #1d1c1b #4d4336 #797065 #c0c0c0 #705656 #4b2bad #40199e #380291 #ffffff #805f2c #ffffff #8e3987 #4826a9 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #6152bc #bc3f51 #686000 #007b7d"
+      }
+    },
+    {
+      "pairId": "pair-5a34ce9fadf45fa7b781a804ecaa910068cf27f70260bb09a1ea9268e2d33e92",
+      "dark": {
+        "id": "dark-{engine}-da44a5c42d1dcc058786b8c6b60b92271605eb5ae68719eaa6777de5805735c8",
+        "tokenHash": "da44a5c42d1dcc058786b8c6b60b92271605eb5ae68719eaa6777de5805735c8",
+        "hex": "#123417 #213c23 #29422b #2f4731 #c6d3e5 #afbbca #707883 #2f5032 #7f9280 #b2c58a #c0d498 #a4b77c #000000 #c96dbb #000000 #57f3c1 #b7ca8f #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #9fc13d #00d0f2 #bf8ffd #ffa089"
+      },
+      "light": {
+        "id": "light-{engine}-d86e3d6cd4f86853604195f851721bf61d7f21306491212c0f02e1d7db665fe3",
+        "tokenHash": "d86e3d6cd4f86853604195f851721bf61d7f21306491212c0f02e1d7db665fe3",
+        "hex": "#e8ffe9 #e4f9e5 #ecffec #daeddb #050d18 #36404d #6a727d #cfe8d0 #516352 #53622a #47551d #3c4a10 #ffffff #6e1767 #ffffff #006546 #3a490f #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #577200 #007a90 #7040a6 #bb422c"
+      }
+    },
+    {
+      "pairId": "pair-3a31cbe589a37f7fd6e1917617c27eeefd6f960b06fb8bc6010ae4d2264251ae",
+      "dark": {
+        "id": "dark-{engine}-e397f7122c208a82488146281cd904a0f6b3fb0af59a238f91fab595661d9965",
+        "tokenHash": "e397f7122c208a82488146281cd904a0f6b3fb0af59a238f91fab595661d9965",
+        "hex": "#130600 #1d0d00 #231300 #271800 #f4ede5 #beb1a3 #7f766b #311c00 #978a75 #ffa678 #ffb68a #ef986a #000000 #add4ff #000000 #fbcf4e #ffa77e #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #ff8c55 #8bcd5e #00bef5 #e79fff"
+      },
+      "light": {
+        "id": "light-{engine}-d5f06ef278613446db8da8b0e058ed1f101074d98a07bea92a0868f71031de7c",
+        "tokenHash": "d5f06ef278613446db8da8b0e058ed1f101074d98a07bea92a0868f71031de7c",
+        "hex": "#e7d5b7 #ddcfb5 #e3d5bd #d0c4ae #322d27 #41372a #797065 #cebc9f #685c47 #a53500 #962600 #881600 #ffffff #0096ff #000000 #735500 #832200 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #ac3d00 #3e7d00 #00698c #914db0"
+      }
+    },
+    {
+      "pairId": "pair-763ee09d5935367b74ac29e37641f58bfffcbf6d037f8f705173216463337a63",
+      "dark": {
+        "id": "dark-{engine}-27f03d2562fad3928b99ce8c3c312ebf41226331d30b0075e96485d06abda2da",
+        "tokenHash": "27f03d2562fad3928b99ce8c3c312ebf41226331d30b0075e96485d06abda2da",
+        "hex": "#1e000b #310e1c #361522 #3b1b27 #cad6e5 #aab5c4 #707883 #471c2d #9f848c #8c8800 #9a9620 #8d8a04 #000000 #e485ff #000000 #7ef1a4 #c9c75a #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #bcb715 #00d4da #a798ff #ff9ca1"
+      },
+      "light": {
+        "id": "light-{engine}-33733273283b20d1d8a8d6a68f03b78e31087b73645d48fdc7a9e7e99cf8f572",
+        "tokenHash": "33733273283b20d1d8a8d6a68f03b78e31087b73645d48fdc7a9e7e99cf8f572",
+        "hex": "#f3cdd9 #ddbec8 #e3c5ce #cfb4bc #08101a #313a47 #6a727d #cfabb6 #6f565e #3c3900 #312d00 #272300 #ffffff #9439b3 #ffffff #006728 #464510 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #6e6a00 #007479 #5d48b1 #bb3e4c"
+      }
+    },
+    {
+      "pairId": "pair-e7346a488e0b6266b3ea784a30ff2599d38460eeb6aa65d09e75d24a35f7d210",
+      "dark": {
+        "id": "dark-{engine}-e5f6d1228439bca5b07197f57af7d90a21e11ec311ab037268c80eb4ff3558e8",
+        "tokenHash": "e5f6d1228439bca5b07197f57af7d90a21e11ec311ab037268c80eb4ff3558e8",
+        "hex": "#332400 #3f3115 #45381d #493d24 #d4d4d5 #afbac9 #707883 #544320 #968b74 #db6250 #eb705d #d45c4a #000000 #00cdb5 #000000 #ffc558 #ff9f8d #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #ff8671 #aac640 #00c2df #d0abff"
+      },
+      "light": {
+        "id": "light-{engine}-a6c58553c63aceca74ea405c63947871d07f5f3b02ae65ab7cd32ad3b7353e8c",
+        "tokenHash": "a6c58553c63aceca74ea405c63947871d07f5f3b02ae65ab7cd32ad3b7353e8c",
+        "hex": "#fff4da #f4e9d3 #faf0db #e7decb #0f0f0f #36404c #6a727d #e4d7be #675c47 #7b0000 #6c0000 #5b0000 #ffffff #007d6a #ffffff #7e4d00 #881609 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #af3626 #5f7500 #006c7e #8054bd"
+      }
+    }
+  ],
+  "independent": [
+    {
+      "pairId": "pair-7a806a15c4e29e8e81733d836eb8b713607d4431d6c39653d83cddf4e37dba73",
+      "dark": {
+        "id": "dark-{engine}-c2667da6cf2cd9c8df678bb697f24c102becc62cbb25f2c87e475a115f2d9513",
+        "tokenHash": "c2667da6cf2cd9c8df678bb697f24c102becc62cbb25f2c87e475a115f2d9513",
+        "hex": "#1c1c1c #2a2a2a #303030 #353535 #e2dfda #c9bcad #7f766b #3b3b3b #82917d #6b9f69 #79ad76 #5e915c #000000 #9c92ec #000000 #0cf3e8 #9bd299 #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #6ccb6b #17c6ff #db85e4 #ffa45c"
+      },
+      "light": {
+        "id": "light-{engine}-fb96c183f97bebf0b1046e4bb52658247425b74e6a6d83d5ea618aca8ee83e53",
+        "tokenHash": "fb96c183f97bebf0b1046e4bb52658247425b74e6a6d83d5ea618aca8ee83e53",
+        "hex": "#d9d9d9 #cecece #d4d4d4 #c3c3c3 #2c323a #2a3440 #6a727d #bcbcbc #515f72 #37508e #2b4380 #223874 #ffffff #4967b3 #ffffff #7b429e #2d4582 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #395ec0 #b54076 #7b5700 #007e65"
+      }
+    },
+    {
+      "pairId": "pair-2df6153809ef8bd5eb19353c6522a32a4d82592cb6e9658002f4fb77cdd14435",
+      "dark": {
+        "id": "dark-{engine}-12bd4193c7e6dc63031591758b2b4548a77963e3dfbe8ae284f71f3de6146e7d",
+        "tokenHash": "12bd4193c7e6dc63031591758b2b4548a77963e3dfbe8ae284f71f3de6146e7d",
+        "hex": "#001f06 #092b15 #12311c #193521 #e7eef6 #a5b1c0 #707883 #163e23 #7d9382 #9d6ffd #ab7eff #9769f6 #000000 #3ef4ce #000000 #ffb3ee #c7afff #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #ba9aff #ff8d84 #a8b620 #00ddf1"
+      },
+      "light": {
+        "id": "light-{engine}-c77f1289336187e8f271ae075afe18004579f2f64ed60330534375731f3c1e90",
+        "tokenHash": "c77f1289336187e8f271ae075afe18004579f2f64ed60330534375731f3c1e90",
+        "hex": "#dffbff #cee9fb #d6f0ff #c6dded #09111b #343d4a #6a727d #b8d8ed #4b616f #6b0030 #5d0025 #4c001c #ffffff #cd0f00 #ffffff #a03d00 #801c42 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #ab325d #846700 #007063 #5364cc"
+      }
+    },
+    {
+      "pairId": "pair-0d259fb8d09ff51b67324613f5030156979be7a6fb5bf61df859fae044d11228",
+      "dark": {
+        "id": "dark-{engine}-09fecf846b5f683cc975bdd6ea40492696c5ec8822cf2c8c2e5d117c45c2a9d1",
+        "tokenHash": "09fecf846b5f683cc975bdd6ea40492696c5ec8822cf2c8c2e5d117c45c2a9d1",
+        "hex": "#000e0e #001918 #001f1e #002422 #efe2d2 #ccc0b1 #7f766b #002c2a #749391 #a2d6ff #b2e5ff #94c7f0 #000000 #ff7154 #000000 #d8c8ff #9ac5f2 #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #5eb6ff #f98cd8 #ea9603 #48e09c"
+      },
+      "light": {
+        "id": "light-{engine}-0eabefb3a17e5311ca271d11a3843f436d317a2d4ac0be51d923fe5064f2893e",
+        "tokenHash": "0eabefb3a17e5311ca271d11a3843f436d317a2d4ac0be51d923fe5064f2893e",
+        "hex": "#e8f5e8 #dae4da #e1ebe1 #cfd8cf #212428 #2e3743 #6a727d #c7d3c7 #516352 #006b00 #005e00 #005200 #ffffff #3d3f00 #ffffff #00635b #005400 #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #1f7b11 #0075a7 #853692 #b54c00"
+      }
+    },
+    {
+      "pairId": "pair-8c6a47d7038659a9bf4deea473c49726aedb06b4e9081d8b14e4d168468aedb8",
+      "dark": {
+        "id": "dark-{engine}-ff10d9d4dbd0628af0176d752752a2bb26732037a2c5e13e931f6adf9616faeb",
+        "tokenHash": "ff10d9d4dbd0628af0176d752752a2bb26732037a2c5e13e931f6adf9616faeb",
+        "hex": "#1d2a0d #2a361e #313d25 #37422b #dae2ed #b3bfce #707883 #3b4a2b #85917a #abe44d #b9f35e #9dd53b #000000 #d5b700 #000000 #48f4ca #9ed63d #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #94c348 #00cefa #c68df8 #ffa180"
+      },
+      "light": {
+        "id": "light-{engine}-f0cf14ddff15f5fc4612cd74a0a1d2ff8871b5cd0b0ddd38eb081a0cadf562f5",
+        "tokenHash": "f0cf14ddff15f5fc4612cd74a0a1d2ff8871b5cd0b0ddd38eb081a0cadf562f5",
+        "hex": "#f7f2d7 #e7e3cc #edead4 #dbd8c3 #0f1216 #3b4551 #6a727d #d6d1b6 #625e48 #6f35c9 #6323ba #580fac #ffffff #005300 #ffffff #95367a #580dac #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #704db6 #bd413e #5c6500 #007a87"
+      }
+    },
+    {
+      "pairId": "pair-9c8c72b92f48b281a20dd6ecc08722ad1a6ac4b23ca4552a3f5fb0fd8060a708",
+      "dark": {
+        "id": "dark-{engine}-f7675071fee91a485bba464673eb840ff8f02eab2601a3d780a83dd07034746a",
+        "tokenHash": "f7675071fee91a485bba464673eb840ff8f02eab2601a3d780a83dd07034746a",
+        "hex": "#0f0b00 #1b1700 #211d00 #252101 #d9d6d1 #c3b6a7 #7f766b #2d2800 #8f8e75 #dd4bae #ed5abc #df4db0 #000000 #dc5db0 #000000 #ffbdb2 #ff90dd #6cce76 #ffb83c #ff6f6b #5fb9ff #000000 #000000 #000000 #000000 #f584cb #f4a51d #00c98d #88c5ff"
+      },
+      "light": {
+        "id": "light-{engine}-b74c3e6b63c65096e4122f465bd77d08582f89634359e33a3f51f2d5ac9b2a03",
+        "tokenHash": "b74c3e6b63c65096e4122f465bd77d08582f89634359e33a3f51f2d5ac9b2a03",
+        "hex": "#e8d2e7 #d8c6d8 #decdde #cbbccb #251e15 #4d4336 #797065 #c8b3c8 #685768 #964733 #883a26 #7b2e1b #ffffff #820000 #ffffff #7a5000 #792d1a #007922 #c37f00 #b01d28 #006bad #ffffff #000000 #ffffff #ffffff #ae3818 #567800 #006b82 #8752b9"
+      }
+    }
+  ]
+}

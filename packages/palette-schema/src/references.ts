@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ContractError, hexSchema, locksSchema, modeSchema, tokenRoles } from './index.ts';
+import { ContractError, hexSchema, locksSchema, modeSchema, styleTargetsSchema, tokenRoles } from './index.ts';
 import type { Locks } from './index.ts';
 
 // 風格資料庫只給腳本、測試與之後的介面讀取；獨立成子路徑，避免打包進離線 CLI。
@@ -113,6 +113,8 @@ const libraryVersionSchema = z.strictObject({
   adjustments: z.array(adjustmentSchema),
   locks: locksSchema,
   anchors: z.strictObject({ colors: z.array(opaqueHexSchema).min(1).max(32), source: z.string().min(1), license: z.string().min(1) }).optional(),
+  // 相似風格的排序目標，建置時由來源原色依此版本的模式計算；來源缺少的角色不設目標。
+  profile: styleTargetsSchema,
 }).superRefine((version, ctx) => {
   if ((version.accentStrategy === 'lock') !== Boolean(version.locks.accent)) {
     ctx.addIssue({ code: 'custom', path: ['locks'], message: 'accentStrategy does not match locks.accent.' });

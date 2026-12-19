@@ -2,6 +2,8 @@
 
 共 30 種風格：下方原十組取自社群整理的設計語言圖鑑，另 20 組取自 [VoltAgent/awesome-design-md](SOURCES.md)（MIT，固定版本）。完整清單、建議配方與出處在 [`catalog.json`](catalog.json)（格式見 [`CATALOG.md`](CATALOG.md)）；舊的 [`index.json`](index.json) 只列原十組，維持不變。
 
+`style-profile.json` 是由 `deep-teal-data` 來源原色算出的風格特徵範例，可直接傳給 `generate --style-profile`。啟用前後的足額率、組內距離與偏差見 [`STYLE-PROFILES.md`](STYLE-PROFILES.md)。
+
 ## 原十組
 
 原十組是常見產品設計語言的起點配色。每組原本只有背景、卡片、邊框與強調 4 色；這裡把它們拆成 `generate` 可以直接讀的鎖色（`--locks`）與參考色（`--anchors`），其餘角色由引擎補齊並驗證對比。名稱只描述風格，不代表任何品牌的官方配色。

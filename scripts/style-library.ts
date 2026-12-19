@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { styleProfileFromColors } from '../packages/color-engine/src/index.ts';
 import { parseStyleLibrary } from '../packages/palette-schema/src/references.ts';
 import type { StyleLibrary } from '../packages/palette-schema/src/references.ts';
 import { loadReferenceCatalog, referencesRoot } from './reference-catalog.ts';
@@ -23,6 +24,7 @@ export async function buildStyleLibrary(root = referencesRoot): Promise<StyleLib
       versions.push({
         version: version.version, mode: version.mode, accentStrategy: version.accentStrategy, primary: version.primary,
         seed: version.seed, count: version.count, rationale: version.rationale, adjustments: version.adjustments, locks: locks ?? {},
+        profile: styleProfileFromColors(version.mode, Object.fromEntries(colors.filter(({ role }) => role).map(({ role, hex }) => [role, hex]))),
         ...(anchors && { anchors: { colors: anchors, source: dataset?.source ?? 'Missing', license: dataset?.license ?? 'Missing' } }),
       });
     }
