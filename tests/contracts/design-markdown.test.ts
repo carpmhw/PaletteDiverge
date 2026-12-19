@@ -1,0 +1,183 @@
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
+import { checkDesignColors, contrastRatio, explore, exploreThemes } from '../../packages/color-engine/src/index.ts';
+import { renderDesign, renderPairDesign } from '../../packages/palette-export/src/index.ts';
+import { tokenRoles } from '../../packages/palette-schema/src/index.ts';
+import type { ThemePair } from '../../packages/palette-schema/src/index.ts';
+import { DesignMarkdownError, designMarkdownLimit, readDesignMarkdown } from '../../packages/palette-schema/src/design-markdown.ts';
+
+const fixture = (name: string) => readFile(new URL(`../fixtures/design-markdown/${name}`, import.meta.url));
+const bytes = (text: string) => new TextEncoder().encode(text);
+const [dark] = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
+const pair = (exploreThemes({ schemaVersion: 1, mode: 'both', pairing: 'paired', seed: '20261205', count: 1 }) as { pairs: ThemePair[] }).pairs[0];
+
+// 以錯誤原因與行號比對，訊息文字可調整而不影響契約。
+function failure(input: Uint8Array) {
+  try {
+    readDesignMarkdown(input);
+  } catch (error) {
+    expect(error).toBeInstanceOf(DesignMarkdownError);
+    return { reason: (error as DesignMarkdownError).reason, line: (error as DesignMarkdownError).line };
+  }
+  throw new Error('expected the document to be rejected');
+}
+
+describe('DESIGN.md 前置色彩欄位', () => {
+  it('依原行號列出 colors 欄位、建議角色與出處；其他前置欄位不解讀', async () => {
+    const document = readDesignMarkdown(await fixture('front-matter.md'));
+    expect(document.source).toBe('Night Ledger brand guide');
+    expect(document.license).toBe('CC-BY-4.0');
+    expect(document.exported).toBe(false);
+    expect(document.colors.filter(({ source }) => source === 'front-matter').map(({ line, name, hex, role, mode }) => [line, name, hex, role, mode])).toEqual([
+      [8, 'primary', '#6b5bd6', 'accent', undefined],
+      [9, 'on-primary', '#ffffff', 'onAccent', undefined],
+      [10, 'primary-hover', '#8577ea', 'accentHover', undefined],
+      [11, 'ink', '#f2f3f4', 'text', undefined],
+      [12, 'ink-muted', '#c4c8d0', 'textMuted', undefined],
+      [13, 'canvas', '#050506', 'background', undefined],
+      [14, 'surface-1', '#101113', 'surface', undefined],
+      [15, 'hairline', '#24262b', 'borderSubtle', undefined],
+      [16, 'inverse-ink', '#ffffff', undefined, undefined],
+    ]);
+    // 本文「Colors」段的條列仍會讀取，與前置欄位同值同角色時各自保留。
+    expect(document.colors.at(-1)).toMatchObject({ line: 33, name: 'Primary', hex: '#6b5bd6', role: 'accent', source: 'list' });
+    expect(document.skipped.map(({ line, reason }) => [line, reason])).toEqual([
+      [4, 'context'], [17, 'format'], [18, 'format'], [29, 'context'],
+    ]);
+  });
+
+  it('前置欄位 mode 明確標示時套用到前置色彩', () => {
+    const document = readDesignMarkdown(bytes('---\nmode: light\ncolors:\n  canvas: "#fafafa"\n---\n'));
+    expect(document.colors).toEqual([{ line: 4, name: 'canvas', hex: '#fafafa', role: 'background', mode: 'light', source: 'front-matter' }]);
+  });
+});
+
+describe('DESIGN.md 條列', () => {
+  it('只讀色彩段落中單一六位 HEX 的條列，同色多名各自保留', async () => {
+    const document = readDesignMarkdown(await fixture('list.md'));
+    expect(document.source).toBeUndefined();
+    expect(document.colors.map(({ line, name, hex, mode, source }) => [line, name, hex, mode, source])).toEqual([
+      [12, 'Harbor Green', '#1fd660', undefined, 'list'],
+      [13, 'Near Black', '#121212', undefined, 'list'],
+      [14, 'Dark Surface', '#181818', undefined, 'list'],
+      [18, 'White', '#ffffff', undefined, 'list'],
+      [19, 'Silver', '#b3b3b3', undefined, 'list'],
+      [20, 'Separator', '#b3b3b3', undefined, 'list'],
+    ]);
+    expect(document.skipped.map(({ line, reason }) => [line, reason])).toEqual([
+      [5, 'context'], [6, 'context'], [21, 'format'], [22, 'several'], [24, 'context'], [27, 'code'], [30, 'html'], [34, 'context'],
+    ]);
+    expect(document.skipped[0].excerpt).toBe('- Charcoal layers (`#121212`, `#181818`) let artwork lead.');
+  });
+});
+
+describe('第三期匯出回讀', () => {
+  it('單模式匯出依 Mode 欄位讀回全部角色，用途說明視為診斷不重複讀取', () => {
+    const text = renderDesign(dark);
+    const lines = text.split('\n');
+    const document = readDesignMarkdown(bytes(text));
+    expect(document.exported).toBe(true);
+    expect(document.colors).toEqual(tokenRoles.map((role) => ({
+      line: lines.indexOf(`| ${role} | ${dark.tokens[role].hex} | ${dark.tokens[role].oklch} |`) + 1,
+      name: role, hex: dark.tokens[role].hex, role, mode: 'dark', source: 'table',
+    })));
+    expect(document.skipped.length).toBeGreaterThan(0);
+    expect(document.skipped.every(({ reason }) => reason === 'diagnostic')).toBe(true);
+    // 同一個 HEX 對應多個角色時不合併。
+    const black = document.colors.filter(({ hex }) => hex === '#000000').map(({ role }) => role);
+    expect(black).toEqual(tokenRoles.filter((role) => dark.tokens[role].hex === '#000000'));
+    expect(black.length).toBeGreaterThan(1);
+  });
+
+  it('雙模式匯出依模式標題分開兩張色表，角色對照段落不讀取', () => {
+    const document = readDesignMarkdown(bytes(renderPairDesign(pair)));
+    for (const mode of ['dark', 'light'] as const) {
+      expect(document.colors.filter((color) => color.mode === mode).map(({ role, hex }) => [role, hex]))
+        .toEqual(tokenRoles.map((role) => [role, pair[mode].tokens[role].hex]));
+    }
+    expect(document.colors).toHaveLength(tokenRoles.length * 2);
+    expect(document.skipped.some(({ excerpt }) => excerpt.startsWith('- `accent`: dark'))).toBe(true);
+  });
+});
+
+describe('受限解析邊界', () => {
+  it('大小上限含 256 KiB 本身，超過一位元組即拒絕且不解碼', () => {
+    const head = '## Colors\n\n- Ink (`#101010`)\n\n';
+    const exact = bytes(head + 'x'.repeat(designMarkdownLimit - head.length));
+    expect(exact.length).toBe(designMarkdownLimit);
+    expect(readDesignMarkdown(exact).colors).toHaveLength(1);
+    expect(failure(bytes(head + 'x'.repeat(designMarkdownLimit - head.length + 1)))).toEqual({ reason: 'too-large', line: undefined });
+  });
+
+  it('無效 UTF-8 拒絕，開頭的 BOM 可接受', () => {
+    expect(failure(new Uint8Array([0x23, 0x20, 0xff, 0xfe, 0x0a]))).toEqual({ reason: 'encoding', line: undefined });
+    expect(readDesignMarkdown(new Uint8Array([0xef, 0xbb, 0xbf, ...bytes('---\ncolors:\n  ink: "#111111"\n---\n')])).colors[0].line).toBe(3);
+  });
+
+  it.each([
+    ['未結束', '---\ncolors:\n  ink: "#111111"\n', 1],
+    ['標籤', '---\ncolors:\n  ink: !!str "#111111"\n---\n', 3],
+    ['別名', '---\ncolors:\n  base: &ink "#111111"\n  text: *ink\n---\n', 3],
+    ['巢狀', '---\ncolors:\n  dark:\n    canvas: "#111111"\n---\n', 3],
+    ['序列', '---\ncolors:\n  - "#111111"\n---\n', 3],
+    ['定位字元', '---\ncolors:\n\tink: "#111111"\n---\n', 3],
+    ['頂層非鍵值', '---\n- colors\n---\n', 2],
+    ['流式物件', '---\ncolors: { ink: "#111111" }\n---\n', 2],
+  ])('損壞或超出文法的前置區塊（%s）指出行號', (_, text, line) => {
+    expect(failure(bytes(text))).toEqual({ reason: 'front-matter', line });
+  });
+
+  it('非六位色碼、HTML 與腳本都不算可用色；全數不可用時拒絕', () => {
+    const text = [
+      '## Colors', '',
+      '- Short (`#fff`)', '- Alpha (`#ffffff80`)',
+      '<script>', "document.body.style.background = '#ff0000';", '</script>',
+      '<div style="color:#00ff00">', '- Hidden (`#0000ff`)', '</div>',
+      '- Entity &#123456; only', '',
+    ].join('\n');
+    expect(failure(bytes(text))).toEqual({ reason: 'no-colors', line: undefined });
+    expect(failure(bytes(''))).toEqual({ reason: 'no-colors', line: undefined });
+  });
+
+  it('HTML 區塊與腳本行列為略過，不影響其後的條列', () => {
+    const text = '## Colors\n\n<script>\nconst c = "#ff0000";\n</script>\n\n<!-- #00ff00\n-->\n- Ink (`#101010`)\n';
+    const document = readDesignMarkdown(bytes(text));
+    expect(document.colors.map(({ line, hex }) => [line, hex])).toEqual([[9, '#101010']]);
+    expect(document.skipped.map(({ line, reason }) => [line, reason])).toEqual([[4, 'html'], [7, 'html']]);
+  });
+});
+
+describe('原色色對檢查', () => {
+  const key = ({ foreground, background }: { foreground: string; background: string }) => `${foreground}/${background}`;
+
+  it('只檢查兩端都已映射的色對，缺少的底色列為未驗證', () => {
+    const check = checkDesignColors({ text: '#f2f3f4', surface: '#101113' });
+    expect(check.checked.map(key)).toEqual(['text/surface']);
+    expect(check.checked[0]).toMatchObject({ required: 4.5, pass: true, ratio: contrastRatio('#f2f3f4', '#101113') });
+    // text 也須在 background、surfaceRaised、surfaceHover 上檢查，缺底色時只能標為未驗證。
+    expect(check.unverified.filter(({ foreground }) => foreground === 'text').map(({ background, missing }) => [background, missing]))
+      .toEqual([['background', ['background']], ['surfaceRaised', ['surfaceRaised']], ['surfaceHover', ['surfaceHover']]]);
+    expect(check.status).toBe('partial');
+  });
+
+  it('有按鈕底色與文字色但缺 hover、active 時，只報告預設狀態', () => {
+    const check = checkDesignColors({ accent: '#6b5bd6', onAccent: '#ffffff' });
+    expect(check.checked.map(key)).toEqual(['onAccent/accent']);
+    expect(check.unverified.map(key)).toEqual(expect.arrayContaining(['onAccent/accentHover', 'onAccent/accentActive', 'accent/surface']));
+    expect(check.unverified.find(({ background }) => background === 'accentHover')!.missing).toEqual(['accentHover']);
+    expect(check.status).toBe('partial');
+  });
+
+  it('未通過與未驗證分開報告；門檻為 0 的裝飾色對不列入', () => {
+    const check = checkDesignColors({ text: '#777777', background: '#888888', borderSubtle: '#999999' });
+    expect(check.checked.map(key)).toEqual(['text/background']);
+    expect(check.checked[0].pass).toBe(false);
+    expect(check.unverified.some(({ foreground }) => foreground === 'borderSubtle')).toBe(false);
+    expect(check.status).toBe('fail');
+  });
+
+  it('全部必要色對都有值且通過時才是 pass', () => {
+    expect(checkDesignColors(Object.fromEntries(tokenRoles.map((role) => [role, dark.tokens[role].hex]))).status).toBe('pass');
+    expect(checkDesignColors({})).toEqual({ checked: [], unverified: [], status: 'partial' });
+  });
+});
