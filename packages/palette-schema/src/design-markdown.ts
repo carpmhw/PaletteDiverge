@@ -4,7 +4,7 @@ import type { Mode, TokenRole } from './index.ts';
 // 外部 DESIGN.md 是未受信任資料：只逐行辨識三種明確寫法，不做 YAML 反序列化、不渲染、不跟隨連結。
 // 支援格式：
 // 1. 檔首 YAML 前置區塊的 `colors:` 單層鍵值（`name: "#rrggbb"`）；其他頂層鍵只略過不解讀。
-// 2. Markdown 表格：表頭含 HEX／sRGB／Color／Value 欄位，名稱取 Role／Name／Token 欄，模式可取 Mode 欄。
+// 2. Markdown 表格（須有分隔列，外側管線可省略）：表頭含 HEX／sRGB／Color／Value 欄位，名稱取 Role／Name／Token 欄，模式可取 Mode 欄。
 // 3. 標題含 Color／Palette／色彩等字樣段落中的條列，每行恰好一個六位 HEX。
 // 模式只取前置 `mode:`、`Dark`／`Light` 標題、`- Mode: dark` 欄位或表格 Mode 欄，不從描述推斷。
 export const designMarkdownLimit = 256 * 1024;
@@ -49,14 +49,15 @@ const roleAliases: Record<string, TokenRole> = {
 };
 
 // 名稱先轉成 kebab 形式，再去掉 semantic-／color- 前綴比對；比不到時不給建議，避免猜錯角色。
+// 別名只查自有鍵，constructor 等原型屬性不得成為角色。
 export function suggestDesignRole(name: string): TokenRole | undefined {
   const key = kebab(name).replace(/^(semantic|colors?|token)-/, '');
-  return roleByKebab.get(key) ?? roleAliases[key];
+  return roleByKebab.get(key) ?? (Object.hasOwn(roleAliases, key) ? roleAliases[key] : undefined);
 }
 
 // 條列名稱取色碼前、第一個括號或冒號前的文字並去掉 Markdown 標記；前面沒有文字時改取色碼後到第一個分隔符為止。
 function listName(item: string, hex: string) {
-  const clean = (value: string) => value.replace(/[*_`[\]()]/g, '').replace(/^[\s:–—-]+|[\s:–—,-]+$/g, '').trim();
+  const clean = (value: string) => value.replace(/[*`[\]()]/g, '').replace(/^[\s:–—-]+|[\s:–—,-]+$/g, '').trim();
   const at = item.indexOf(hex);
   const before = item.slice(0, at);
   return (clean(before.split(/\(|:\s/)[0]) || clean(before) || clean(item.slice(at + hex.length).split(/[:,;]| [-–—] /)[0]) || hex).slice(0, 80);
@@ -97,6 +98,7 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     const broken = (index: number, message: string) => new DesignMarkdownError('front-matter', message, index + 1);
     let key = '';
     let frontMode: Mode | undefined;
+    let modeDeclared = false;
     const frontColors: DesignColor[] = [];
     let indent = '';
     for (let index = 1; index < end; index += 1) {
@@ -112,9 +114,16 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
         const value = top[2].trim();
         if (key === 'colors' && value && !value.startsWith('#')) throw broken(index, 'colors must list one name: "#rrggbb" pair per line.');
         if (/^[&*!{[]/.test(value)) throw broken(index, 'Tags, aliases and flow collections are not supported.');
-        const plain = scalar(value) ?? '';
+        // mode、source、license 會被解讀，損壞的引號須拒絕；空值只代表未提供。其他鍵不解讀，照舊略過。
+        const plain = scalar(value);
+        const read = key === 'mode' || key === 'source' || key === 'license';
+        if (read && plain === undefined) throw broken(index, `${key} must be a plain or closed quoted value.`);
+        if (key === 'mode') {
+          if (modeDeclared) throw broken(index, 'mode is declared more than once.');
+          modeDeclared = true;
+          frontMode = modeWord(plain!);
+        }
         if ((key === 'source' || key === 'license') && plain) result[key] = plain.slice(0, 200);
-        if (key === 'mode') frontMode = modeWord(plain);
         if (key !== 'colors' && tokens(line).length) skip(index, 'context');
         continue;
       }
@@ -146,6 +155,10 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
   let fence = '';
   let html: RegExp | undefined;
   let table: { hex: number; name: number; mode: number } | undefined;
+  // 縮排程式碼依 CommonMark 簡化：只在空行、標題或文件開頭之後開始（不能打斷段落），
+  // 在列表內須比項目內容再多縮排四格，否則屬於該項目的延續或巢狀條列。
+  let code = false;
+  let listContent: number | undefined;
   for (let index = start; index < lines.length; index += 1) {
     const line = lines[index];
     const trimmed = line.trim();
@@ -160,6 +173,18 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
       if (html.test(trimmed)) html = undefined;
       continue;
     }
+    const indent = line.match(/^[ \t]*/)![0].replace(/\t/g, '    ').length;
+    const previous = index === start ? '' : lines[index - 1].trim();
+    const opensBlock = previous === '' || /^#{1,6}(\s|$)/.test(previous);
+    if (code && trimmed && indent < 4) code = false;
+    if (code || (trimmed && opensBlock && indent >= (listContent ?? 0) + 4)) {
+      code = true;
+      if (found.length) skip(index, 'code');
+      continue;
+    }
+    const marker = line.match(/^(\s*)([-*+]|\d+[.)])(\s+)\S/);
+    if (marker) listContent = marker[1].length + marker[2].length + marker[3].length;
+    else if (trimmed && previous === '' && indent < (listContent ?? 0)) listContent = undefined;
     const opening = trimmed.match(/^(`{3,}|~{3,})/);
     if (opening) {
       fence = opening[1];
@@ -179,6 +204,7 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     const heading = trimmed.match(/^(#{1,6})\s+(.*?)\s*#*$/);
     if (heading) {
       table = undefined;
+      listContent = undefined;
       const level = heading[1].length;
       while (sections.at(-1)!.level >= level) sections.pop();
       const parent = sections.at(-1)!;
@@ -196,12 +222,15 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
     if (!found.length) {
       const field = trimmed.match(/^[-*+]\s+(?:mode|theme)\s*:\s*(\S+)$/i);
       if (field && modeWord(field[1])) current.mode = modeWord(field[1]);
-      if (!trimmed.startsWith('|')) table = undefined;
+      if (!trimmed.includes('|')) table = undefined;
       else if (!table) {
-        // 表頭在分隔列之前；只有找到色值欄位的表格才算色表。
+        // 表頭在分隔列之前，外側管線可有可無；分隔列須含管線且欄數與表頭相同，
+        // 避免把含管線的普通敘述當成表格。只有找到色值欄位的表格才算色表。
         const separator = lines[index + 1]?.trim() ?? '';
-        if (/^\|?\s*:?-{3,}/.test(separator)) {
-          const headers = trimmed.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim().toLowerCase());
+        const cellsOf = (row: string) => row.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim());
+        if (separator.includes('|') && /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(separator)
+          && cellsOf(separator).length === cellsOf(trimmed).length) {
+          const headers = cellsOf(trimmed).map((cell) => cell.toLowerCase());
           const column = (pattern: RegExp) => headers.findIndex((cell) => pattern.test(cell));
           const hex = column(/^(hex|srgb|colou?r|value|色值|色碼)$/);
           if (hex >= 0) {
@@ -221,15 +250,19 @@ export function readDesignMarkdown(input: Uint8Array): DesignDocument {
       skip(index, 'diagnostic');
       continue;
     }
-    if (trimmed.startsWith('|') && table) {
+    if (table && !trimmed.includes('|')) table = undefined;
+    if (table) {
       const cells = trimmed.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim().replace(/^`|`$/g, ''));
       const hex = cells[table.hex] ?? '';
       if (!sixDigit.test(hex)) {
         skip(index, 'format');
         continue;
       }
-      const name = (cells[table.name] ?? '').replace(/[*_`]/g, '').trim().slice(0, 80) || hex;
-      const mode = (table.mode >= 0 && modeWord(cells[table.mode] ?? '')) || current.mode;
+      // 底線可能是原名的一部分（如 brand_primary），只去掉強調與程式碼標記。
+      const name = (cells[table.name] ?? '').replace(/[*`]/g, '').trim().slice(0, 80) || hex;
+      // Mode 欄有值就以它為準，無法辨識時保留未知交給使用者決定；只有空白才沿用標題模式。
+      const cell = table.mode >= 0 ? (cells[table.mode] ?? '').trim() : '';
+      const mode = cell ? modeWord(cell) : current.mode;
       const role = suggestDesignRole(name);
       colors.push({ line: index + 1, name, hex: hex.toLowerCase(), ...(role && { role }), ...(mode && { mode }), source: 'table' });
       continue;
