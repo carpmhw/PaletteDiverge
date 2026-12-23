@@ -6,10 +6,13 @@ import { parseCounterpartRequest } from '@palettediverge/palette-schema/counterp
 import type {
   CounterpartFeature, CounterpartReport, CounterpartRequest, CounterpartResult, CounterpartStrategy,
 } from '@palettediverge/palette-schema/counterpart';
+import type { CounterpartDiagnostics, CounterpartInput, StrictPreflight } from '@palettediverge/palette-schema/counterpart-diagnostics';
+import { closestAnchor } from './anchors.ts';
 import { formatRatio, paint, projectContrast } from './contrast.ts';
 import { candidateDiagnostics, collectCandidates, distance, engineVersion, restorePalette } from './exploration.ts';
 import { inspectProjectPalette, neutralChroma, projectReport } from './project-integration.ts';
 import { canonicalHash, paletteIdentity } from './reproducibility.ts';
+import { strictAccentPreflight } from './strict-preflight.ts';
 import { updateThemePair } from './theme-pairing.ts';
 
 const toOklch = converter('oklch');
@@ -99,11 +102,15 @@ export function counterpartMatch(strategy: CounterpartStrategy, source: { mode: 
 
 const colorsOf = ({ tokens }: Pick<Palette, 'tokens'>): Colors => Object.fromEntries(Object.entries(tokens).map(([role, { hex }]) => [role, hex]));
 
+// 取出要保留的一側並依最終 HEX 重建，不採信檔案中的識別與對比。
+function keptPalette(request: CounterpartRequest): Palette {
+  return restorePalette('pairId' in request.source ? (request.source as ThemePair)[request.keep] : request.source as Palette);
+}
+
 // 固定來源：依最終 HEX 重建識別與對比（保留來源引擎版本），不採信檔案中的通過旗標或 ID。
 // 必要色對或適用的專案規則不合格就停止，不調整任何角色；專案設定未涵蓋該模式時標為不適用。
 export function verifyCounterpartSource(request: CounterpartRequest): { kept: Palette; project?: ProjectPalette } {
-  const raw = 'pairId' in request.source ? (request.source as ThemePair)[request.keep] : request.source as Palette;
-  const kept = restorePalette(raw);
+  const kept = keptPalette(request);
   const project = request.integration && inspectProjectPalette(kept, request.integration);
   const failures = [
     ...kept.contrast.filter(({ pass }) => !pass)
@@ -119,7 +126,7 @@ export function verifyCounterpartSource(request: CounterpartRequest): { kept: Pa
 // 目標模式的取樣請求：沿用來源的 harmony 與 seed，策略只決定主色怎麼引導。
 // brand 以原主色為參考色（取色相與彩度，亮度由引擎配合模式），strict 鎖定原 HEX，similar 自由取樣。
 // 專案設定原樣傳入：只涵蓋另一模式時，目標側由 collectCandidates 標為不適用而不會被拒絕。
-function targetRequest(request: CounterpartRequest, kept: Palette): ExplorationRequest {
+export function targetRequest(request: CounterpartRequest, kept: Palette): ExplorationRequest {
   const accent = kept.tokens.accent.hex;
   return requestSchema.parse({
     schemaVersion: 1, mode: request.keep === 'dark' ? 'light' : 'dark', seed: request.seed,
@@ -128,6 +135,34 @@ function targetRequest(request: CounterpartRequest, kept: Palette): ExplorationR
     ...(request.strategy === 'brand' && { anchors: [accent] }),
     ...(request.strategy === 'strict' && { locks: { accent } }),
   });
+}
+
+// 記錄決定結果的所有輸入；hash 涵蓋完整設定內容，供之後判斷舊診斷或替代建議是否仍適用。
+// 固定側以重建後的 ID 與 harmony 代表（harmony 影響取樣但不在色票雜湊內），排除資料只計新側模式。
+export function counterpartInput(request: CounterpartRequest, kept: Palette): CounterpartInput {
+  const target = kept.mode === 'dark' ? 'light' : 'dark';
+  const { strategy, seed, candidates, count, minDistance, integration } = request;
+  const exclude = (request.exclude ?? []).filter(({ mode }) => mode === target);
+  const profileHash = integration && canonicalHash(integration);
+  const excludeHash = exclude.length ? canonicalHash(exclude) : undefined;
+  const input = {
+    strategy, keep: kept.mode, target: target as Mode,
+    source: { id: kept.id, tokenHash: kept.tokenHash, seed: kept.seed, harmony: kept.harmony, engineVersion: kept.engineVersion, accent: kept.tokens.accent.hex },
+    settings: { seed, candidates, count, minDistance, ...(profileHash && { profileHash }), excluded: exclude.length, ...(excludeHash && { excludeHash }) },
+  };
+  return { hash: canonicalHash({ ...input, engineVersion }), ...input };
+}
+
+// 供確認建議前比對目前輸入；不驗證來源是否合格，也不重跑推薦。
+export function counterpartInputHash(request: CounterpartRequest): string {
+  return counterpartInput(request, keptPalette(request)).hash;
+}
+
+// 取樣前的提示：只在嚴格策略提供，不要求來源先通過驗證，讓畫面在選定策略當下就能顯示。
+export function preflightCounterpart(request: CounterpartRequest): StrictPreflight | undefined {
+  if (request.strategy !== 'strict') return undefined;
+  const kept = keptPalette(request);
+  return strictAccentPreflight({ ...targetRequest(request, kept), locks: { accent: kept.tokens.accent.hex } });
 }
 
 export type CounterpartOutcome = {
@@ -159,9 +194,15 @@ export function recommendCounterparts(input: unknown): CounterpartOutcome {
   return recommendCounterpartRequest(parseCounterpartRequest(input));
 }
 
+// 只要推薦結果的入口；欄位與加入診斷前相同，CLI 預設輸出因此不變。
+export function recommendCounterpartRequest(request: CounterpartRequest): CounterpartOutcome {
+  return diagnoseCounterpartRequest(request).outcome;
+}
+
 // 只生成新側：先過對比、專案規則與（同模式）歷史排除，再依相似度排序與逐輪去重。
 // 不足額時不降門檻也不換策略，診斷保留失敗色對與合格部分。
-export function recommendCounterpartRequest(request: CounterpartRequest): CounterpartOutcome {
+// diagnostics 取自同一輪取樣的計數，不重跑也不解析 warnings 文案；預檢判定無解時仍照常取樣，維持原行為。
+export function diagnoseCounterpartRequest(request: CounterpartRequest): { outcome: CounterpartOutcome; diagnostics: CounterpartDiagnostics } {
   const { kept } = verifyCounterpartSource(request);
   const target = targetRequest(request, kept);
   const collected = collectCandidates(target);
@@ -201,7 +242,30 @@ export function recommendCounterpartRequest(request: CounterpartRequest): Counte
     [kept.mode]: request.integration.modes[kept.mode] ? { status: 'checked', rejectedConstraint: 0, failures: [] } : { status: 'not-applicable' },
     [target.mode]: collected.project,
   }, collected.adjustments);
-  return { pairs, diagnostics, report, ...(integration && { integration }) };
+  const { rejections } = collected;
+  const accent = kept.tokens.accent.hex;
+  const preflight = preflightCounterpart(request);
+  return {
+    outcome: { pairs, diagnostics, report, ...(integration && { integration }) },
+    diagnostics: {
+      schemaVersion: 1, engineVersion, input: counterpartInput(request, kept),
+      ...(preflight && { preflight }),
+      sampling: {
+        budget: request.candidates,
+        contrast: { rejected: collected.rejectedContrast, failures: rejections.contrast.sort((left, right) => right.count - left.count) },
+        // 規則順序沿用專案報告（次數遞減、同次數依 ID），兩份報告才能逐列對照。
+        project: collected.project.status === 'checked'
+          ? { status: 'checked', rejected: collected.project.rejectedConstraint, failures: collected.project.failures.map(({ id }) => rejections.rules.get(id)!) }
+          : { status: 'not-applicable' },
+        similarity: { duplicate: rejections.duplicate, history: rejections.history, selection: rejectedBySelection },
+        eligible: collected.eligible.length, returned: selected.length,
+        unselected: collected.eligible.length - selected.length - rejectedBySelection,
+      },
+      results: selected.map(({ palette }, index) => ({
+        pairId: pairs[index].pairId, accent: palette.tokens.accent.hex, colorDifference: closestAnchor(palette.tokens.accent.hex, [accent])!.distance,
+      })),
+    },
+  };
 }
 
 // 直接編輯 HEX 可能留下舊識別；查詢時只重算兩側身分，不修改配對或重跑推薦。

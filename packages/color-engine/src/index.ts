@@ -19,7 +19,9 @@ export type { DesignColorCheck, DesignPairGap, DesignPairResult } from './design
 export { compareStyleMatches, matchStyle, styleFeatureValues, styleProfileFromColors } from './style-profile.ts';
 export type { StyleMatch, StyleSkipReason } from './style-profile.ts';
 export {
-  counterpartMatch, counterpartWeights, findCounterpartEvidence, recommendCounterpartRequest, recommendCounterparts, selectCounterparts,
+  counterpartInputHash, counterpartMatch, counterpartWeights, diagnoseCounterpartRequest, findCounterpartEvidence, preflightCounterpart, recommendCounterpartRequest, recommendCounterparts, selectCounterparts,
   verifyCounterpartSource,
 } from './counterpart.ts';
 export type { CounterpartMatch, CounterpartOutcome } from './counterpart.ts';
+export { acceptAccentSuggestion, suggestAccents } from './accent-suggestions.ts';
+export type { AccentSuggestionOutcome } from './accent-suggestions.ts';

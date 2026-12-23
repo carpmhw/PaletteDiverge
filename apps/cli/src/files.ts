@@ -29,12 +29,12 @@ async function expectGenerationDirectory(path: string) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
   const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'integration-report.json', 'style-report.json',
-    'counterpart-report.json', 'candidate-summary.json', 'preview.html'];
-  const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
+    'counterpart-report.json', 'counterpart-diagnostics.json', 'accent-suggestions.json', 'candidate-summary.json', 'preview.html'];
+  const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/, suggestions: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (item.isFile() && files.includes(item.name)) continue;
-    if (item.isDirectory() && (item.name === 'palettes' || item.name === 'tokens' || item.name === 'pairs')) {
-      const pattern = folders[item.name];
+    if (item.isDirectory() && Object.hasOwn(folders, item.name)) {
+      const pattern = folders[item.name as keyof typeof folders];
       const entries = await readdir(join(path, item.name), { withFileTypes: true });
       if (entries.every((entry) => entry.isFile() && pattern.test(entry.name))) continue;
     }

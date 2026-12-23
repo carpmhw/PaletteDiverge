@@ -6,9 +6,8 @@ import { harmonySchema, hexSchema, locksSchema, parseIntegrationProfile } from '
 import type { History, HistoryStatus, IntegrationProfile, Locks, Mode, Palette, StyleFeature, ThemePair, ThemeRequest, TokenRole } from '@palettediverge/palette-schema';
 import { adminThemeSummary, previewTemplates, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
-import type { CounterpartReport } from '@palettediverge/palette-schema/counterpart';
 import { CounterpartWorkspace } from './counterparts.tsx';
-import type { CounterpartSource } from './counterparts.tsx';
+import type { CounterpartEvidence, CounterpartSource } from './counterparts.tsx';
 import { Inspector } from './inspector.tsx';
 import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
 import { Inspiration } from './inspiration.tsx';
@@ -83,8 +82,8 @@ export function App() {
   const [counterpart, setCounterpart] = useState<{
     source: CounterpartSource; origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: number };
   }>();
-  // 由推薦建立的配對與其推薦依據；index 指向清單位置，換批或重設時清空。編輯後 pairId 改變，依據即不再引用。
-  const [recommended, setRecommended] = useState<{ index: number; report: CounterpartReport; rank: number }[]>([]);
+  // 由推薦或主色調整建立的配對與其依據；index 指向清單位置，換批或重設時清空。編輯後 pairId 改變，依據即不再引用。
+  const [recommended, setRecommended] = useState<{ index: number; evidence: CounterpartEvidence }[]>([]);
   // 返回原批次後要交回焦點的入口 id。
   const focusCounterpartEntry = useRef('');
   const worker = useRef<Worker | null>(null);
@@ -454,8 +453,10 @@ export function App() {
   const messageKey = `${runNumber}:${inspected}:${palettes.length}`;
   const activeDecision = activeCandidate && decisions.get(candidateKey(activeCandidate));
   // 推薦依據只在配對身分與兩側色值都相符時引用；編輯後只留說明，不顯示舊分數。
-  const recommendedEntry = activePair && recommended.find(({ index }) => index === inspected);
-  const recommendedEvidence = recommendedEntry && findCounterpartEvidence(activePair, recommendedEntry.report);
+  const pairEvidence = activePair && recommended.find(({ index }) => index === inspected)?.evidence;
+  const recommendedEntry = pairEvidence && 'report' in pairEvidence ? pairEvidence : undefined;
+  const recommendedEvidence = recommendedEntry && findCounterpartEvidence(activePair!, recommendedEntry.report);
+  const adjustedAccent = pairEvidence && 'adjusted' in pairEvidence && pairEvidence.adjusted.pairId === activePair!.pairId ? pairEvidence.adjusted : undefined;
 
   // 每組只留一個目前狀態：同一交易內移除同組舊紀錄，按到目前狀態即撤銷。
   // 以交易內讀到的紀錄判斷是否撤銷，另一分頁剛改過時也不會誤判。寫入失敗只顯示訊息，不影響預覽、勾選與檢視。
@@ -497,15 +498,16 @@ export function App() {
   }
 
   // 確認後才把完整配對加到清單末端成為新結果；原批次、比較勾選與歷史都不動，決策也不複製到新配對。
-  function establishCounterpart(pair: ThemePair, report: CounterpartReport, rank: number) {
+  function establishCounterpart(pair: ThemePair, evidence: CounterpartEvidence) {
     if (!counterpart) return;
     const index = palettes.length;
     setCompared(counterpart.origin.compared);
     listOffset.current = counterpart.origin.scroll;
-    setRecommended((current) => [...current, { index, report, rank }]);
+    setRecommended((current) => [...current, { index, evidence }]);
     setCounterpart(undefined);
     appendCandidate(pair);
-    setMessage('Theme pair created from the recommendation. The original batch is unchanged.');
+    setMessage('adjusted' in evidence ? 'Theme pair created with an adjusted accent. The original batch is unchanged.'
+      : 'Theme pair created from the recommendation. The original batch is unchanged.');
   }
 
   useEffect(() => {
@@ -899,6 +901,7 @@ export function App() {
                           {text('Recommendation')} {recommendedEntry.rank} · {text('Similarity')} {recommendedEvidence.score === null ? text('Not scored') : recommendedEvidence.score.toFixed(1)}
                           {' · '}{text('Kept side')}{locale === 'zh-TW' ? '：' : ': '}{text(recommendedEntry.report.keep === 'dark' ? 'Dark' : 'Light')}</p>
                           : <p className="metadata">{text('A side was edited, so the recommendation score no longer applies.')}</p>)}
+                        {adjustedAccent && <p className="metadata">{text('Adjusted accent, not strict')}{locale === 'zh-TW' ? '：' : ': '}<code translate="no">{adjustedAccent.original} → {adjustedAccent.accent}</code></p>}
                         {anchorMatch && <p className="metadata">{locale === 'zh-TW' ? '主色與參考色的距離' : 'Accent distance to'} <code>{anchorMatch.anchor}</code>: {anchorMatch.distance.toFixed(3)} ΔOK</p>}
                       </>}
                       requestJson={request && (request.seed === activePalette.seed || (activePair?.strategy === 'independent' && `${request.seed}:${editMode}` === activePalette.seed)) ? canonicalJson(request) : undefined}

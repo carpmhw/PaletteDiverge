@@ -35,7 +35,7 @@ corepack pnpm --filter explorer dev
 
 1. **選起點**：從 [30 組風格](examples/references/)挑選「保留原色」、「自由延伸」或「相似風格」，也能從圖片取色、匯入 JSON 或 `DESIGN.md`。確認設定後按「生成」。
 2. **比較與檢查**：最多並排四組，在儀表板、管理後台或內容網站樣板切換預覽。可模擬色覺差異、編輯 HEX 並重新檢查對比。
-3. **推薦另一模式**：在預覽或檢查的色票上按「推薦對應淺色／深色主題」（雙主題可選保留哪一側），以畫面上的色值固定該側，只生成另一模式。可切換品牌一致、嚴格保留主色或相似風格延伸，調整 seed 與組數，並把最多四組推薦和保留側並列比較；展開「排名依據」可看各項差異與分側檢查。按「建立雙主題」才會加入清單，原批次、比較勾選與歷史都不變，「返回原批次」會回到原本的選取。結果和 CLI `counterpart` 相同。
+3. **推薦另一模式**：在預覽或檢查的色票上按「推薦對應淺色／深色主題」（雙主題可選保留哪一側），以畫面上的色值固定該側，只生成另一模式。可切換品牌一致、嚴格保留主色或相似風格延伸，調整 seed 與組數，並把最多四組推薦和保留側並列比較；展開「排名依據」可看各項差異與分側檢查。選「嚴格保留主色」時會先列出固定條件是否衝突；結果不足時可看未通過的色對，並自行決定改試品牌一致，或搜尋相近明度的主色（另外列出，不算嚴格結果）。按「建立雙主題」才會加入清單，原批次、比較勾選與歷史都不變，「返回原批次」會回到原本的選取。結果和 CLI `counterpart` 相同。
 4. **留存與交付**：接受、拒絕或儲存候選，下一輪可排除已拒絕的色票。歷史保存在瀏覽器，可透過 JSON 與 CLI 交換。切換網域前請先匯出。
 
 **匯入 `DESIGN.md`**：支援 UTF-8 文件（上限 256 KiB）中 YAML 前置區塊的單層 `colors:`、Markdown 色表及色彩段落條列。只讀取不透明的 `#RRGGBB`，略過程式碼與 HTML。套用前可核對原名、模式與角色，處理衝突或略過不需要的色值。文件原文不會存入歷史。
@@ -61,11 +61,12 @@ node apps/cli/src/index.ts generate --mode both --pairing paired --seed 20261205
 ```sh
 node apps/cli/src/index.ts counterpart --from ./dark/palettes/007.json --out ./matches
 node apps/cli/src/index.ts counterpart --from ./dual/pairs/001.json --keep light --strategy similar --out ./dark-options
+node apps/cli/src/index.ts counterpart --from ./dark/palettes/007.json --strategy strict --diagnose --suggest-accent --out ./strict
 ```
 
 預設推薦 6 組。`--strategy brand` 優先維持主色色相，`strict` 固定主色 HEX，`similar` 保留冷暖與層次、允許主色變化。嚴格保色可能沒有合格結果，工具不會自動放寬限制。
 
-`counterpart-report.json` 的分數表示風格相似度，改色後原分數失效。詳見[推薦策略](skills/color-exploration/references/counterpart.md)與[30 組實測](examples/references/COUNTERPARTS.md)。
+`counterpart-report.json` 的分數表示風格相似度，改色後原分數失效。`--diagnose` 說明候選為何不足；`--suggest-accent` 另外列出調整主色明度後可行的配對，不計入嚴格結果，組數不足仍回傳 4。詳見[推薦策略](skills/color-exploration/references/counterpart.md)、[30 組實測](examples/references/COUNTERPARTS.md)與[主色替代實測](examples/references/ACCENT-SUGGESTIONS.md)。
 
 ### 驗證與匯出
 
@@ -130,6 +131,8 @@ IMAGE=$(docker inspect --format '{{.Config.Image}}' palette-explorer) &&
 | 建置與生成品質 | `build`、`check:coverage` |
 | 配方、風格與跨主題推薦 | `check:references`、`check:style-profiles`、`check:counterparts` |
 | Skill 打包與離線驗收 | `skill:build`、`skill:check`、`skill:install-smoke --offline` |
+
+CI 也會執行 `check:references`、`check:style-profiles` 與 `check:counterparts`，只核對、不改寫。報告過期時會指出檔名；確認變動符合預期後，在本機為該指令加上 `--write` 重寫，並審閱差異再提交。
 
 ## 發佈
 

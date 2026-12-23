@@ -185,6 +185,8 @@ function verifyLocal() {
       [['history', 'add', 'dual/pairs/001.json', '--file', '本機 歷史.json', '--status', 'rejected'], 0],
       [['counterpart', '--from', '色彩 成果/palettes/002.json', '--count', '2', '--out', '另一 模式'], 0],
       [['counterpart', '--from', 'dual/pairs/001.json', '--keep', 'light', '--strategy', 'similar', '--count', '2', '--json', '--out', '深色 推薦'], 0],
+      [['counterpart', '--from', '色彩 成果/palettes/002.json', '--strategy', 'strict', '--diagnose', '--suggest-accent', '--count', '2', '--json', '--out', '嚴格 診斷'], 4],
+      [['validate', '嚴格 診斷/suggestions/001.json', '--json'], 0],
       [['validate', '另一 模式/pairs/001.json', '--json'], 0],
       [['preview', '另一 模式', '--out', '另一 模式.html'], 0],
       [['counterpart', '--from', 'dual/pairs/001.json', '--out', 'no-keep'], 2],

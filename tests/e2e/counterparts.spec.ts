@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
-  buildPalette, canonicalJson, explore, exploreThemes, recommendCounterparts, rejectedFingerprints,
+  buildPalette, canonicalJson, explore, exploreThemes, recommendCounterparts, rejectedFingerprints, suggestAccents,
 } from '../../packages/color-engine/src/index.ts';
 import type { CounterpartOutcome } from '../../packages/color-engine/src/index.ts';
 import { tokenFromHex } from '../../packages/color-engine/src/generation.ts';
 import type { History, Palette } from '../../packages/palette-schema/src/index.ts';
+import { parseCounterpartRequest } from '../../packages/palette-schema/src/counterpart.ts';
 import type { CounterpartRequest } from '../../packages/palette-schema/src/counterpart.ts';
+import type { CounterpartDiagnostics } from '../../packages/palette-schema/src/counterpart-diagnostics.ts';
 
 const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
 const json = <T,>(value: T): T => JSON.parse(canonicalJson(value));
@@ -19,7 +21,7 @@ const dark7 = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205' })
 const list = (page: Page) => page.getByRole('list', { name: 'Ranked recommendations' });
 const workspace = (page: Page) => page.getByRole('region', { name: /^Recommend a (light|dark) theme$/ });
 
-type WorkerKind = 'counterpart' | 'explore';
+type WorkerKind = 'counterpart' | 'explore' | 'accent';
 type Exchange = { kind: WorkerKind; request: unknown; response?: unknown };
 type WorkerProbe = {
   log: Exchange[]; held: Record<WorkerKind, boolean>; fail: Record<WorkerKind, boolean>;
@@ -32,7 +34,7 @@ async function instrumentWorkers(page: Page) {
   await page.addInitScript(() => {
     const Native = window.Worker;
     const probe: WorkerProbe = {
-      log: [], held: { counterpart: false, explore: false }, fail: { counterpart: false, explore: false }, queue: [],
+      log: [], held: { counterpart: false, explore: false, accent: false }, fail: { counterpart: false, explore: false, accent: false }, queue: [],
       release(kind) {
         probe.held[kind] = false;
         const ready = probe.queue.filter((item) => item.kind === kind);
@@ -48,7 +50,8 @@ async function instrumentWorkers(page: Page) {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         const name = String(url);
-        this.#kind = name.includes('counterpart.worker') ? 'counterpart' : name.includes('explore.worker') ? 'explore' : undefined;
+        this.#kind = name.includes('counterpart.worker') ? 'counterpart' : name.includes('explore.worker') ? 'explore'
+          : name.includes('accent-suggestion.worker') ? 'accent' : undefined;
         super.addEventListener('message', (event: MessageEvent) => {
           const kind = this.#kind;
           if (!kind) return this.#handler?.call(this, event);
@@ -86,7 +89,7 @@ let cliRuns = 0;
 async function expectCliMatch(page: Page) {
   const latest = (await exchanges(page)).filter(({ kind, response }) => kind === 'counterpart' && response && !('error' in (response as object))).at(-1);
   expect(latest, 'Explorer 沒有成功的推薦回覆').toBeDefined();
-  const { request, outcome } = latest!.response as { request: CounterpartRequest; outcome: CounterpartOutcome };
+  const { request, outcome, diagnostics } = latest!.response as { request: CounterpartRequest; outcome: CounterpartOutcome; diagnostics: CounterpartDiagnostics };
   const directory = test.info().outputPath(`cli-${++cliRuns}`);
   await mkdir(directory, { recursive: true });
   const input = async (name: string, value: unknown) => {
@@ -98,18 +101,19 @@ async function expectCliMatch(page: Page) {
     '--seed', request.seed!, '--count', String(request.count), '--candidates', String(request.candidates), '--min-distance', String(request.minDistance),
     ...(request.integration ? ['--integration', await input('integration.json', request.integration)] : []),
     ...(request.exclude ? ['--exclude', await input('exclude.json', request.exclude)] : []),
-    '--out', join(directory, 'out'), '--json'];
+    '--diagnose', '--out', join(directory, 'out'), '--json'];
   const run = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60_000 });
   expect(run.status, run.stderr).toBe(outcome.pairs.length < request.count ? 4 : 0);
-  const fromCli = JSON.parse(run.stdout) as CounterpartOutcome & { request: CounterpartRequest };
+  const fromCli = JSON.parse(run.stdout) as CounterpartOutcome & { request: CounterpartRequest; counterpartDiagnostics: CounterpartDiagnostics };
   const fields = (value: Pick<typeof fromCli, 'request' | 'pairs' | 'report' | 'diagnostics' | 'integration'>) =>
     json({ request: value.request, pairs: value.pairs, report: value.report, diagnostics: value.diagnostics, integration: value.integration ?? null });
   expect(differences(fields({ request, ...outcome }), fields(fromCli))).toEqual([]);
+  expect(differences(json(diagnostics), json(fromCli.counterpartDiagnostics))).toEqual([]);
   return outcome;
 }
 
-// 只有推薦報告的相似度分數與特徵量測值（source、target、deviation）是由瀏覽器自行計算的浮點值。
-const tolerated = /^\.report\.results\.\d+\.(?:score|features\.\w+\.(?:source|target|deviation))$/;
+// 只有推薦報告的相似度分數與特徵量測值（source、target、deviation），以及診斷與替代建議的色差、明度差，是由瀏覽器自行計算的浮點值。
+const tolerated = /^\.(?:report\.results\.\d+\.(?:score|features\.\w+\.(?:source|target|deviation))|results\.\d+\.colorDifference|suggestions\.\d+\.(?:colorDifference|lightnessChange))$/;
 
 // 逐欄列出差異路徑：上述報告欄位容許誤差 1e-12（數值小於 1 時為絕對誤差），其餘欄位（含配對內的浮點值）一律須完全相同。
 // 容差只因鎖定的 Chromium 與 Node 的 Math.atan2、cbrt、三角、指數與對數函式最後位元不同，接近值相減後的小偏差會放大相對誤差。
@@ -608,4 +612,219 @@ test('近中性主色標示改比彩度；窄畫面以鍵盤切換、語言切�
     .toHaveText(`推薦 1 · 相似度 ${outcome.report.results[0].score!.toFixed(1)} · 主色 ${outcome.pairs[0].light.tokens.accent.hex}`);
   await page.getByRole('button', { name: '返回原批次' }).click();
   await expect(page.getByRole('button', { name: '推薦對應淺色主題' })).toBeFocused();
+});
+
+const strictRadio = (page: Page) => page.getByRole('radio', { name: 'Keep accent exactly' });
+const preflight = (page: Page) => page.getByRole('group', { name: 'Check before sampling' });
+const shortfall = (page: Page) => page.getByRole('group', { name: 'Why there are fewer results' });
+const adjusted = (page: Page) => page.getByRole('list', { name: 'Adjusted accents' });
+const searchAccent = (page: Page) => page.getByRole('button', { name: 'Search nearby accent lightness' });
+
+// 進入第七組的淺色推薦並以嚴格策略取得零結果。
+async function openStrictShortfall(page: Page) {
+  await openSeventh(page);
+  await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
+  await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
+  await strictRadio(page).check();
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expect(page.getByText('0 of 6 light recommendations found.')).toBeVisible();
+}
+
+test('嚴格保色：推薦前先提示固定衝突，零結果列出失敗色對；明確要求才搜尋替代色，建立後標明非嚴格', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openSeventh(page);
+  await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
+  await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
+  await expect(preflight(page)).toHaveCount(0);
+
+  // 選定策略當下就提示，尚未送出新請求；表面標為待取樣。
+  const sent = async () => (await exchanges(page)).length;
+  const before = await sent();
+  await strictRadio(page).check();
+  await expect(preflight(page)).toContainText('No solution: fixed conditions conflict. Changing the seed will not help.');
+  await expect(preflight(page).getByRole('row', { name: /onAccent #ffffff \/ accent #008cb5/ })).toContainText('3.87:1');
+  await expect(preflight(page).getByRole('row', { name: /onAccent #ffffff \/ accent #008cb5/ })).toContainText('Conflict');
+  await expect(preflight(page).getByRole('row', { name: /^accent #008cb5 \/ surface/ })).toContainText('To be sampled');
+  expect(await sent()).toBe(before);
+
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expect(page.getByText('0 of 6 light recommendations found.')).toBeVisible();
+  await expect(shortfall(page)).toContainText('512 candidates sampled · 0 eligible · 0 returned');
+  const row = shortfall(page).getByRole('row', { name: /onAccent \/ accent/ });
+  await expect(row).toContainText('512');
+  await expect(row).toContainText('#ffffff / #008cb5 · 3.87:1');
+  await expect(row).toContainText('4.5:1');
+  await expectCliMatch(page);
+
+  // 沒有主動要求前不搜尋；要求後與引擎及 CLI 結果一致，嚴格結果仍為零組。
+  expect((await exchanges(page)).filter(({ kind }) => kind === 'accent')).toEqual([]);
+  await searchAccent(page).click();
+  const expected = suggestAccents(parseCounterpartRequest({ schemaVersion: 1, source: dark7, strategy: 'strict' }));
+  await expect(adjusted(page).locator(':scope > li')).toHaveCount(6);
+  await expect(adjusted(page).locator(':scope > li').first()).toContainText(`#008cb5 → ${expected.report.suggestions[0].accent}`);
+  await expect(adjusted(page).locator(':scope > li').first()).toContainText('OKLab difference 0.037');
+  await expect(page.getByText('Not strict results. Nearest accents within the search range.')).toBeVisible();
+  await expect(page.getByText('0 of 6 light recommendations found.')).toBeVisible();
+  await expect(list(page)).toHaveCount(0);
+  const { response } = (await exchanges(page)).filter(({ kind }) => kind === 'accent').at(-1)!;
+  const { suggestions } = response as { suggestions: ReturnType<typeof suggestAccents> };
+  expect(differences(json(suggestions.report), json(expected.report))).toEqual([]);
+  expect(json(suggestions.pairs).map(({ pairId }) => pairId)).toEqual(expected.pairs.map(({ pairId }) => pairId));
+  await adjusted(page).locator(':scope > li').first().locator('summary').click();
+  await expect(adjusted(page).locator(':scope > li').first().getByRole('row', { name: /onAccent \/ accent default/ })).toContainText('4.51:1');
+  await page.screenshot({ path: test.info().outputPath('accent-suggestions-desktop.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Create theme pair with adjusted accent 1' }).click();
+  await expect(page.getByText('Theme pair created with an adjusted accent. The original batch is unchanged.')).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await expect(page.getByText(`Adjusted accent, not strict: #008cb5 → ${expected.report.suggestions[0].accent}`)).toBeVisible();
+  // 編輯後不再引用調色依據。
+  const inspector = page.locator('.inspector').first();
+  await inspector.getByLabel('Semantic role').selectOption('chart2');
+  await inspector.getByLabel('Token HEX').fill('#8899aa');
+  await inspector.getByRole('button', { name: 'Apply HEX' }).click();
+  await expect(page.getByText('Adjusted accent, not strict')).toHaveCount(0);
+});
+
+test('可行主色只提示待取樣，不預告結果；品牌一致重試走既有策略並列出色差', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openStrictShortfall(page);
+  await page.getByRole('button', { name: 'Try brand consistent' }).click();
+  await expect(page.getByRole('heading', { name: 'Recommend a light theme' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Brand consistent' })).toBeChecked();
+  await expectRanking(page, recommendCounterparts({ schemaVersion: 1, source: dark7 }));
+  await expectCliMatch(page);
+  await expect(list(page).locator(':scope > li').first()).toContainText(/Accent change from #008cb5: OKLab difference 0\.\d{3}/);
+  await expect(preflight(page)).toHaveCount(0);
+
+  const feasible = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', locks: { accent: '#3f6fe6' } }).palettes[0]);
+  await page.getByRole('button', { name: 'Back to batch' }).click();
+  await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
+  await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
+  await strictRadio(page).check();
+  await expect(preflight(page)).toContainText('No fixed conflict found. Surfaces are checked by sampling, so results are not guaranteed.');
+  await expect(preflight(page).getByText('Conflict', { exact: true })).toHaveCount(0);
+});
+
+test('搜尋可取消且不變更策略與結果；設定、seed 或專案限制變更後，舊建議不可建立', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openStrictShortfall(page);
+
+  // 搜尋中取消：晚到的回覆忽略，策略與零結果不變。
+  await hold(page, 'accent');
+  await searchAccent(page).click();
+  await expectQueued(page, 'accent', 1);
+  await page.getByRole('button', { name: 'Cancel search' }).click();
+  await expect(searchAccent(page)).toBeFocused();
+  await release(page, 'accent');
+  await expect(page.getByText('Search cancelled. The strategy and results are unchanged.')).toBeVisible();
+  await expect(adjusted(page)).toHaveCount(0);
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(page.getByText('0 of 6 light recommendations found.')).toBeVisible();
+
+  // 焦點停在取消按鈕時搜尋自然完成，焦點交回搜尋按鈕。
+  await hold(page, 'accent');
+  await searchAccent(page).click();
+  await expectQueued(page, 'accent', 1);
+  await page.getByRole('button', { name: 'Cancel search' }).focus();
+  await release(page, 'accent');
+  await expect(adjusted(page)).toBeVisible();
+  await expect(searchAccent(page)).toBeFocused();
+
+  // 搜尋失敗可重試。
+  await failNext(page, 'accent', true);
+  await searchAccent(page).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Accent search failed. Try again.' })).toBeVisible();
+  await failNext(page, 'accent', false);
+  await searchAccent(page).click();
+  const create = page.getByRole('button', { name: 'Create theme pair with adjusted accent 1' });
+  await expect(create).toBeEnabled();
+
+  // 改 seed 後停用，改回原值才恢復；切換策略同樣停用。
+  const seed = page.getByRole('textbox', { name: 'Seed' }).last();
+  await seed.fill('other');
+  await expect(create).toBeDisabled();
+  await expect(searchAccent(page)).toBeDisabled();
+  await seed.fill('20261205');
+  await expect(create).toBeEnabled();
+  await page.getByRole('radio', { name: 'Similar style extension' }).check();
+  await expect(create).toBeDisabled();
+  await strictRadio(page).check();
+
+  // 專案限制變更：預檢立即反映新規則，舊建議撤下；進行中的搜尋也不得在變更後才出現。
+  await page.getByText('Project settings', { exact: true }).click();
+  await loadSettings(page, 'lenient.json', JSON.stringify(lenient));
+  await expect(page.getByText(settingsNotice)).toBeVisible();
+  await expect(adjusted(page)).toHaveCount(0);
+  await expect(preflight(page).getByRole('row', { name: /maxChroma\.accent/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expect(shortfall(page)).toBeVisible();
+  await hold(page, 'accent');
+  await searchAccent(page).click();
+  await expectQueued(page, 'accent', 1);
+  await page.getByRole('button', { name: 'Remove project settings' }).click();
+  await release(page, 'accent');
+  await expect(page.getByText(settingsNotice)).toBeVisible();
+  await expect(adjusted(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Back to batch' }).click();
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 7 fixed preview');
+  await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
+});
+
+test('搜尋不到替代色時，只有每個明度都與固定條件衝突才說無解', async ({ page }) => {
+  await openStrictShortfall(page);
+  await page.getByText('Project settings', { exact: true }).click();
+  const logo = { id: 'logo', on: ['surface'], minContrast: 3 };
+  for (const [name, color, message] of [
+    ['sampled.json', { ...logo, hex: '#ffffff' }, 'No accent found in this search; a solution may still exist.'],
+    ['blocked.json', { ...logo, hex: '#888888', textOn: { color: '#999999', minContrast: 4.5 } },
+      'Every lightness of this hue conflicts with a fixed condition. Try brand consistent or review the project settings.'],
+  ] as const) {
+    await loadSettings(page, name, JSON.stringify({ schemaVersion: 1, modes: { light: { fixedColors: [color] } } }));
+    await expect(page.getByText(settingsNotice)).toBeVisible();
+    await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+    await expect(shortfall(page)).toBeVisible();
+    await searchAccent(page).click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(adjusted(page)).toHaveCount(0);
+  }
+});
+
+test('窄畫面以鍵盤完成嚴格推薦、搜尋與建立；繁中呈現診斷且版面不橫向溢出', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openSeventh(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Recommend matching light theme' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
+  // 方向鍵切到嚴格策略，再以 Enter 送出表單。
+  await page.getByRole('radio', { name: 'Brand consistent' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(preflight(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Recommend', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('0 of 6 light recommendations found.')).toBeVisible();
+  await searchAccent(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(adjusted(page).locator(':scope > li')).toHaveCount(6);
+  await expect(searchAccent(page)).toBeFocused();
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await expect(page.getByRole('group', { name: '取樣前檢查' })).toContainText('無解：固定條件互相衝突，更換種子也沒有幫助。');
+  await expect(page.getByRole('group', { name: '取樣前檢查' }).getByRole('row', { name: /onAccent #ffffff \/ accent #008cb5/ })).toContainText('衝突');
+  await expect(page.getByRole('group', { name: '結果不足的原因' })).toContainText('已取樣 512 個候選 · 合格 0 · 回傳 0');
+  await expect(page.getByText('非嚴格結果；以下是搜尋範圍內最接近的主色。')).toBeVisible();
+  // 結論欄不必橫向捲動就看得到。
+  expect(await page.getByRole('group', { name: '取樣前檢查' }).getByRole('cell', { name: '衝突' }).evaluate((cell) => {
+    const region = cell.closest('.table-scroll')!;
+    return region.scrollLeft === 0 && cell.getBoundingClientRect().right <= region.getBoundingClientRect().right;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('accent-suggestions-mobile.png'), fullPage: true });
+  const create = page.getByRole('button', { name: '以調整後的主色 1 建立雙主題' });
+  await create.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已用調整後的主色建立雙主題，原批次維持不變。')).toBeVisible();
 });

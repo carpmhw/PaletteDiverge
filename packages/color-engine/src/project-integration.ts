@@ -125,6 +125,17 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
   return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
 }
 
+// 取出一列檢查的實際色碼，供診斷引用。固定色 ID 由使用者命名，可能與角色同名或以 .textOn 結尾，
+// 因此只看列的結構：固定色對表面必帶 hex；固定色列有比值卻不帶 hex，就是印在固定色上的文字，底色為該固定色。
+export function projectCheckColors({ id, foreground, background, ratio, hex }: ProjectCheck, tokens: Palette['tokens'], profile: ModeIntegration) {
+  const fixed = id.startsWith('fixedColors.') && ratio !== undefined && !hex ? profile.fixedColors!.find((entry) => entry.id === background) : undefined;
+  return {
+    onFixed: Boolean(fixed),
+    foregroundHex: hex ?? tokens[foreground as TokenRole]?.hex ?? (fixed && foreground),
+    backgroundHex: fixed?.hex ?? tokens[background as TokenRole]?.hex,
+  };
+}
+
 type ChartRole = typeof chartRoles[number];
 export type ChartHueAdjustment = { ruleId: string; role: ChartRole; hueBefore: number; hueAfter: number };
 

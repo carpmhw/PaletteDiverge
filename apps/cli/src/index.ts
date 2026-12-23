@@ -5,8 +5,8 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
-  canonicalHash, canonicalJson, closestAnchor, contrastUsage, distance, engineVersion, exploreThemeRequest, importPalette, importThemePair,
-  inspectProjectPalette, projectReport, recommendCounterpartRequest, rejectedFingerprints, summarizeCandidates,
+  canonicalHash, canonicalJson, closestAnchor, contrastUsage, diagnoseCounterpartRequest, distance, engineVersion, exploreThemeRequest, formatRatio,
+  importPalette, importThemePair, inspectProjectPalette, projectReport, rejectedFingerprints, suggestAccents, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
@@ -18,6 +18,7 @@ import {
 } from '@palettediverge/palette-schema';
 import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { counterpartStrategies, parseCounterpartRequest } from '@palettediverge/palette-schema/counterpart';
+import type { CounterpartDiagnostics } from '@palettediverge/palette-schema/counterpart-diagnostics';
 import { assertSourceOutside, generationFormat, readJson, writeArtifacts } from './files.ts';
 import { registerHistory, readHistory } from './history.ts';
 import { extractImagePaletteFile } from './image.ts';
@@ -173,6 +174,32 @@ program.command('generate')
     report(options.json, { ...versions, request, ...result, anchorReport, summaries }, `${themes.length}/${request.count} ${'pairs' in result ? 'pairs' : 'palettes'} · seed ${request.seed}\n${[styleLine, ...warnings].filter(Boolean).join('\n')}`.trimEnd());
   });
 
+// 診斷的人讀摘要：先列固定條件的衝突與待取樣項目，再列各項淘汰；次數是候選數，同一候選可重複列入，因此不加總。
+function describeDiagnostics({ input, preflight, sampling, results }: CounterpartDiagnostics) {
+  const ratios = (ratio: number | undefined, required: number | undefined, reason: string | undefined) =>
+    ratio === undefined ? reason ?? '' : `${formatRatio(ratio)} < ${required}`;
+  const side = (name: string | undefined, hex: string | undefined) => [name, hex !== name && hex].filter(Boolean).join(' ');
+  const { contrast, project, similarity } = sampling;
+  const listed = 6;
+  const rules = project.status === 'checked' ? project.failures : [];
+  const omitted = Math.max(0, contrast.failures.length - listed) + Math.max(0, rules.length - listed);
+  return [
+    ...(preflight ? [preflight.outcome === 'infeasible'
+      ? `Strict preflight: no solution for accent ${preflight.accent} in ${preflight.target}; changing the seed will not help.`
+      : `Strict preflight: no fixed conflict for accent ${preflight.accent} in ${preflight.target}; surfaces are checked by sampling.`,
+    ...preflight.checks.filter(({ status }) => status === 'conflict').map(({ rule, foreground, foregroundHex, background, backgroundHex, state, ratio, required, reason }) =>
+      `  ${rule === 'contrast' ? '' : `${rule}: `}${side(foreground, foregroundHex)}${background ? ` / ${side(background, backgroundHex)}` : ''}${state ? ` (${state})` : ''} ${ratios(ratio, required, reason)}`)] : []),
+    `Sampling: ${sampling.budget} candidates · ${sampling.eligible} eligible · ${sampling.returned} returned`,
+    ...contrast.failures.slice(0, listed).map(({ foreground, background, state, count, example }) =>
+      `  ${foreground} / ${background} (${state}) failed in ${count} of ${sampling.budget} candidates · example ${example.foregroundHex} on ${example.backgroundHex} ${ratios(example.ratio, example.required, undefined)}`),
+    ...rules.slice(0, listed).map(({ rule, count, example }) =>
+      `  ${rule} failed in ${count} of ${sampling.budget} candidates · example ${side(example.foreground, example.foregroundHex)} ${ratios(example.ratio, example.required, example.reason)}`),
+    ...(omitted ? [`  ${omitted} more failed checks in counterpart-diagnostics.json`] : []),
+    `  Similarity: ${similarity.history} near excluded history · ${similarity.duplicate} duplicate · ${similarity.selection} too close to a chosen result`,
+    ...results.map(({ accent, colorDifference }, index) => `  ${String(index + 1).padStart(3, '0')} accent ${accent} · OKLab difference ${colorDifference.toFixed(4)} from ${input.source.accent}`),
+  ];
+}
+
 program.command('counterpart')
   .description('Recommend the opposite mode for a kept palette or one side of a theme pair')
   .requiredOption('--from <file>', 'Palette or theme pair JSON to keep')
@@ -184,14 +211,17 @@ program.command('counterpart')
   .option('--min-distance <number>')
   .option('--integration <file>', 'Check each side against a local project profile that covers its mode')
   .option('--exclude <path>', 'JSON array of fingerprints; only the new mode applies')
+  .option('--diagnose', 'Also write counterpart-diagnostics.json explaining rejected candidates')
+  .option('--suggest-accent', 'With --strategy strict, also search nearby accent lightness and write separate suggestions')
   .requiredOption('--out <directory>')
   .option('--force')
   .option('--json')
   // 固定使用者選定的一側，只生成另一模式。輸出沿用生成目錄格式，配對可直接交給 preview、validate、export 與 history；
   // 推薦依據另存 counterpart-report.json。來源不合格回 3 且不寫檔；DESIGN.md 要等使用者選定後另行匯出。
+  // 診斷與主色替代都是另外的檔案與 JSON 欄位；替代配對放在 suggestions/，不計入組數，嚴格不足時仍回 4。
   .action(async (options: OutputOptions & {
     from: string; keep?: string; strategy?: string; seed?: string; count?: string; candidates?: string; minDistance?: string;
-    integration?: string; exclude?: string;
+    integration?: string; exclude?: string; diagnose?: boolean; suggestAccent?: boolean;
   }) => {
     const number = (value: string | undefined) => value === undefined ? undefined : Number(value);
     const request = parseCounterpartRequest({
@@ -201,7 +231,8 @@ program.command('counterpart')
       exclude: options.exclude === undefined ? undefined : await readJson(options.exclude),
     });
     await assertSourceOutside(options.from, options.out);
-    const result = recommendCounterpartRequest(request);
+    const suggested = options.suggestAccent ? suggestAccents(request) : undefined;
+    const { outcome: result, diagnostics: explained } = diagnoseCounterpartRequest(request);
     const artifacts = new Map<string, string>();
     for (const [index, pair] of result.pairs.entries()) {
       const name = String(index + 1).padStart(3, '0');
@@ -213,6 +244,11 @@ program.command('counterpart')
     artifacts.set('manifest.json', `${canonicalJson({ format: generationFormat, ...versions, command: 'counterpart', request, diagnostics: result.diagnostics })}\n`);
     artifacts.set('contrast-report.json', `${canonicalJson(result.pairs.map(({ pairId, dark, light }) => ({ pairId, dark: dark.contrast, light: light.contrast })))}\n`);
     artifacts.set('counterpart-report.json', `${canonicalJson(result.report)}\n`);
+    if (options.diagnose) artifacts.set('counterpart-diagnostics.json', `${canonicalJson(explained)}\n`);
+    if (suggested) {
+      artifacts.set('accent-suggestions.json', `${canonicalJson(suggested.report)}\n`);
+      for (const [index, pair] of suggested.pairs.entries()) artifacts.set(`suggestions/${String(index + 1).padStart(3, '0')}.json`, exportThemePair(pair, 'json'));
+    }
     if (result.integration) artifacts.set('integration-report.json', `${canonicalJson(result.integration)}\n`);
     artifacts.set('preview.html', renderPreview(result.pairs, false, 'both', { project: result.integration?.palettes }));
     await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, paired: true, skillRoot });
@@ -225,9 +261,19 @@ program.command('counterpart')
     }
     // 人讀輸出列出名次與分數（相似度，不是通過率）；逐項差異在 counterpart-report.json 與 --json 輸出。
     const lines = result.report.results.map(({ rank, score }) => `${String(rank).padStart(3, '0')} score ${score === null ? 'not scored' : score.toFixed(1)}`);
-    report(options.json, { ...versions, request, ...result },
-      [`${result.pairs.length}/${request.count} counterparts · keep ${request.keep} → ${result.report.target} · ${request.strategy} · seed ${request.seed}`,
-        ...lines, ...result.report.diagnostics.warnings].join('\n'));
+    const suggestionLines = !suggested ? [] : suggested.pairs.length ? [
+      'Adjusted accents (not strict results) · nearest in the search range:',
+      ...suggested.report.suggestions.map(({ rank, accent, colorDifference }) => {
+        const name = String(rank).padStart(3, '0');
+        return `  ${name} ${suggested.report.original} → ${accent} · OKLab difference ${colorDifference.toFixed(4)} · suggestions/${name}.json`;
+      }),
+    ] : [suggested.report.search.infeasible === suggested.report.search.accents // 只有每個主色都被預檢證明無解，才說整個色相無解；取樣沒找到不算證明。
+      ? 'Adjusted accents: every lightness of this hue conflicts with a fixed condition. Try --strategy brand or review the project rules.'
+      : `Adjusted accents: none found in ${suggested.report.search.trials} trials; a solution may still exist.`];
+    report(options.json, {
+      ...versions, request, ...result, ...(options.diagnose && { counterpartDiagnostics: explained }), ...(suggested && { accentSuggestions: suggested }),
+    }, [`${result.pairs.length}/${request.count} counterparts · keep ${request.keep} → ${result.report.target} · ${request.strategy} · seed ${request.seed}`,
+      ...lines, ...result.report.diagnostics.warnings, ...(options.diagnose ? describeDiagnostics(explained) : []), ...suggestionLines].join('\n'));
   });
 
 registerHistory(program, parseTheme, skillRoot);

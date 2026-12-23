@@ -37,6 +37,7 @@
 | 所有程式修改 | `lint`、`typecheck`、`test` |
 | 建置或部署 | `build` |
 | 配色生成、色彩距離或對比規則 | `check:coverage`（深色與淺色生成品質） |
+| 生成、配對、推薦、風格規則或參考配方 | `check:references`、`check:style-profiles`、`check:counterparts`（CI 同樣執行；`--write` 只在本機使用，須審閱差異） |
 | Explorer、CLI 離線預覽或共用預覽元件 | `test:e2e` |
 | CLI、`color-engine`、`palette-schema`、`palette-export`、預覽樣板或 Skill 打包 | `skill:check` |
 | Skill 安裝或離線能力 | `skill:install-smoke --offline` |

@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { canonicalJson, formatRatio, rejectedFingerprints } from '@palettediverge/color-engine';
-import type { CounterpartOutcome, VisionMode } from '@palettediverge/color-engine';
+import { acceptAccentSuggestion, canonicalJson, formatRatio, preflightCounterpart, rejectedFingerprints } from '@palettediverge/color-engine';
+import type { AccentSuggestionOutcome, CounterpartOutcome, VisionMode } from '@palettediverge/color-engine';
 import type { IntegrationProfile, Mode, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
-import { counterpartStrategies } from '@palettediverge/palette-schema/counterpart';
+import { counterpartStrategies, parseCounterpartRequest } from '@palettediverge/palette-schema/counterpart';
 import type { CounterpartFeature, CounterpartReport, CounterpartRequest, CounterpartResult, CounterpartStrategy } from '@palettediverge/palette-schema/counterpart';
+import type { CounterpartDiagnostics } from '@palettediverge/palette-schema/counterpart-diagnostics';
 import { renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
+import type { AccentSuggestionWorkerResult } from './accent-suggestion.worker.ts';
+import { AdjustedAccents, PreflightPanel, ShortfallDetails } from './counterpart-diagnostics.tsx';
 import { accessHistory } from './history.tsx';
 import type { CounterpartWorkerResult } from './counterpart.worker.ts';
 import { useExplorerLocale } from './locale.ts';
+
+// 建立配對時交給清單的依據：推薦排名，或使用者確認過的主色調整；後者不是嚴格結果，也沒有相似度分數。
+export type CounterpartEvidence = { report: CounterpartReport; rank: number } | { adjusted: { pairId: string; original: string; accent: string } };
 
 // 固定側的快照：進入推薦時的實際色值，之後清單中的編輯或新批次都不影響這次推薦。
 export type CounterpartSource = { palette: Palette; keep: Mode; label: string };
@@ -33,7 +39,7 @@ export function formatCounterpartValue(unit: NonNullable<CounterpartResult['feat
 
 type Draft = { strategy: CounterpartStrategy; seed: string; count: number; excludeRejected: boolean };
 // settings 是送出請求時專案設定的正規化內容（未載入為 null），用來判斷結果是否仍符合目前設定。
-type Run = { draft: Draft; settings: string; request: CounterpartRequest; outcome: CounterpartOutcome };
+type Run = { draft: Draft; settings: string; request: CounterpartRequest; outcome: CounterpartOutcome; diagnostics: CounterpartDiagnostics };
 type Failure = { kind: 'source' | 'run' | 'history'; details: string };
 
 // 推薦工作區：只持有自己的草稿、結果與比較勾選，原批次的選取由呼叫端保存並在返回時復原。
@@ -48,7 +54,7 @@ export function CounterpartWorkspace({
   vision: VisionMode;
   narrow: boolean;
   onBack: () => void;
-  onEstablish: (pair: ThemePair, report: CounterpartReport, rank: number) => void;
+  onEstablish: (pair: ThemePair, evidence: CounterpartEvidence) => void;
 }) {
   const { locale, text } = useExplorerLocale();
   const target: Mode = source.keep === 'dark' ? 'light' : 'dark';
@@ -60,20 +66,36 @@ export function CounterpartWorkspace({
   const [message, setMessage] = useState('');
   const [compared, setCompared] = useState<number[]>([]);
   const [segment, setSegment] = useState(0);
+  // 替代主色搜尋只屬於目前這次嚴格結果；重新推薦或設定變更時一併撤下。
+  const [suggestions, setSuggestions] = useState<AccentSuggestionOutcome>();
+  const [searching, setSearching] = useState(false);
+  const [searchMessage, setSearchMessage] = useState('');
+  const [searchFailed, setSearchFailed] = useState(false);
   const worker = useRef<Worker | null>(null);
+  const searchWorker = useRef<Worker | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   // 以內容而非檔案或物件身分比較：同內容換檔名、調換鍵序或讀檔失敗但設定未變，都不影響既有結果。
   const settings = canonicalJson(integration ?? null);
   const appliedSettings = useRef(settings);
   // 設定不符的結果在清除前也不顯示，避免短暫露出舊的專案檢查結論或建立按鈕。
   const current = run?.settings === settings ? run : undefined;
   const stale = Boolean(current) && canonicalJson(current!.draft) !== canonicalJson(draft);
+  // 預檢只看固定側、目標模式與專案規則，與 seed、組數無關，選定嚴格策略就能立即顯示，不必送出請求。
+  const strict = draft.strategy === 'strict';
+  const preflight = useMemo(() => strict ? preflightCounterpart(parseCounterpartRequest({
+    schemaVersion: 1, source: source.palette, keep: source.keep, strategy: 'strict', ...(integration && { integration }),
+  })) : undefined, [strict, source, settings]);
 
   useEffect(() => {
     // 進入即以預設設定推薦一次（只在掛載時執行）並把焦點交給工作區標題；離開時終止仍在計算的 Worker。
     heading.current?.focus();
     void recommend(draft);
-    return () => worker.current?.terminate();
+    return () => {
+      worker.current?.terminate();
+      searchWorker.current?.terminate();
+    };
   }, []);
 
   useEffect(() => {
@@ -82,6 +104,7 @@ export function CounterpartWorkspace({
     if (appliedSettings.current === settings) return;
     appliedSettings.current = settings;
     if (worker.current) stop(worker.current);
+    clearSuggestions();
     setRun(undefined);
     setFailure(undefined);
     setCompared([]);
@@ -96,6 +119,69 @@ export function CounterpartWorkspace({
     setBusy(false);
   }
 
+  // 終止搜尋並清空替代主色；晚到的回覆因 Worker 已被取代而忽略。
+  function clearSuggestions() {
+    searchWorker.current?.terminate();
+    searchWorker.current = null;
+    setSearching(false);
+    setSuggestions(undefined);
+    setSearchMessage('');
+    setSearchFailed(false);
+  }
+
+  // 使用者明確要求才搜尋，沿用產生目前嚴格結果的同一份請求；不改草稿、策略或既有結果。
+  function searchAccents(request: CounterpartRequest) {
+    clearSuggestions();
+    const active = new Worker(new URL('./accent-suggestion.worker.ts', import.meta.url), { type: 'module' });
+    searchWorker.current = active;
+    setSearching(true);
+    setSearchMessage('Searching nearby accents…');
+    const finish = () => {
+      // 取消按鈕會隨搜尋結束移除；焦點還在上面時先交回搜尋按鈕。
+      if (document.activeElement === cancelButton.current) searchButton.current?.focus();
+      active.terminate();
+      searchWorker.current = null;
+      setSearching(false);
+      setSearchMessage('');
+    };
+    active.onmessage = (event: MessageEvent<AccentSuggestionWorkerResult>) => {
+      if (searchWorker.current !== active) return;
+      finish();
+      if ('error' in event.data) setSearchFailed(true);
+      else {
+        setSuggestions(event.data.suggestions);
+        setSearchMessage('Search finished.');
+      }
+    };
+    active.onerror = () => {
+      if (searchWorker.current !== active) return;
+      finish();
+      setSearchFailed(true);
+    };
+    active.postMessage(request);
+  }
+
+  // 只停止搜尋；策略、推薦結果與清單都維持原樣。取消按鈕會隨之移除，焦點交回搜尋按鈕。
+  function cancelSearch() {
+    clearSuggestions();
+    searchButton.current?.focus();
+    setSearchMessage('Search cancelled. The strategy and results are unchanged.');
+  }
+
+  // 建立前以目前草稿與設定重組請求，由引擎比對輸入識別；按鈕已在草稿變更時停用，這裡是不依賴畫面狀態的最後核對。
+  function establishAdjusted(outcome: AccentSuggestionOutcome, rank: number, used: CounterpartRequest) {
+    const pair = acceptAccentSuggestion(outcome, rank, parseCounterpartRequest(payload(draft, draft.excludeRejected ? used.exclude : undefined)));
+    onEstablish(pair, { adjusted: { pairId: pair.pairId, original: outcome.report.original, accent: pair[target].tokens.accent.hex } });
+  }
+
+  // 推薦與確認建議共用同一種請求組法，兩邊的輸入識別才能對上。
+  function payload(used: Draft, exclude: CounterpartRequest['exclude']) {
+    return {
+      schemaVersion: 1, source: source.palette, keep: source.keep, strategy: used.strategy, seed: used.seed, count: used.count,
+      ...(integration && { integration }), ...(exclude && { exclude }),
+    };
+  }
+
   // 每次推薦都開新的 Worker；被取代或取消的 Worker 已終止，其回覆不會套到新的草稿上。
   // 請求時的專案設定隨結果保存；之後設定一變，這次結果就不再被視為有效。
   async function recommend(used: Draft) {
@@ -103,6 +189,7 @@ export function CounterpartWorkspace({
     worker.current?.terminate();
     const active = new Worker(new URL('./counterpart.worker.ts', import.meta.url), { type: 'module' });
     worker.current = active;
+    clearSuggestions();
     setBusy(true);
     setFailure(undefined);
     setMessage('Recommending…');
@@ -138,10 +225,7 @@ export function CounterpartWorkspace({
       setMessage('');
       setFailure({ kind: 'run', details: '' });
     };
-    active.postMessage({
-      schemaVersion: 1, source: source.palette, keep: source.keep, strategy: used.strategy, seed: used.seed, count: used.count,
-      ...(integration && { integration }), ...(exclude && { exclude }),
-    });
+    active.postMessage(payload(used, exclude));
   }
 
   // 取消保留上一次仍有效的結果，使用者可以繼續比較或調整後重試；沒有有效結果時不宣稱仍可使用。
@@ -200,6 +284,7 @@ export function CounterpartWorkspace({
           <span id={`counterpart-${strategy}-help`} className="field-help">{text(strategyHelp[strategy])}</span>
         </label>)}
       </fieldset>
+      {preflight && <PreflightPanel preflight={preflight} />}
       <div className="counterpart-fields">
         <div>
           <label htmlFor="counterpart-seed">{text('Seed')}</label>
@@ -227,14 +312,33 @@ export function CounterpartWorkspace({
       : failure.kind === 'history' ? 'Local history could not be read. Try again or turn off history exclusions.'
         : 'Recommendation failed. Review the settings and try again.')}{failure.details && <> <span lang="en">{failure.details}</span></>}</p>}
     {stale && <p className="field-help counterpart-stale" role="status">{text('Settings changed. Recommend again before creating a theme pair.')}</p>}
-    {outcome && returned < requested && <div className="counterpart-shortfall">
+    {outcome && returned < requested && <div className="counterpart-shortfall" role="group" aria-label={text('Why there are fewer results')}>
       <p>{text(returned === 0
         ? 'No recommendation passed. Adjust the settings and try again; the strategy is not changed automatically.'
         : 'Fewer recommendations than requested. The passing ones are kept.')}</p>
+      <ShortfallDetails sampling={current!.diagnostics.sampling} />
+      {current!.draft.strategy === 'strict' && <>
+        <p className="field-help">{text('To get more results, let the accent change. The strict result above stays as it is, and nothing is created until you confirm.')}</p>
+        <div className="actions">
+          <button type="button" disabled={busy || searching || stale} onClick={() => {
+            // 按鈕會隨舊結果一起移除，先把焦點交回工作區標題。
+            const next: Draft = { ...draft, strategy: 'brand' };
+            heading.current?.focus();
+            setDraft(next);
+            void recommend(next);
+          }}>{text('Try brand consistent')}</button>
+          <button type="button" ref={searchButton} aria-disabled={searching} disabled={busy || stale} onClick={() => { if (!searching) searchAccents(current!.request); }}>{text('Search nearby accent lightness')}</button>
+          {searching && <button type="button" ref={cancelButton} onClick={cancelSearch}>{text('Cancel search')}</button>}
+        </div>
+      </>}
       <details className="disclosure"><summary>{text('Technical details')}</summary>
         <ul lang="en">{outcome.report.diagnostics.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
       </details>
     </div>}
+    <p className="message" role="status">{text(searchMessage)}</p>
+    {searchFailed && <p className="error" role="alert">{text('Accent search failed. Try again.')}</p>}
+    {current && suggestions && <AdjustedAccents outcome={suggestions} disabled={busy || stale}
+      onEstablish={(rank) => establishAdjusted(suggestions, rank, current.request)} />}
     {results.length > 0 && <div className="counterpart-results">
       <ol className="counterpart-list" aria-label={text('Ranked recommendations')}>
         {results.map(({ result, pair }, index) => {
@@ -244,6 +348,8 @@ export function CounterpartWorkspace({
             <span className="ribbon" aria-hidden="true">{ribbonRoles.map((role) => <span key={role} style={{ '--swatch': recommended.tokens[role].hex } as CSSProperties} />)}</span>
             <p className="specimen-caption"><strong>{title}</strong> · {text('Similarity')} {result.score === null ? text('Not scored') : result.score.toFixed(1)}
               {' · '}{text('Accent')} <code translate="no">{recommended.tokens.accent.hex}</code></p>
+            {current!.draft.strategy !== 'strict' && <p className="metadata">{text('Accent change from')} <code translate="no">{source.palette.tokens.accent.hex}</code>{locale === 'zh-TW' ? '：' : ': '}
+              {text('OKLab difference')} {current!.diagnostics.results[index].colorDifference.toFixed(3)}</p>}
             <label className="compare-choice"><input type="checkbox" checked={compared.includes(index)}
               aria-label={locale === 'zh-TW' ? `比較推薦 ${index + 1}` : `Compare recommendation ${index + 1}`}
               disabled={!compared.includes(index) && compared.length === 4}
@@ -271,7 +377,7 @@ export function CounterpartWorkspace({
               <ul className="counterpart-checks">{[pair.dark, pair.light].map((palette) => <li key={palette.mode}>{sideChecks(palette)}
                 {palette.mode === source.keep && ` · ${text('revalidated, not regenerated')}`}</li>)}</ul>
             </details>
-            <button type="button" disabled={busy || stale} onClick={() => onEstablish(pair, outcome!.report, index + 1)}>
+            <button type="button" disabled={busy || stale} onClick={() => onEstablish(pair, { report: outcome!.report, rank: index + 1 })}>
               {locale === 'zh-TW' ? `以推薦 ${index + 1} 建立雙主題` : `Create theme pair from recommendation ${index + 1}`}</button>
           </li>;
         })}
