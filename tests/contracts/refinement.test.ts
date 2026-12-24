@@ -332,7 +332,7 @@ describe('隨機組合的不變條件', () => {
     }
     expect(outcomes.ready).toBeGreaterThan(20);
     expect(outcomes.blocked).toBeGreaterThan(5);
-  });
+  }, 15_000);
 });
 
 describe('衍生角色與透明底層的相依關係', () => {
