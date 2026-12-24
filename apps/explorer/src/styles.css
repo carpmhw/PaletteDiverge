@@ -74,7 +74,7 @@ button { font-size: .875rem; font-weight: 620; cursor: pointer; }
 button:hover:not(:disabled) { background: #e4e4e1; }
 button:disabled { cursor: default; color: var(--muted); }
 .primary-button, .primary-button:hover:not(:disabled) { background: var(--ink); color: var(--white); border-color: var(--ink); }
-.primary-button:disabled, .primary-button[aria-disabled="true"], .primary-button[aria-disabled="true"]:hover:not(:disabled) { background: #66666b; }
+.primary-button:disabled, .primary-button[aria-disabled="true"], .primary-button[aria-disabled="true"]:hover:not(:disabled) { background: #66666b; color: var(--white); }
 :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--ink); }
 input[type="file"] { font-size: .79rem; }
 dialog:modal { overscroll-behavior: contain; }
@@ -275,3 +275,41 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .baseline-differences article { min-inline-size: 0; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--white); }
 .baseline-differences :is(h4, h5) { margin: 0; }
 .baseline-differences h5 { font-size: .84rem; margin-block-start: .35rem; }
+
+/* 限制摘要與工具分組：收合的工具並排，展開的工具獨占整列，DOM 與視覺順序一致。 */
+.active-limits { margin-block: .65rem; padding: .55rem .7rem; border-inline-start: .25rem solid var(--strong-line); background: var(--white); font-size: .88rem; overflow-wrap: anywhere; }
+.active-limits ul { display: flex; flex-wrap: wrap; gap: .15rem 1.2rem; margin: .2rem 0 0; padding: 0; list-style: none; }
+.active-limits h3, .tool-groups h3 { font-size: .88rem; }
+.limit-requirements { display: grid; gap: .5rem; margin-block-start: .45rem; padding-block-start: .45rem; border-block-start: 1px solid var(--line); }
+.limit-requirements button { margin-block-start: .3rem; }
+.tool-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem 1rem; }
+.tool-groups > section { min-inline-size: 0; }
+.tool-groups > section:has(> details[open]) { grid-column: 1 / -1; }
+.tool-groups .import { display: block; padding-block: .35rem; }
+.tool-groups .inspector { padding-block: .7rem 1rem; margin-block-start: .35rem; }
+.snapshot-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: .8rem; padding: .55rem .7rem; border: 1px solid var(--strong-line); border-radius: .4rem; background: var(--white); overflow-wrap: anywhere; }
+:is(#explore-title, #compare-title, #project-results):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* 專案工作區：對話框沿用風格參考的外框，只收窄寬度。 */
+textarea { inline-size: 100%; min-inline-size: 0; font: inherit; color: inherit; border: 1px solid var(--strong-line); border-radius: .3rem; background: var(--white); padding: .35rem .55rem; resize: vertical; }
+textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+label > textarea { display: block; margin-block-start: .25rem; }
+dialog.project-dialog { inline-size: min(100% - 1.5rem, 34rem); overflow-wrap: anywhere; }
+.project-dialog form:not(.actions) { display: grid; gap: .6rem; }
+.project-bar, .project-bar form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .8rem; }
+.project-bar { margin-block: .6rem; }
+.project-bar label { flex: 1 1 12rem; min-inline-size: 0; }
+.project-bar form { flex: 1 1 18rem; margin: 0; }
+.project-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem .8rem; align-items: end; margin-block: .6rem; }
+.project-favorites { display: flex; align-items: center; gap: .3rem; min-block-size: 2.35rem; }
+.project-versions { display: grid; gap: .5rem; margin: .6rem 0; padding: 0; list-style: none; }
+.project-versions li { min-inline-size: 0; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--white); overflow-wrap: anywhere; }
+.project-version-title { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; }
+.project-version-title input { inline-size: 1.25rem; block-size: 1.25rem; }
+.project-accents { display: inline-flex; border: 1px solid var(--strong-line); }
+.project-accents span { inline-size: 1rem; block-size: 1rem; background: var(--swatch); }
+.project-note { margin-block: .25rem; white-space: pre-wrap; font-size: .88rem; }
+.project-versions .actions { margin-block-start: .4rem; }
+.project-versions button[aria-pressed="true"], .project-versions button[aria-pressed="true"]:hover { background: var(--ink); color: var(--white); border-color: var(--ink); }
+.style-filters { align-items: end; }
+.style-filters label { flex-basis: 9rem; }

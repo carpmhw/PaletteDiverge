@@ -83,7 +83,7 @@ export function BaselineDifferences({ candidates, baseline, onBaseline }: {
     </div>
     <p className="field-help">{text('Measured values only. A difference is not a rating.')}</p>
     {compared.map(({ index, title, sides }) => <article key={index} aria-label={locale === 'zh-TW' ? `${title} 與${base.title} 比較`
-      : `${title} compared with ${base.title.toLowerCase()}`}>
+      : `${title} compared with ${base.title[0].toLowerCase()}${base.title.slice(1)}`}>
       <h4>{title}</h4>
       {sides.map((side) => side.status === 'compared' ? <div key={side.mode}>
         <h5>{modeName(side.mode)}</h5>

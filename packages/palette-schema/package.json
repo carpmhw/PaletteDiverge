@@ -11,7 +11,8 @@
     "./counterpart-diagnostics": "./src/counterpart-diagnostics.ts",
     "./refinement": "./src/refinement.ts",
     "./project-css": "./src/project-css.ts",
-    "./project-audit": "./src/project-audit.ts"
+    "./project-audit": "./src/project-audit.ts",
+    "./workspace": "./src/workspace.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

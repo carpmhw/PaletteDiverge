@@ -220,7 +220,7 @@ test('專案設定與歷史排除只作用於新側；來源不合格、取消�
 
   // 編輯成不合格的色值後推薦：以畫面色值重驗並停止，不產生候選。
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
-  const inspector = page.locator('.inspector').first();
+  const inspector = page.getByRole('region', { name: 'Inspect', exact: true });
   await inspector.getByLabel('Semantic role').selectOption('text');
   await inspector.getByLabel('Token HEX').fill(dark7.tokens.background.hex);
   await inspector.getByRole('button', { name: 'Apply HEX' }).click();
@@ -450,7 +450,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'seventh.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(dark7)) });
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 15 fixed preview');
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
-  const inspector = page.locator('.inspector').first();
+  const inspector = page.getByRole('region', { name: 'Inspect', exact: true });
   await inspector.getByLabel('Semantic role').selectOption('chart1');
   await inspector.getByLabel('Token HEX').fill('#ff8800');
   await inspector.getByRole('button', { name: 'Apply HEX' }).click();
@@ -618,7 +618,7 @@ test('嚴格保色：推薦前先提示固定衝突，零結果列出失敗色�
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(page.getByText(`Adjusted accent, not strict: #008cb5 → ${expected.report.suggestions[0].accent}`)).toBeVisible();
   // 編輯後不再引用調色依據。
-  const inspector = page.locator('.inspector').first();
+  const inspector = page.getByRole('region', { name: 'Inspect', exact: true });
   await inspector.getByLabel('Semantic role').selectOption('chart2');
   await inspector.getByLabel('Token HEX').fill('#8899aa');
   await inspector.getByRole('button', { name: 'Apply HEX' }).click();

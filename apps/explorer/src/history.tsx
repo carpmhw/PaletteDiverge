@@ -49,12 +49,14 @@ export function createEntryId() {
 
 // 面板只負責瀏覽與管理紀錄；記錄目前色票的動作放在預覽旁。清空須獨立確認，不受探索重設影響。
 export function HistoryPanel({
-  history, busy, onHistory, onOpen,
+  history, busy, onHistory, onOpen, onSave,
 }: {
   history: History;
   busy: boolean;
   onHistory: (value: History) => void;
   onOpen: (theme: Palette | ThemePair) => void;
+  // 另存到專案工作區；歷史紀錄本身不搬移、不改動。
+  onSave: (theme: Palette | ThemePair, label: string) => void;
 }) {
   const { locale, text } = useExplorerLocale();
   const [filter, setFilter] = useState<HistoryStatus | 'all'>('all');
@@ -114,16 +116,18 @@ export function HistoryPanel({
         {historyStatusSchema.options.map((status) => <option key={status} value={status}>{text(status)}</option>)}
       </select></label>
     </div>
-    {entries.length ? <ul>{entries.map(({ id, theme, status, createdAt }) => (
-      <li key={id}>
-        <span>{'pairId' in theme ? `${text('Theme pair')} · ${theme.dark.seed} / ${theme.light.seed}` : `${locale === 'en' ? theme.mode : text(theme.mode === 'dark' ? 'Dark' : 'Light')} · ${theme.seed}`} · {text(status)} · </span>
+    {entries.length ? <ul>{entries.map(({ id, theme, status, createdAt }) => {
+      const label = 'pairId' in theme ? `${text('Theme pair')} · ${theme.dark.seed} / ${theme.light.seed}` : `${locale === 'en' ? theme.mode : text(theme.mode === 'dark' ? 'Dark' : 'Light')} · ${theme.seed}`;
+      return <li key={id}>
+        <span>{label} · {text(status)} · </span>
         <time dateTime={createdAt}>{createdAt.slice(0, 10)}</time>{' '}
         <button type="button" disabled={busy} onClick={() => onOpen(theme)}>{text('Open')}</button>{' '}
+        <button type="button" onClick={() => onSave(theme, label)}>{text('Add to project')}</button>{' '}
         <button type="button" onClick={() => void change((current) => ({
           ...current, entries: current.entries.filter((entry) => entry.id !== id),
         }))}>{text('Delete entry')}</button>
-      </li>
-    ))}</ul> : <p>{text('No matching history entries.')}</p>}
+      </li>;
+    })}</ul> : <p>{text('No matching history entries.')}</p>}
     <div className="actions">
       <label>{text('Import history JSON')}<input type="file" accept=".json,application/json" onChange={(event) => {
         void importHistory(event.currentTarget.files?.[0]);
@@ -132,12 +136,13 @@ export function HistoryPanel({
       <button type="button" onClick={download}>{text('Download history JSON')}</button>
       <button type="button" disabled={history.entries.length === 0} onClick={() => confirmation.current?.showModal()}>{text('Clear history')}</button>
     </div>
+    <p className="field-help">{text('The download contains history only. Project versions, notes, favorites and snapshots stay in this browser.')}</p>
     <dialog ref={confirmation} aria-labelledby="clear-history-title" onClose={(event) => {
       if (event.currentTarget.returnValue === 'clear') void change(() => emptyHistory);
       event.currentTarget.returnValue = '';
     }}>
       <h2 id="clear-history-title">{text('Clear all history?')}</h2>
-      <p>{text('Download a copy first if you want to keep these entries.')}</p>
+      <p>{text('Download a copy first if you want to keep these entries.')} {text('Project versions and snapshots are not removed.')}</p>
       <form method="dialog"><button value="cancel" autoFocus>{text('Cancel')}</button>{' '}<button value="clear">{text('Clear all entries')}</button></form>
     </dialog>
   </section>;
