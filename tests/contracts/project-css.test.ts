@@ -237,7 +237,31 @@ describe('色值與引用', () => {
 
   test('constructor、__proto__ 等名稱照一般變數處理，不合法名稱略過', () => {
     expect(brief(':root{--constructor:#112233;--__proto__:#445566}')).toHaveLength(2);
-    expect(skips(`${ok}:root{--constructor:var(--toString);--a\\62:#112233}`)).toEqual([[2, 'undefined', '--constructor'], [2, 'syntax', undefined]]);
+    expect(skips(`${ok}:root{--constructor:var(--toString);--a\\20 b:#112233}`)).toEqual([[2, 'undefined', '--constructor'], [2, 'syntax', undefined]]);
+  });
+
+  test('跳脫的名稱依 CSS 規則還原：終止空白、位數、大小寫與宣告位置', () => {
+    for (const [source, name] of [['\\2d -primary', '--primary'], ['\\2D\\2d primary', '--primary'], ['\\00002dx-b', undefined], ['-\\-primary', '--primary'], ['--\\70rimary', '--primary'], ['--\\000070rimary', '--primary'],
+      ['--\\70\trimary', '--primary'], ['--\\70\r\nrimary', '--primary'], ['--primar\\79 ', '--primary'], ['--\\50rimary', '--Primary'], ['--\\4e3b色', '--主色'], ['--\\0', '--\ufffd'], ['--\\p', '--p']] as const) {
+      const css = `${ok}:root{\n  ${source}:#112233;}`;
+      expect(read(css).entries.slice(1).map(({ line, column, name, hex }) => [line, column, name, hex]), source).toEqual(name ? [[3, 3, name, '#112233']] : []);
+    }
+    // 還原後含空白、冒號、控制字元等內容的名稱不列為變數，也不帶出原文。
+    for (const source of ['--a\\20 b', '--a\\3a b', '--a\\:b', '--a\\1b b', '--a\\ b', '--a\\\nb']) expect(skips(`${ok}:root{${source}:#112233}`), source).toEqual([[2, 'syntax', undefined]]);
+  });
+
+  test('引用與宣告以還原後的名稱對應；註解與字串中的跳脫不算宣告', () => {
+    const css = `:root{--b\\61se:#112233;--a:var( \\2d -base );--c:var(--b\\61 se)}\n.x::after{content:"\\2d -base:#445566;"}\n/* :root{\\2d -base:#445566} */`;
+    expect(read(css).entries.map(({ name, hex, reference }) => [name, hex, reference])).toEqual([['--base', '#112233', undefined], ['--a', '#112233', '--base'], ['--c', '#112233', '--base']]);
+    expect(read(css).skipped).toEqual([]);
+    expect(brief(':root { \\2d -set: { color: #000000; }; --a: #112233; }')).toEqual([[1, ':root', '--a', '#112233']]);
+  });
+
+  test('大量跳脫字元的名稱以線性時間處理', () => {
+    const started = performance.now();
+    for (const css of [`:root{${'\\2d '.repeat(60_000)}:#112233}`, `:root{--a:var(${'\\2d '.repeat(60_000)})}`, `:root{${'\\2d -a:#112233;'.repeat(15_000)}}`,
+      `:root{--${'\\61 '.repeat(30_000)}:${'{}'.repeat(60_000)}}`, `:root{${' '.repeat(120_000)}--a:${'{}'.repeat(60_000)}}`]) expect(brief(`${ok}${css}`).length).toBeGreaterThan(0);
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 
   test('依名稱建議角色，猜不到時留空', () => {

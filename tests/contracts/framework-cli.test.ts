@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { canonicalJson, importThemePair } from '../../packages/color-engine/src/index.ts';
 import { compareFrameworkCss, exportFrameworkCss } from '../../packages/palette-export/src/index.ts';
+import type { FrameworkComparison } from '../../packages/palette-export/src/index.ts';
 import { frameworkMappingDraft, parseFrameworkMapping } from '../../packages/palette-schema/src/framework-mapping.ts';
+import { frameworkGaps } from '../fixtures/framework-gaps.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const examples = join(repo, 'examples', 'explorer');
@@ -122,5 +124,40 @@ describe('框架格式匯出', () => {
     expect(status).toBe(0);
     expect(stdout).toMatch(/line 1 :root --primary: channels/);
     expect(stdout).toMatch(/^Incompatible: this file uses color channels/m);
+  }, cliTimeout);
+
+  test.each(frameworkGaps)('$name 的覆寫：複驗回 3 並指出位置，色對只列未驗證，檔案不變', ({ framework, css, variable, list, pair: colors, modes }) => {
+    const { css: exported } = exportFrameworkCss(pair, frameworkMappingDraft(framework, ['dark', 'light']));
+    const map = framework === 'shadcn' ? 'shadcn-mapping.json' : 'tailwind-mapping.json';
+    const args = ['--theme', 'theme-pair.json', '--map', map];
+    write('覆寫.css', `${exported}${css}\n`);
+    const result = run('compare-css', '覆寫.css', ...args, '--json');
+    expect([result.status, result.stderr]).toEqual([3, '']);
+    const report = JSON.parse(result.stdout) as FrameworkComparison;
+    const line = exported.split('\n').length;
+    const places = list === 'elsewhere' ? report.elsewhere : report.sides.dark!.unresolved;
+    expect(places).toMatchObject([{ name: variable, line }]);
+    for (const mode of ['dark', 'light'] as const) {
+      const unverified = report.sides[mode]!.unverified.map(({ foreground, background }) => `${foreground} / ${background}`);
+      expect(unverified.includes(colors), mode).toBe((modes as readonly string[]).includes(mode));
+    }
+    const text = run('compare-css', '覆寫.css', ...args);
+    expect(text.status).toBe(3);
+    expect(text.stdout).toMatch(/^This file does not fully match the export\.$/m);
+    expect(text.stdout).toMatch(new RegExp(`line ${line} .*${variable}`));
+    expect(text.stdout).toContain(`    ${colors}\n`);
+    expect(text.stdout.includes('needs @theme inline with the same variable')).toBe(framework === 'tailwind-v4');
+    // 匯出前的基準差異用同一套判定。
+    const baseline = run('export', 'theme-pair.json', '--format', framework, '--map', map, '--baseline', '覆寫.css', '--dry-run', '--json');
+    expect((JSON.parse(baseline.stdout) as { comparison: FrameworkComparison }).comparison).toEqual(report);
+    expect(read('覆寫.css')).toBe(`${exported}${css}\n`);
+  }, cliTimeout);
+
+  test('專用別名改為 inline 且引用正確時回 0，指向其他變數時回 3', () => {
+    const { css } = exportFrameworkCss(pair, frameworkMappingDraft('tailwind-v4', ['dark', 'light']));
+    for (const [variable, status] of [['--pd-accent', 0], ['--pd-link', 3]] as const) {
+      write('專用.css', `${css}@theme inline { --background-color-accent: var(${variable}); }\n`);
+      expect(run('compare-css', '專用.css', '--theme', 'theme-pair.json', '--map', 'tailwind-mapping.json').status, variable).toBe(status);
+    }
   }, cliTimeout);
 });

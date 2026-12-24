@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { importThemePair } from '../../packages/color-engine/src/index.ts';
+import { compareFrameworkCss, exportFrameworkCss } from '../../packages/palette-export/src/index.ts';
 import type { FrameworkComparison } from '../../packages/palette-export/src/index.ts';
-import { parseFrameworkMapping } from '../../packages/palette-schema/src/framework-mapping.ts';
+import { frameworkMappingDraft, parseFrameworkMapping } from '../../packages/palette-schema/src/framework-mapping.ts';
 import type { AuditReport, AuditReview } from '../../packages/palette-schema/src/project-audit.ts';
+import { frameworkGaps } from '../fixtures/framework-gaps.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const skill = join(repo, 'skills', 'color-exploration');
@@ -137,6 +140,22 @@ describe('Skill 框架導入情境', () => {
       expect(pair.dark.tokens).toEqual(kept.tokens);
       if (strategy === 'strict') expect(pair.light.tokens.accent.hex).toBe(kept.tokens.accent.hex);
       expect(run('export', `${strategy}/pairs/001.json`, '--format', 'shadcn', '--map', 'mapping.json', '--dry-run').status).toBe(0);
+    }
+  }, cliTimeout);
+
+  test('離線 bundle 對三個覆寫樣本回 3，未改動的輸出回 0，報告與原始碼相同', () => {
+    const themeFile = join(repo, 'examples', 'explorer', 'theme-pair.json');
+    const theme = importThemePair(JSON.parse(read(themeFile)));
+    for (const framework of ['tailwind-v4', 'shadcn'] as const) {
+      const expected = exportFrameworkCss(theme, frameworkMappingDraft(framework, ['dark', 'light']));
+      const map = join(skill, 'assets', framework === 'shadcn' ? 'shadcn-mapping.json' : 'tailwind-mapping.json');
+      for (const [css, status] of [['', 0], ...frameworkGaps.filter((gap) => gap.framework === framework).map((gap) => [gap.css, 3] as const)] as const) {
+        const file = join(work, '樣本.css');
+        writeFileSync(file, `${expected.css}${css}`);
+        const result = run('compare-css', file, '--theme', themeFile, '--map', map, '--json');
+        expect(result.status, css).toBe(status);
+        expect(JSON.parse(result.stdout)).toEqual(JSON.parse(JSON.stringify(compareFrameworkCss(expected, readFileSync(file)))));
+      }
     }
   }, cliTimeout);
 

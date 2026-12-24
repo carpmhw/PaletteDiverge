@@ -40,20 +40,26 @@ export class ProjectCssError extends ContractError {
   }
 }
 
+// 規則確定只套用到哪些作用域。descendants 表示選到的是作用域之內的元素：主題可以巢狀時，它們也可能位於另一種模式的區塊裡。
+export type ScopeReach = { scopes: ProjectCssScope[]; descendants: boolean };
 type Declaration = { at: number; scope: ProjectCssScope; name: string; value: string; hex?: string; target?: string;
-  unsupported?: ProjectCssSkipReason; plain: string; important: boolean; shared: boolean };
-type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' | 'syntax'; theme?: string; themeOptions?: string; shared?: boolean };
+  unsupported?: ProjectCssSkipReason; plain: string; important: boolean; shared: boolean; within?: ScopeReach };
+type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' | 'syntax'; theme?: string; themeOptions?: string; shared?: boolean;
+  // styled：自身或外層已是樣式規則；within：即使不支援，仍能確定只套用到這些作用域之內的元素。
+  styled?: boolean; within?: ScopeReach };
 // Tailwind 的 @theme 宣告；options 是 @theme 之後的選項文字，inline 會改變別名的解析位置。
-export type ThemeDeclaration = { line: number; column: number; options: string; name: string; value: string };
+export type ThemeDeclaration = { line: number; column: number; options: string; name: string; value: string; target?: string };
 // 支援作用域內的每一筆自訂變數；無法得知色值時附原因。比對用途需要作用域，略過清單只保證位置與原因。
-// value 不含 !important；important 也包含以跳脫字元寫成、這裡無法讀出色值的情況；target 是 var() 引用的名稱；shared 表示同一條規則也套用到不支援的選擇器（例如 body），那些元素會重新宣告這個值。
-export type ScopedDeclaration = { line: number; column: number; scope: ProjectCssScope; name: string; value: string; target?: string; important: boolean; shared: boolean } & ({ hex: string } | { reason: ProjectCssSkipReason });
+// value 不含 !important；important 也包含以跳脫字元寫成、這裡無法讀出色值的情況；target 是 var() 引用的名稱；shared 表示同一條規則也套用到不支援的選擇器（例如 body），那些元素會重新宣告這個值，within 是能確定的範圍。
+export type ScopedDeclaration = { line: number; column: number; scope: ProjectCssScope; name: string; value: string; target?: string; important: boolean; shared: boolean; within?: ScopeReach } & ({ hex: string } | { reason: ProjectCssSkipReason });
 
 type NamedPlace = { line: number; column: number; name: string };
+// 不支援的區塊裡的宣告；within 是能確定的作用域，缺少時表示無法判定會影響哪一種模式。
+export type BlockedDeclaration = NamedPlace & { reason: 'selector' | 'at-rule' | 'syntax'; value: string; within?: ScopeReach };
 export type ProjectCssScan = ProjectCssDocument & {
-  declarations: ScopedDeclaration[]; theme: ThemeDeclaration[];
+  declarations: ScopedDeclaration[]; theme: ThemeDeclaration[]; blocked: BlockedDeclaration[];
   // 以 @property 登錄（可能不繼承）或在 @apply 中以 [--name:…] 改寫的名稱；channels 是把變數當成色彩通道的寫法，例如 hsl(var(--primary))。
-  indirect: NamedPlace[]; channels: NamedPlace[];
+  indirect: (NamedPlace & { within?: ScopeReach })[]; channels: NamedPlace[];
 };
 
 // 註解、字串、未加引號的 url() 與跳脫字元；依此順序一次掃過，才不會把字串裡的 /* 當成註解。
@@ -64,11 +70,12 @@ const external = /(?<![\w-])(?:url\0|(?:url|src|(?:-webkit-)?image-set)\()/i;
 const nameSyntax = /^--(?:[\w-]|[^\p{ASCII}\p{Cc}])+$/u;
 
 const cssEscape = /\\(?:([\da-f]{1,6})(?:\r\n|[ \t\n\r\f])?|([^\da-f\n\r\f]))/gi;
-// 還原名稱中的跳脫字元；超出範圍的碼位依 CSS 規定換成替代字元。
-const unescapeCss = (_: string, hex?: string, char?: string) => {
+// 還原識別字中的跳脫字元，瀏覽器以還原後的名稱比對；超出範圍的碼位依 CSS 規定換成替代字元。
+// 只用在名稱，不替換整份檔案，字串與註解的內容因此不會變成宣告；結果仍須通過 nameSyntax。
+const unescapeCss = (name: string) => name.replace(cssEscape, (_, hex?: string, char?: string) => {
   const code = Number.parseInt(hex ?? '', 16);
   return char ?? (code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd');
-};
+});
 
 const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f';
 
@@ -79,6 +86,12 @@ function trimCss(value: string) {
   while (from < to && isSpace(value[from])) from += 1;
   while (to > from && isSpace(value[to - 1])) to -= 1;
   return value.slice(from, to);
+}
+
+// 值只有單純的 var(--name) 時回傳引用的名稱；帶預設值或混有其他內容時，實際結果不只取決於這個名稱。
+function referenceOf(value: string): string | undefined {
+  const name = unescapeCss(trimCss(value.match(/^var\(([\s\S]*)\)$/i)?.[1] ?? ''));
+  return nameSyntax.test(name) ? name : undefined;
 }
 
 // 不帶參數的偽類與偽元素，以 Chromium 160 與 Firefox 162 實測。清單中只要有一個無效，瀏覽器就捨棄整條規則，因此必須分辨未知名稱。
@@ -127,6 +140,13 @@ function scopeOf(selector: string): ProjectCssScope | undefined {
   const theme = rest.match(/^\[[ \t\n\r\f]*data-theme[ \t\n\r\f]*=[ \t\n\r\f]*(["']?)(dark|light)\1[ \t\n\r\f]*\]$/)?.[2];
   const scope = `${root && ':root'}${theme ? `[data-theme="${theme}"]` : rest}`;
   return projectCssScopes.find((entry) => entry === scope);
+}
+
+// 選到的元素必定位於哪個作用域之內，例如 .dark .card 只影響深色。兄弟、否定、函式或再次切換主題的寫法可能離開該作用域，一律不猜。
+const leavesScope = /[(+~\\]|data-theme|light|:root/i;
+function scopeAround(selector: string): ProjectCssScope | undefined {
+  const [, ancestor, rest] = selector.match(/^([^ \t\n\r\f>]+)([ \t\n\r\f>][\s\S]*)$/) ?? [];
+  return scopeOf(selector) ?? (ancestor && !leavesScope.test(rest) ? scopeOf(ancestor) : undefined);
 }
 
 const scopeMode = (scope: ProjectCssScope): Mode | undefined => scope.includes('dark') ? 'dark' : scope.includes('light') ? 'light' : undefined;
@@ -216,8 +236,12 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
   const declarations: Declaration[] = [];
   const blocks: Block[] = [];
   const theme: ThemeDeclaration[] = [];
+  const blocked: BlockedDeclaration[] = [];
+  const indirect: ProjectCssScan['indirect'] = [];
   const nested: { at: number; closer: string }[] = [];
   let start = 0;
+  // 目前段落已確認是自訂變數時，記下它的起點。
+  let customAt = -1;
   // 不支援的區塊裡也定義過的名稱：引用它們的變數是跨作用域，不是未定義。
   const outside = new Set<string>();
   // 略過開頭空白後的位置。
@@ -235,20 +259,33 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
     if (/^[;} \t\n\r\f]*$/.test(source)) return;
     if (source.startsWith('@')) {
       if (/^@import\b/i.test(source)) skip(at, 'external', source);
+      // 任意屬性寫法會由 Tailwind 展開成同一條規則內的宣告；字串內的文字已遮蔽，不算。
+      if (/^@apply\b/i.test(source)) {
+        const within = blocks.at(-1)?.within;
+        for (const { index, 1: name } of source.matchAll(/\[((?=--|-?\\)(?:\\[\s\S]|[^\]:;{}\\]){1,256}):/g)) {
+          if (mask[at + index] !== '\0') indirect.push({ ...position(at + index), name: unescapeCss(name), ...(within && { within }) });
+        }
+      }
       return;
     }
     const block = blocks.at(-1);
-    const colon = source.indexOf(':');
+    // 跳脫的冒號屬於名稱，不是分隔位置。
+    const colon = source.match(/^[^\\:]*(?:\\[\s\S][^\\:]*)*(?=:)/)?.[0].length ?? -1;
     if (!block || colon < 0) {
       skip(at, 'syntax', source);
       return;
     }
-    const name = trimCss(source.slice(0, colon));
+    const property = trimCss(source.slice(0, colon));
+    const name = unescapeCss(property);
+    const value = trimCss(source.slice(colon + 1));
     const masked = mask.slice(at + colon + 1, at + source.length);
-    // --color-*: initial 這類重設不是合法的自訂變數名稱，須在名稱檢查之前記下；Tailwind 會還原跳脫字元，這裡也要。
-    if (block.theme !== undefined && name.startsWith('--')) theme.push({ ...position(at), options: block.theme, name: name.replace(cssEscape, unescapeCss), value: trimCss(source.slice(colon + 1)) });
+    // --color-*: initial 這類重設不是合法的自訂變數名稱，須在名稱檢查之前記下。
+    if (block.theme !== undefined && name.startsWith('--')) {
+      const target = referenceOf(value);
+      theme.push({ ...position(at), options: block.theme, name, value, ...(target && { target }) });
+    }
     if (!name.startsWith('--')) {
-      if (/#[\da-f]{3,8}(?![\w-])/i.test(masked)) skip(at, 'property', source, /^-?[a-z_][\w-]{0,79}$/i.test(name) ? { name } : {});
+      if (/#[\da-f]{3,8}(?![\w-])/i.test(masked)) skip(at, 'property', source, /^-?[a-z_][\w-]{0,79}$/i.test(property) ? { name: property } : {});
       return;
     }
     if (!nameSyntax.test(name)) {
@@ -259,38 +296,25 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
       // 被瀏覽器捨棄的規則等於沒有定義過這個名稱。
       if (block.reason !== 'syntax') outside.add(name);
       skip(at, block.reason, source, { name });
+      blocked.push({ ...position(at), name, reason: block.reason, value, ...(block.within && { within: block.within }) });
       return;
     }
-    const value = trimCss(source.slice(colon + 1));
     // 從最後一個驚嘆號判斷，不以正規式回頭比對空白，長串空白才不會變成平方時間。
     const bang = value.lastIndexOf('!');
     const plain = bang >= 0 && /^![ \t\n\r\f]*important$/i.test(value.slice(bang)) ? trimCss(value.slice(0, bang)) : value;
     const hex = plain.match(/^#(?:[\da-f]{6}|[\da-f]{8})$/i)?.[0].toLowerCase();
-    const target = plain.match(/^var\([ \t\n\r\f]*([^ \t\n\r\f]+)[ \t\n\r\f]*\)$/i)?.[1];
-    const reference = target && nameSyntax.test(target) ? target : undefined;
+    const reference = referenceOf(plain);
     const unsupported = hex || reference ? undefined
       : external.test(masked) ? 'external' : masked.includes('(') ? 'function' : /#[\da-f]{3,8}(?![\w-])/i.test(masked) ? 'format' : 'value';
     if (unsupported) skip(at, unsupported, source, { name });
     for (const scope of block.scopes) {
       declarations.push({ at, scope, name, value, ...(hex && { hex: hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex }), ...(reference && { target: reference }), ...(unsupported && { unsupported }),
-        plain, important: value.includes('!'), shared: Boolean(block.shared) });
+        plain, important: value.includes('!'), shared: Boolean(block.shared), ...(block.within && { within: block.within }) });
     }
   };
 
-  // 記下新區塊屬於哪些作用域；外層不支援時，內層一律沿用外層的原因。
-  const open = (from: number, to: number) => {
-    const at = trimmedStart(from, to);
-    const prelude = trimCss(clean.slice(at, to));
-    const parent = blocks.at(-1);
-    if (parent || prelude.startsWith('@')) {
-      // Tailwind 也接受包在其他 at-rule 裡的 @theme。
-      const options = prelude.match(/^@theme(?![\w-])([\s\S]*)$/)?.[1];
-      // 外層 @media theme(…) 的選項會套用到內層的 @theme。
-      const themeOptions = [parent?.themeOptions, prelude.match(/^@media\b[^(]*\btheme\(([^)]*)\)/i)?.[1]].filter(Boolean).join(' ');
-      blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector'), ...(options !== undefined && { theme: trimCss(`${themeOptions} ${options}`) }), ...(themeOptions && { themeOptions }) });
-      return;
-    }
-    // 函式與屬性內的逗號不是清單分隔；字串內的逗號已由 mask 遮住。
+  // 切開選擇器清單並逐一判定。函式與屬性內的逗號不是清單分隔；字串內的逗號已由 mask 遮住。
+  const readSelectors = (at: number, to: number) => {
     const selectors: string[] = [];
     const problems: ReturnType<typeof selectorProblem>[] = [];
     let cursor = at;
@@ -309,21 +333,45 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
       } else depth += closers[char] ? 1 : -1;
     }
     add(to);
+    const scopes = selectors.map(scopeOf);
+    const around = selectors.map(scopeAround).filter((scope) => scope !== undefined);
+    return { selectors, problems, scopes, supported: [...new Set(scopes.filter((scope) => scope !== undefined))],
+      ...(!problems.some(Boolean) && around.length === selectors.length && { within: { scopes: [...new Set(around)], descendants: scopes.includes(undefined) } }) };
+  };
+
+  // 記下新區塊屬於哪些作用域；外層不支援時，內層一律沿用外層的原因。
+  const open = (from: number, to: number) => {
+    const at = trimmedStart(from, to);
+    const prelude = trimCss(clean.slice(at, to));
+    const parent = blocks.at(-1);
+    if (parent || prelude.startsWith('@')) {
+      // @media、@layer 等不改變選擇器對應的模式；巢狀選擇器預設選到外層的後代，仍在同一作用域之內。
+      const nested = parent?.within && !leavesScope.test(prelude) ? { ...parent.within, descendants: true } : undefined;
+      const within = prelude.startsWith('@') ? parent?.within : parent?.styled ? nested : readSelectors(at, to).within;
+      const property = prelude.match(/^@property[ \t\n\r\f]+([\s\S]+)$/i)?.[1];
+      if (property) indirect.push({ ...position(at), name: unescapeCss(property) });
+      // Tailwind 也接受包在其他 at-rule 裡的 @theme。
+      const options = prelude.match(/^@theme(?![\w-])([\s\S]*)$/)?.[1];
+      // 外層 @media theme(…) 的選項會套用到內層的 @theme。
+      const themeOptions = [parent?.themeOptions, prelude.match(/^@media\b[^(]*\btheme\(([^)]*)\)/i)?.[1]].filter(Boolean).join(' ');
+      blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector'), ...(options !== undefined && { theme: trimCss(`${themeOptions} ${options}`) }), ...(themeOptions && { themeOptions }),
+        styled: parent?.styled || !prelude.startsWith('@'), ...(within && { within }) });
+      return;
+    }
+    const { selectors, problems, scopes, supported, within } = readSelectors(at, to);
     // 先判定整條規則是否有效，才挑出支援的作用域；否則會採信瀏覽器已捨棄的宣告。
     if (problems.includes('syntax')) {
       skip(at, 'syntax', prelude);
-      blocks.push({ at, scopes: [], reason: 'syntax' });
+      blocks.push({ at, scopes: [], reason: 'syntax', styled: true });
       return;
     }
     if (problems.includes('selector')) {
-      blocks.push({ at, scopes: [], reason: 'selector' });
+      blocks.push({ at, scopes: [], reason: 'selector', styled: true });
       return;
     }
-    const scopes = selectors.map(scopeOf);
-    const supported = [...new Set(scopes.filter((scope) => scope !== undefined))];
     // :host 只在 shadow DOM 內有作用，常與 :root 並列，不影響一般頁面。
     const shared = selectors.some((selector, index) => !scopes[index] && selector !== ':host');
-    blocks.push({ at, scopes: supported, shared, ...(!supported.length && { reason: 'selector' as const }) });
+    blocks.push({ at, scopes: supported, shared, styled: true, within: shared ? within : { scopes: supported, descendants: false }, ...(!supported.length && { reason: 'selector' as const }) });
     if (supported.length && scopes.includes(undefined)) skip(at, 'selector', selectors.filter((_, index) => !scopes[index]).join(', '));
   };
 
@@ -341,7 +389,10 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
       }
     } else if (char === '{') {
       // 自訂變數的值可以含大括號，不能當成巢狀規則。
-      if (blocks.length && /^[ \t\n\r\f]*--[^:]*:/.test(mask.slice(start, index))) nested.push({ at: index, closer: '}' });
+      // 同一段落的名稱只還原一次，值內有大量大括號時才不會變成平方時間。
+      const name = blocks.length && start !== customAt && mask.slice(start, index).match(/^[^:]*(?=:)/)?.[0];
+      if (name && unescapeCss(trimCss(clean.slice(start, start + name.length))).startsWith('--')) customAt = start;
+      if (start === customAt) nested.push({ at: index, closer: '}' });
       else {
         open(start, index);
         start = index + 1;
@@ -364,10 +415,10 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
   const resolvers = new Map([...Map.groupBy(declarations, ({ scope }) => scope)].map(([scope, group]) => [scope, resolveScope(group, (name) => scopesByName.has(name) || outside.has(name))]));
   const scoped: ScopedDeclaration[] = [];
   const entries = declarations.flatMap((declaration): ProjectCssEntry[] => {
-    const { at, scope, name, value, target, unsupported, plain, important, shared } = declaration;
+    const { at, scope, name, value, target, unsupported, plain, important, shared, within } = declaration;
     const { resolve, settled } = resolvers.get(scope)!;
     const result = unsupported ? { reason: unsupported } : resolve(declaration);
-    scoped.push({ ...position(at), scope, name, value: plain, ...(target && { target }), important, shared, ...result });
+    scoped.push({ ...position(at), scope, name, value: plain, ...(target && { target }), important, shared, ...(within && { within }), ...result });
     // 不支援的值已在切分時列出；這裡只保留它們，讓引用者得知對象無法解析。
     if (unsupported) return [];
     if ('reason' in result) {
@@ -380,9 +431,11 @@ export function scanProjectCss(input: Uint8Array): ProjectCssScan {
       ...(mode && { mode }), ...(role && { role }) }];
   });
   const skipped = skips.sort((left, right) => left.at - right.at).map((entry) => entry.skip);
-  // 內容已遮去字串與註解，不會把說明文字當成實際用法；rgb(from var(--x) …) 接受完整色值，不在此列。
-  const channels = [...mask.matchAll(/(?<![\w-])(?:hsla?|rgba?|hwb|lab|lch|oklab|oklch)\([ \t\n\r\f]{0,64}var\([ \t\n\r\f]{0,64}(--[\w-]+)/gi)].map(({ index, 1: name }) => ({ ...position(index), name }));
-  const indirect = [...clean.matchAll(/@property[ \t\n\r\f]{1,64}(--(?:\\[\s\S]|[^{};\\]){1,256})|\[(--(?:\\[\s\S]|[^\]:;{}\\]){1,256}):/gi)]
-    .map(({ index, 1: property, 2: arbitrary }) => ({ ...position(index), name: trimCss((property ?? arbitrary).replace(cssEscape, unescapeCss)) }));
-  return { entries, skipped, declarations: scoped, theme, indirect, channels };
+  // 位置以遮蔽後的內容判斷，字串裡的說明文字不會被當成實際用法；名稱再從原文取出並還原。
+  // rgb(from var(--x) …) 接受完整色值，不在通道之列。
+  const channels = [...mask.matchAll(/(?<![\w-])(?:hsla?|rgba?|hwb|lab|lch|oklab|oklch)\([ \t\n\r\f]{0,64}var\([ \t\n\r\f]{0,64}/gi)].flatMap(({ index, 0: usage }) => {
+    const [name] = clean.slice(index + usage.length, index + usage.length + 1024).match(/^(?:\\[\da-f]{1,6}[ \t\n\r\f]?|\\[^\n\r\f]|[^\\ \t\n\r\f,()])*/i)!;
+    return [{ ...position(index), name: unescapeCss(name) }];
+  });
+  return { entries, skipped, declarations: scoped, theme, blocked, indirect, channels };
 }

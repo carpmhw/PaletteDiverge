@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatRatio } from '@palettediverge/color-engine';
-import { compareFrameworkCss, exportFrameworkCss } from '@palettediverge/palette-export';
+import { compareFrameworkCss, exportFrameworkCss, specialAlias } from '@palettediverge/palette-export';
 import type { FrameworkComparison, FrameworkExport, FrameworkReview, UnresolvedReason } from '@palettediverge/palette-export';
 import { ContractError } from '@palettediverge/palette-schema';
 import type { IntegrationProfile, Mode, Palette, ThemePair } from '@palettediverge/palette-schema';
@@ -71,12 +71,14 @@ function Differences({ comparison }: { comparison: FrameworkComparison }) {
         <Findings title={title('Only in this file, kept')} items={side.extra}>{({ line, scope, name, value }) => <>{at(line, scope, name)}<code translate="no">{value}</code></>}</Findings>
         <Findings title={title('Pairs below the requirement in this file')} items={side.checks.filter(({ pass }) => !pass)}>{({ foreground, background, ratio, required }) => <>
           <code translate="no">{foreground} / {background}</code>{colon}{formatRatio(ratio)} ({text('Needs')} {required}:1)</>}</Findings>
+        <Findings title={title('Pairs not verified in this file')} items={side.unverified}>{({ foreground, background }) => <code translate="no">{foreground} / {background}</code>}</Findings>
       </div>;
     })}
     <Findings title={text('Changed aliases')} items={aliases.changed}>{({ line, name, actual, expected, inline }) => <>{at(line, inline ? '@theme inline' : '@theme', name)}
       <code translate="no">{actual} → {expected}</code></>}</Findings>
     <Findings title={text('Aliases not in this file')} items={aliases.missing}>{({ name, expected }) => <code translate="no">{name}: {expected}</code>}</Findings>
-    <Findings title={text('Also declared elsewhere')} items={elsewhere}>{({ line, scope, name, reason }) => <>{at(line, scope, name)}{text(reasonLabels[reason])}</>}</Findings>
+    <Findings title={text('Also declared elsewhere')} items={elsewhere}>{({ line, scope, name, reason }) => <>{at(line, scope, name)}{text(reasonLabels[reason])}
+      {specialAlias.test(name) && <> {text('This replaces the shared color alias and needs @theme inline with the same variable.')}</>}</>}</Findings>
     {syntax.length > 0 && <p className="field-help">{text('Syntax problems at line:')} {syntax.slice(0, 20).map(({ line }) => line).join(', ')}</p>}
     {notCompared.map((mode) => <p key={mode} className="field-help">{text(mode === 'dark' ? 'Dark values in this file were not compared.' : 'Light values in this file were not compared.')}</p>)}
     <div className="actions"><button type="button" onClick={() => downloadJson('framework-differences.json', comparison)}>{text('Download differences')}</button></div>

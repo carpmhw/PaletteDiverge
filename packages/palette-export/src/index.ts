@@ -3,7 +3,7 @@ import { ContractError, chartRoles, derivedRoles, projectSurfaces, tokenRoles } 
 import type { ContrastResult, CssMapping, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
 import { resolveVariables } from './roles.ts';
 
-export { compareFrameworkCss } from './framework-compare.ts';
+export { compareFrameworkCss, specialAlias } from './framework-compare.ts';
 export type { FrameworkComparison, UnresolvedReason } from './framework-compare.ts';
 export { exportFrameworkCss } from './framework.ts';
 export type { FrameworkExport, FrameworkReview, PairCheck } from './framework.ts';

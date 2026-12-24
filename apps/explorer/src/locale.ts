@@ -555,6 +555,8 @@ const zh = {
   'Unresolved values': '無法解析的值',
   'Only in this file, kept': '僅存在於檔案（保留）',
   'Pairs below the requirement in this file': '檔案中未達門檻的色對',
+  'Pairs not verified in this file': '檔案中未驗證的色對',
+  'This replaces the shared color alias and needs @theme inline with the same variable.': '這會取代共用的色彩別名，須使用 @theme inline 並引用同一個變數。',
   'Changed aliases': '變更的別名',
   'Aliases not in this file': '檔案中沒有的別名',
   'Also declared elsewhere': '另有其他宣告',

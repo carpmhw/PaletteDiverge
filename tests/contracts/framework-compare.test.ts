@@ -174,4 +174,195 @@ describe('框架變數比對', () => {
     expect(result.aliases.changed).toMatchObject([{ name: '--color-primary', expected: 'var(--primary)', actual: 'hsl(var(--primary))' }]);
     expect(compare(shadcn, ':root { --primary: 34 85 200; }').sides.light!.unresolved).toMatchObject([{ reason: 'channels' }]);
   });
+
+  // 專用命名空間與共用別名採同一標準：須 inline 且引用同名變數，否則巢狀主題會停在根元素的顏色。
+  const special = (theme: string) => compare(tailwind, `${tailwind.css}${theme}`);
+  test.each([
+    ['非 inline', '@theme { --background-color-accent: var(--pd-accent); }'],
+    ['static 但非 inline', '@theme static { --background-color-accent: var(--pd-accent); }'],
+    ['inline 但指向其他變數', '@theme inline { --background-color-accent: var(--pd-link); }'],
+    ['帶預設值的引用', '@theme inline { --background-color-accent: var(--pd-accent, #ff0000); }'],
+    ['後面的非 inline 取代正確的宣告', '@theme inline { --background-color-accent: var(--pd-accent); }\n@theme { --background-color-accent: var(--pd-accent); }'],
+    ['--text-* 重設不會清除的文字顏色', '@theme { --text-*: initial; --text-color-accent: #4b2bad; }\n@theme { --text-*: initial; }'],
+    ['重設之後又宣告', '@theme { --background-color-*: initial; }\n@theme { --background-color-accent: var(--pd-accent); }'],
+  ])('專用別名 %s 時指出位置，相關色對不列為通過', (_, theme) => {
+    const { summary, elsewhere, sides, aliases } = special(theme);
+    const source = `${tailwind.css}${theme}`;
+    const name = theme.includes('--text-color-accent') ? '--text-color-accent' : '--background-color-accent';
+    const before = source.slice(0, source.lastIndexOf(name)).split('\n');
+    expect(summary.matched).toBe(false);
+    expect(elsewhere).toEqual([{ line: before.length, column: before.at(-1)!.length + 1, name, reason: 'at-rule' }]);
+    expect(aliases).toMatchObject({ changed: [], missing: [] });
+    for (const side of [sides.dark!, sides.light!]) {
+      expect(side.checks.some(({ foreground, background }) => foreground === 'accent' || background === 'accent')).toBe(false);
+      expect(side.unverified).toContainEqual({ foreground: 'on-accent', background: 'accent', required: 4.5 });
+      expect(side.checks).toContainEqual(expect.objectContaining({ foreground: 'text', background: 'background', pass: true }));
+    }
+  });
+
+  test.each([
+    ['inline 且引用正確', '@theme inline { --background-color-accent: var(--pd-accent); }'],
+    ['引用內有合法空白與註解', '@theme static inline { --background-color-accent: var(\n  --pd-accent /* 主色 */ ); }'],
+    ['以跳脫字元引用', '@theme inline { --background-color-accent: var(--pd-accen\\74 ); }'],
+    ['後面的 default 不取代正確的宣告', '@theme inline { --background-color-accent: var(--pd-accent); }\n@theme default { --background-color-accent: var(--pd-accent); }'],
+    ['錯誤的宣告已被重設', '@theme { --background-color-accent: var(--pd-accent); }\n@theme { --background-color-*: initial; }'],
+    ['與本主題無關的名稱', '@theme { --background-color-hero: var(--pd-accent); }'],
+    ['網站自訂、不屬於 Tailwind 的命名空間', '@theme { --brand-color-accent: #ff0000; }'],
+    ['單獨寫成 initial 而移除', '@theme { --background-color-accent: #ff0000; }\n@theme { --background-color-accent: initial; }'],
+    ['只有 initial', '@theme { --background-color-accent: initial; }'],
+  ])('專用別名 %s 時仍為相符', (_, theme) => {
+    const result = special(theme);
+    expect(result).toMatchObject({ elsewhere: [], summary: { matched: true, unverified: compare(tailwind, tailwind.css).summary.unverified } });
+  });
+
+  test('共用別名非 inline、指錯或被清除時，只有相關色對改列未驗證', () => {
+    const changed = compare(tailwind, tailwind.css.replace('--color-accent: var(--pd-accent)', '--color-accent: var(--pd-link)'));
+    const missing = compare(tailwind, tailwind.css.replace(/ {2}--color-accent: .*\n/, ''));
+    for (const { sides } of [changed, missing]) for (const side of Object.values(sides)) {
+      expect(side.checks.some(({ foreground, background }) => foreground === 'accent' || background === 'accent')).toBe(false);
+      expect(side.checks.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('共用別名單獨寫成 initial 時視為已移除', () => {
+    expect(compare(tailwind, `${tailwind.css}@theme { --color-accent: initial; }`).aliases.missing).toEqual([{ name: '--color-accent', expected: 'var(--pd-accent)' }]);
+    expect(compare(shadcn, `${shadcn.css}@theme inline { --color-primary: var(--primary); }\n@theme { --color-primary: initial; }`).aliases.changed).toMatchObject([{ name: '--color-primary' }]);
+  });
+
+  test('以跳脫字元覆寫變數與直接覆寫得到相同結果，位置指向原文', () => {
+    const at = shadcn.css.split('\n').length;
+    for (const name of ['\\2d -primary', '-\\2d primary', '--pr\\69mary', '--\\70 rimary', '--primar\\000079']) {
+      const result = compare(shadcn, `${shadcn.css}.dark { ${name}: #121212; }`);
+      const direct = compare(shadcn, `${shadcn.css}.dark { --primary: #121212; }`);
+      expect(result.sides, name).toEqual(direct.sides);
+      expect(result.summary).toEqual(direct.summary);
+      expect(result.sides.dark!.unresolved).toMatchObject([{ name: '--primary', reason: 'ambiguous', line: at, column: 9 }]);
+      expect(result.sides.dark!.checks.some(({ background }) => background === 'primary')).toBe(false);
+      expect(result.summary.matched).toBe(false);
+    }
+  });
+
+  test('跳脫的引用、@property、@apply、色彩通道與命名空間都依還原後的名稱判斷', () => {
+    const { dark } = accent;
+    const base = shadcn.css.replace(`--primary: ${dark}`, `--b\\61se: ${dark};\n  --primary: var(\\2d -base)`);
+    expect(base).not.toBe(shadcn.css);
+    expect(compare(shadcn, base).summary).toMatchObject({ matched: true, unresolved: 0 });
+    for (const [css, name] of [
+      ['@property \\2d -primary { syntax: "<color>"; inherits: false; initial-value: #f00; }', '--primary'],
+      ['body { @apply [\\2d-primary:#f00]; }', '--primary'],
+      ['body { @apply [&_[--primary:#f00]]; }', '--primary'],
+      ['body { color: hsl(var(\\2d -primary)); }', '--primary'],
+      ['@theme { \\2d -background-color-primary: #ff0000; }', '--background-color-primary'],
+      ['@media print { .dark { \\2d -primary: #121212; } }', '--primary'],
+    ]) expect(compare(shadcn, `${shadcn.css}${css}`), css).toMatchObject({ summary: { matched: false }, elsewhere: [{ name, column: css.search(/\\2d|@property|\[(?=--|\\)|hsl/) + 1 }] });
+  });
+
+  test('註解、字串與大小寫不同的跳脫名稱不影響主色核對', () => {
+    const clean = compare(shadcn, shadcn.css);
+    for (const extra of ['/* .dark { \\2d -primary: #121212; } */', '.note::after { content: ".dark { \\2d -primary: #121212; }"; }', '.note { content: "@property --primary [--primary:#f00] hsl(var(--primary))"; }']) {
+      expect(compare(shadcn, `${shadcn.css}${extra}`)).toMatchObject({ sides: clean.sides, elsewhere: [], summary: clean.summary });
+    }
+    const cased = compare(shadcn, `${shadcn.css}.dark { \\2d -Primary: #121212; }`);
+    expect(cased.sides.dark).toMatchObject({ extra: [{ name: '--Primary', hex: '#121212' }], checks: clean.sides.dark!.checks, unresolved: [] });
+    expect(cased.summary.matched).toBe(true);
+  });
+
+  const pairKey = ({ foreground, background }: { foreground: string; background: string }) => `${foreground}/${background}`;
+  const clean = compare(shadcn, shadcn.css);
+  // 色對只能出現在 checks 或 unverified 其中一處，且兩者合計與提案相同；摘要由兩份清單加總。
+  const consistent = ({ sides, summary }: typeof clean) => {
+    for (const { mode, pairs } of shadcn.reviews) {
+      const side = sides[mode]!;
+      expect([...side.checks, ...side.unverified].map(pairKey).sort()).toEqual(pairs.map(pairKey).sort());
+    }
+    const all = Object.values(sides);
+    expect(summary.checked).toBe(all.flatMap(({ checks }) => checks).length);
+    expect(summary.unverified).toBe(all.flatMap(({ unverified }) => unverified).length);
+    expect(summary.failed).toBe(all.flatMap(({ checks }) => checks).filter(({ pass }) => !pass).length);
+  };
+
+  test('@layer 內可能的覆寫：保留位置，深色主色對只列未驗證，淺色照常量測', () => {
+    const css = `${shadcn.css}@layer base { .dark { --primary: #121212 !important; } }`;
+    const result = compare(shadcn, css);
+    expect(result.elsewhere).toEqual([{ line: shadcn.css.split('\n').length, column: 23, name: '--primary', reason: 'at-rule' }]);
+    expect(result.sides.dark!.same.some(({ name }) => name === '--primary')).toBe(true);
+    expect(result.sides.dark!.unverified.map(pairKey)).toEqual(['primary-foreground/primary']);
+    expect(result.sides.dark!.checks).toEqual(clean.sides.dark!.checks.filter(({ background }) => background !== 'primary'));
+    expect(result.sides.light).toEqual(clean.sides.light);
+    expect(result.summary).toMatchObject({ matched: false, unverified: 1, checked: clean.summary.checked - 1, failed: 0 });
+    consistent(result);
+  });
+
+  test.each<[string, string, ('dark' | 'light')[]]>([
+    [':root 也可能蓋過深色', '@media print { :root { --primary: #121212; } }', ['dark', 'light']],
+    ['只限淺色的屬性', '@media print { [data-theme="light"] { --primary: #121212; } }', ['light']],
+    ['巢狀在深色規則內的條件', '.dark { @media print { --primary: #121212; } }', ['dark']],
+    ['無法判定模式的選擇器', '@layer base { .dark, .card { --primary: #121212; } }', ['dark', 'light']],
+    ['一般選擇器', '.card { --primary: #121212; }', ['dark', 'light']],
+    ['清單中混有其他選擇器', '.dark, .card { --ring: #121212; }', ['dark', 'light']],
+    ['@property 登錄', '@property --primary { syntax: "*"; inherits: false; }', ['dark', 'light']],
+    ['本格式不使用的深色作用域', '[data-theme="dark"] { --primary: #121212; }', ['dark']],
+    ['深色內的後代選擇器', '.dark .card { --primary: #121212; }', ['dark']],
+    ['深色內的巢狀規則', '.dark { .card { --primary: #121212; } }', ['dark']],
+    ['深色內的巢狀狀態', '@layer base { .dark { &:hover > .x { --primary: #121212; } } }', ['dark']],
+    ['深色規則中的 @apply', '.dark { @apply p-2 [--primary:#121212]; }', ['dark']],
+    ['深色與其後代共用的規則', '.dark, .dark .card { --ring: #121212; }', ['dark']],
+    ['相鄰的兄弟元素不在深色內', '.dark + .card { --primary: #121212; }', ['dark', 'light']],
+    ['否定或函式選擇器', '.dark { :not(&) { --primary: #121212; } }', ['dark', 'light']],
+    ['深色內再切回淺色', '.dark [data-theme="light"] { --primary: #121212; }', ['dark', 'light']],
+    ['當成色彩通道使用', 'body { color: hsl(var(--primary)); }', ['dark', 'light']],
+  ])('不確定的範圍依作用域判斷：%s', (_, extra, affected) => {
+    const result = compare(shadcn, `${shadcn.css}${extra}`);
+    const target = extra.includes('--ring') ? 'ring' : 'primary';
+    for (const mode of both) {
+      const measured = result.sides[mode]!.checks.some(({ foreground, background }) => foreground === target || background === target);
+      expect(measured, mode).toBe(!affected.includes(mode));
+    }
+    expect(result.summary.matched).toBe(false);
+    consistent(result);
+  });
+
+  // Tailwind 輸出支援巢狀主題：深色頁內的淺色區塊，其中的元素同時位於兩個作用域之內。
+  test.each<[string, string, ('dark' | 'light')[]]>([
+    ['深色內的後代', '[data-theme="dark"] .card { --pd-accent: #ffffff; }', ['dark', 'light']],
+    ['淺色內的後代', '[data-theme="light"] .card { --pd-accent: #ffffff; }', ['dark', 'light']],
+    ['巢狀規則', '[data-theme="dark"] { .card { --pd-accent: #ffffff; } }', ['dark', 'light']],
+    ['圖層內的後代', '@layer base { [data-theme="dark"] * { --pd-accent: #ffffff; } }', ['dark', 'light']],
+    ['後代規則中的條件', '[data-theme="dark"] .card { @media print { --pd-accent: #ffffff; } }', ['dark', 'light']],
+    ['後代規則中的 @apply', '[data-theme="dark"] .card { @apply [--pd-accent:#ffffff]; }', ['dark', 'light']],
+    ['主題元素本身', '@layer base { [data-theme="dark"] { --pd-accent: #ffffff; } }', ['dark']],
+    ['主題元素本身的條件', '[data-theme="dark"] { @media print { --pd-accent: #ffffff; } }', ['dark']],
+    ['主題元素本身的 @apply', '[data-theme="dark"] { @apply [--pd-accent:#ffffff]; }', ['dark']],
+  ])('巢狀主題的影響範圍：%s', (_, extra, affected) => {
+    for (const defaultMode of both) {
+      const expected = exportFrameworkCss(pair, { ...frameworkMappingDraft('tailwind-v4', both), defaultMode });
+      const result = compare(expected, `${expected.css}${extra}`);
+      const measured = both.filter((mode) => result.sides[mode]!.checks.some(({ foreground, background }) => foreground === 'accent' || background === 'accent'));
+      expect(measured, defaultMode).toEqual(both.filter((mode) => !affected.includes(mode)));
+      expect(result.summary.matched).toBe(false);
+    }
+  });
+
+  test('其他作用域與檔案中的實際值不同時，即使等於提案值也要指出', () => {
+    const { dark } = accent;
+    const css = shadcn.css.replace(`--primary: ${dark}`, '--primary: #000000').replace(/(\.dark \{[\s\S]*?--primary-foreground: )#[\da-f]+/, '$1#ffffff');
+    const result = compare(shadcn, `${css}[data-theme="dark"] { --primary: ${dark}; }`);
+    expect(result.elsewhere).toMatchObject([{ name: '--primary', scope: '[data-theme="dark"]', reason: 'other-scope' }]);
+    expect(result.sides.dark!.unverified.map(pairKey)).toEqual(['primary-foreground/primary']);
+    consistent(result);
+  });
+
+  test('覆寫影響引用來源時，所有相依色對各列一次未驗證；獨立色對的已知失敗照常計數', () => {
+    const { background, foreground } = Object.fromEntries(shadcn.reviews.find(({ mode }) => mode === 'dark')!.variables.map(({ name, hex }) => [name, hex]));
+    const [light, dark] = [shadcn.css.slice(0, shadcn.css.indexOf('.dark {')), shadcn.css.slice(shadcn.css.indexOf('.dark {'))];
+    const css = `${light}${dark.replace(`--background: ${background}`, `--base: ${background};\n  --background: var(--base)`).replace(/--primary-foreground: #[\da-f]+/, `--primary-foreground: ${accent.dark}`)}`;
+    const before = compare(shadcn, css);
+    expect(before.summary).toMatchObject({ failed: 1, unverified: 0 });
+    const result = compare(shadcn, `${css}@layer base { .dark { --base: ${foreground} !important; } }`);
+    expect(result.sides.dark!.unverified.map(pairKey).sort()).toEqual(before.sides.dark!.checks.filter((entry) => pairKey(entry).split('/').includes('background')).map(pairKey).sort());
+    expect(result.sides.dark!.checks.filter(({ pass }) => !pass).map(pairKey)).toEqual(['primary-foreground/primary']);
+    expect(result.sides.light).toEqual(before.sides.light);
+    expect(result.summary.failed).toBe(1);
+    consistent(result);
+  });
 });

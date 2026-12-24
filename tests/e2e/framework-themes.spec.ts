@@ -6,9 +6,10 @@ import { compile } from 'tailwindcss';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { importThemePair } from '../../packages/color-engine/src/index.ts';
-import { exportFrameworkCss } from '../../packages/palette-export/src/index.ts';
+import { compareFrameworkCss, exportFrameworkCss } from '../../packages/palette-export/src/index.ts';
 import { frameworkMappingDraft } from '../../packages/palette-schema/src/framework-mapping.ts';
 import type { Mode, Palette } from '../../packages/palette-schema/src/index.ts';
+import { frameworkGaps } from '../fixtures/framework-gaps.ts';
 import { expectQueued, hold, instrumentWorkers, release } from './worker-probe.ts';
 
 const require = createRequire(import.meta.url);
@@ -78,6 +79,50 @@ test('shadcn/ui 範例以 .dark 切換；只輸出深色時淺色保留原值', 
   expect(await styles(page, 'card')).toEqual({ backgroundColor: rgb(original.card), color: rgb(original['card-foreground']), borderTopColor: rgb(original.border) });
   await dark(true);
   expect(await styles(page, 'card')).toEqual(tokens(pair.dark, 'surface', 'text'));
+});
+
+// 每個樣本都先由瀏覽器證明實際顏色，再核對比對結果；兩者不一致時，複驗就會放行錯色。
+test('專用別名：非 inline 時巢狀深色停在淺色主色，inline 才會切換，比對結果與畫面一致', async ({ page }) => {
+  const expected = exportFrameworkCss(pair, frameworkMappingDraft('tailwind-v4', both));
+  for (const [theme, shown, matched] of [
+    ['@theme { --background-color-accent: var(--pd-accent); }', '#4b2bad', false],
+    ['@theme inline { --background-color-accent: var(--pd-accent); }', '#9585ff', true],
+  ] as const) {
+    const css = `${expected.css}${theme}`;
+    await page.setContent(`<!doctype html><html><head><style>${await build(css, ['bg-accent', 'text-on-accent'])}</style></head><body>
+      <section data-theme="dark"><button id="button" class="bg-accent text-on-accent">Save</button></section></body></html>`);
+    expect((await styles(page, 'button')).backgroundColor).toBe(rgb(shown));
+    expect(compareFrameworkCss(expected, new TextEncoder().encode(css)).summary.matched).toBe(matched);
+  }
+  expect([pair.light.tokens.accent.hex, pair.dark.tokens.accent.hex]).toEqual(['#4b2bad', '#9585ff']);
+});
+
+test('巢狀主題中的後代覆寫會影響兩種模式，只改主題元素本身則不會，比對結果與畫面一致', async ({ page }) => {
+  const expected = exportFrameworkCss(pair, frameworkMappingDraft('tailwind-v4', both));
+  for (const [extra, leaks] of [['[data-theme="dark"] .card { --pd-accent: #121212; }', true], ['@layer x { [data-theme="dark"] { --pd-accent: #121212 !important; } }', false]] as const) {
+    const css = `${expected.css}${extra}`;
+    await page.setContent(`<!doctype html><html data-theme="dark"><head><style>${await build(css, ['bg-accent'])}</style></head><body>
+      <section data-theme="light"><div class="card"><button id="button" class="bg-accent">Save</button></div></section></body></html>`);
+    expect((await styles(page, 'button')).backgroundColor).toBe(rgb(leaks ? '#121212' : pair.light.tokens.accent.hex));
+    const { light } = compareFrameworkCss(expected, new TextEncoder().encode(css)).sides;
+    expect(light!.checks.some(({ background }) => background === 'accent')).toBe(!leaks);
+  }
+});
+
+test('跳脫的變數名稱在瀏覽器中與一般覆寫同效；字串、註解與大小寫不同者無效，比對結果與畫面一致', async ({ page }) => {
+  const expected = exportFrameworkCss(pair, frameworkMappingDraft('shadcn', both));
+  const own = pair.dark.tokens.accent.hex;
+  for (const [extra, shown] of [
+    ['--primary: #121212;', '#121212'], ['\\2d -primary: #121212;', '#121212'], ['--pr\\69mary: #121212;', '#121212'], ['--\\70\trimary: #121212;', '#121212'], ['--primar\\79 : #121212;', '#121212'],
+    ['\\2d -base: #121212; --primary: var(--b\\61 se);', '#121212'],
+    ['/* \\2d -primary: #121212; */', own], ['--note: "\\2d -primary: #121212;";', own], ['\\2d -Primary: #121212;', own], ['--primary\\20 x: #121212;', own],
+  ] as const) {
+    const css = `${expected.css}.dark { ${extra} }`;
+    await page.setContent(`<!doctype html><html class="dark"><head><style>${css} #button { background: var(--primary); }</style></head><body><button id="button">Save</button></body></html>`);
+    expect((await styles(page, 'button')).backgroundColor, extra).toBe(rgb(shown));
+    const { sides } = compareFrameworkCss(expected, new TextEncoder().encode(css));
+    expect(sides.dark!.unresolved.map(({ name }) => name), extra).toEqual(shown === own ? [] : ['--primary']);
+  }
 });
 
 // 載入範例配對並開啟框架主題審閱。
@@ -163,6 +208,30 @@ test('變更設定須重新確認；無效映射與檔案說明原因且沒有�
   await expect(differences.getByText('Dark · Only in this file, kept (1)')).toBeVisible();
 });
 
+test('三個覆寫樣本：差異區分側列出檔案中未驗證的色對，JSON 與 CLI 相同', async ({ page }) => {
+  const dialog = await openReview(page);
+  const differences = dialog.getByRole('region', { name: 'Differences from this file' });
+  for (const { framework, css, variable, pair: colors, modes } of frameworkGaps) {
+    await dialog.getByRole('combobox', { name: /^Framework/ }).selectOption(framework);
+    const path = test.info().outputPath('globals.css');
+    writeFileSync(path, `${exportFrameworkCss(pair, frameworkMappingDraft(framework, both)).css}${css}\n`);
+    await dialog.getByLabel('CSS file to compare (optional)').setInputFiles(path);
+    await expect(differences).toContainText('This file does not fully match the proposal.');
+    await expect(differences).toContainText(variable);
+    for (const mode of both) {
+      const list = differences.locator('details', { hasText: `${mode === 'dark' ? 'Dark' : 'Light'} · Pairs not verified in this file` });
+      await expect(list).toHaveCount((modes as readonly string[]).includes(mode) ? 1 : 0);
+      if (await list.count()) await expect(list).toContainText(colors);
+    }
+    await expect(differences.getByText('needs @theme inline with the same variable')).toHaveCount(framework === 'tailwind-v4' ? 1 : 0);
+    const { content } = await download(page, () => dialog.getByRole('button', { name: 'Download differences' }).click());
+    const cli = spawnSync(process.execPath, [`${repo}apps/cli/src/index.ts`, 'compare-css', path, '--theme', example('theme-pair.json'),
+      '--map', example(framework === 'shadcn' ? 'shadcn-mapping.json' : 'tailwind-mapping.json'), '--json'], { encoding: 'utf8' });
+    expect(cli.status).toBe(3);
+    expect(JSON.parse(content)).toEqual(JSON.parse(cli.stdout));
+  }
+});
+
 test('審閱期間背景生成換掉色票時，原本的確認自動失效', async ({ page }) => {
   await instrumentWorkers(page);
   await page.goto('/');
@@ -198,6 +267,12 @@ test('繁中介面在 360px 寬以鍵盤完成；Esc 取消後焦點回到按鈕
   await expect(dialog.getByRole('heading', { name: '深色 .dark' })).toBeVisible();
   await dialog.getByLabel('要比對的 CSS 檔（選填）').setInputFiles(example('site.css'));
   await expect(dialog.getByRole('region', { name: '與此檔案的差異' })).toBeVisible();
+  // 未驗證清單以鍵盤展開，焦點留在原處。
+  const unverified = dialog.locator('summary', { hasText: '深色・檔案中未驗證的色對' });
+  await unverified.focus();
+  await page.keyboard.press('Enter');
+  await expect(unverified).toBeFocused();
+  await expect(dialog.locator('details[open]', { hasText: '深色・檔案中未驗證的色對' }).getByRole('listitem').first()).toBeVisible();
   await dialog.getByLabel('我已審閱上方的變數、作用域與缺漏').focus();
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');

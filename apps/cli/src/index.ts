@@ -10,7 +10,7 @@ import {
   importPalette, importThemePair, inspectProjectPalette, inventoryProjectCss, projectReport, rejectedFingerprints, suggestAccents, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
-import { compareFrameworkCss, exportFormats, exportFrameworkCss, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
+import { compareFrameworkCss, exportFormats, exportFrameworkCss, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign, specialAlias } from '@palettediverge/palette-export';
 import type { ExportFormat, FrameworkComparison, FrameworkExport } from '@palettediverge/palette-export';
 import { previewTemplates, adminSummary, parseCustomTemplate, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
@@ -374,13 +374,15 @@ function describeComparison({ sides, aliases, elsewhere, syntax, notCompared, su
       ...list('unresolved', side.unresolved.map(({ line, scope, name, expected, reason }) => `line ${line} ${scope} ${name}: ${reason}, proposed ${expected}`)),
       ...list(`${extra} (kept)`, side.extra.map(({ line, scope, name }) => `line ${line} ${scope} ${name}`)),
       ...list('failed pairs', side.checks.filter(({ pass }) => !pass).map(({ foreground, background, ratio, required }) => `${foreground} / ${background} ${formatRatio(ratio)} < ${required}`)),
-      ...(kind === 'applied' ? [`  ${side.checks.length} pairs recalculated · ${side.unverified.length} unverified`] : []),
+      `  ${side.checks.length} pairs recalculated · ${side.unverified.length} unverified`,
+      // 基準通常缺少多數變數，逐一列出未驗證的色對會蓋過真正的差異；套用後則每一對都值得追查。
+      ...(kind === 'applied' ? list('unverified pairs', side.unverified.map(({ foreground, background }) => `${foreground} / ${background}`)) : []),
     ]),
     ...(aliases.same.length + aliases.changed.length + aliases.missing.length ? [
       `@theme inline aliases: ${aliases.same.length} same · ${aliases.changed.length} changed · ${aliases.missing.length} ${missing}`,
       ...list('changed', aliases.changed.map(({ line, name, expected, actual, inline }) => `line ${line} ${name}: ${actual}${inline ? '' : ' without inline'}, proposed ${expected}`)),
     ] : []),
-    ...list('Also declared where the value cannot be confirmed', elsewhere.map(({ line, name, scope, reason }) => `line ${line} ${name}${scope ? ` in ${scope}` : ''}: ${reason}`)),
+    ...list('Also declared where the value cannot be confirmed', elsewhere.map(({ line, name, scope, reason }) => `line ${line} ${name}${scope ? ` in ${scope}` : ''}: ${reason}${specialAlias.test(name) ? '; replaces the shared color alias and needs @theme inline with the same variable' : ''}`)),
     ...(syntax.length ? [`Syntax problems at line ${syntax.slice(0, listed).map(({ line }) => line).join(', ')}.`] : []),
     ...notCompared.map((mode) => `${mode} has values in this file but was not compared.`),
     ...(summary.channels ? ['Incompatible: this file uses color channels, such as hsl(var(--name)). Full HEX values will not work until those usages change.'] : []),
