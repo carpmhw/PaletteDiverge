@@ -306,6 +306,8 @@ test('窄畫面以鍵盤移除基準：剩兩組以上改用第一組並告知�
 test('單一主題與雙主題比較：缺少的一側標為不可比較，不當成沒有差異', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Generate' }).click();
+  // 生成完成會取代整份清單；先等到結果再匯入，否則匯入的配對會被新批次蓋掉。
+  await page.getByRole('checkbox', { name: 'Compare candidate 12', exact: true }).waitFor();
   const [pair] = (json(exploreThemes({ schemaVersion: 1, mode: 'both', seed: 'other', count: 1 })) as { pairs: ThemePair[] }).pairs;
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'pair.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pair)) });
   for (const index of [1, 13]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
