@@ -70,12 +70,17 @@ function roleDifference(base: Side, other: Side, role: TokenRole): RoleDifferenc
 }
 
 // 沿用固定預覽的對比計算；缺角色時以占位色計算後把受影響的列標為 null，不讓占位值外流。
+// 每條疊層路徑各自往下找到第一個不透明色即可判定；被遮住的圖層缺值不影響結果。
 function requiredRatios({ mode, tokens }: Side): (number | null)[] {
   const filled = Object.fromEntries(tokenRoles.map((role) => [role, tokenFromHex(tokens[role]?.hex ?? '#000000')])) as Palette['tokens'];
   const checks = validateTokens(filled, mode);
   return requiredPairs.map(({ index, foreground, background, behind, additionalUnderlays = [] }) => {
-    const layers = tokens[background] && opaque(tokens[background].hex) ? [] : [...behind, ...additionalUnderlays.flat()];
-    return [foreground, background, ...layers].every((role) => tokens[role]) ? checks[index].ratio : null;
+    const known = [behind, ...additionalUnderlays].every((under) => {
+      const path = [background, ...under];
+      const end = path.findIndex((role) => !tokens[role] || opaque(tokens[role].hex));
+      return end < 0 || tokens[path[end]];
+    });
+    return tokens[foreground] && known ? checks[index].ratio : null;
   });
 }
 

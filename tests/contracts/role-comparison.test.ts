@@ -72,6 +72,59 @@ describe('逐角色差異', () => {
   });
 });
 
+describe('只要求看得到的圖層', () => {
+  const without = (palette: Palette, ...missing: TokenRole[]) => ({ mode: palette.mode, tokens: Object.fromEntries(Object.entries(palette.tokens).filter(([name]) => !missing.includes(name as TokenRole))) });
+  const row = (side: ComparedSide, foreground: TokenRole, background: TokenRole, state = 'default') =>
+    side.contrast.find((entry) => entry.foreground === foreground && entry.background === background && entry.state === state)!;
+
+  it.each(['#000000', '#000000ff'])('不透明表面 %s 遮住缺少的背景：兩側都得到 21:1，交換基準一致', (surface) => {
+    const full = paint(first, { surface, accent: '#00000080', onAccent: '#ffffff' });
+    for (const side of [compared(full, without(full, 'background')), compared(without(full, 'background'), full)]) {
+      expect(row(side, 'onAccent', 'accent')).toMatchObject({ before: 21, after: 21, change: 0 });
+      expect(side.worst.find(({ foreground, state }) => foreground === 'onAccent' && state === 'default')).toMatchObject({ before: { ratio: 21 }, after: { ratio: 21 }, change: 0 });
+    }
+  });
+
+  it('底層仍看得到時缺值只影響該側；另一側與不相依的色對照常量測', () => {
+    const full = paint(first, { surface: '#00000080', accent: '#00000080', onAccent: '#ffffff' });
+    const side = compared(full, without(full, 'background'));
+    const measured = full.contrast.find(({ foreground, background, state }) => foreground === 'onAccent' && background === 'accent' && state === 'default')!.ratio;
+    expect(row(side, 'onAccent', 'accent')).toMatchObject({ before: measured, after: null, change: null });
+    expect(side.worst.find(({ foreground, state }) => foreground === 'onAccent' && state === 'default')).toMatchObject({ before: { ratio: measured }, after: null, change: null });
+    expect(row(side, 'link', 'surfaceRaised').change).toBe(0);
+    expect(side.summary.lowestText).toBeNull();
+  });
+
+  it('同一色對有多條疊層時，每條都要走到不透明層；任一條缺層即不可比較，否則取最差值', () => {
+    // text / surface 會另外疊在 surfaceRaised 上；兩條路徑都要看到 surface 下方。
+    const full = paint(first, { surface: '#00000080', surfaceRaised: '#202020', surfaceHover: '#303030' });
+    for (const missing of ['background', 'surfaceRaised'] as const) {
+      expect(row(compared(full, without(full, missing)), 'text', 'surface'), missing).toMatchObject({ after: null, change: null });
+    }
+    // surfaceHover 不透明，下方缺哪一層都不影響。
+    expect(row(compared(full, without(full, 'background', 'surface', 'surfaceRaised')), 'text', 'surfaceHover', 'hover').change).toBe(0);
+  });
+
+  it('逐一拿掉每個底色：可判定的值與完整色票相同，其餘才是空值', () => {
+    const variants: Palette[] = [first, ...(['surface', 'surfaceRaised', 'surfaceHover', 'accent', 'accentHover', 'success'] as const)
+      .map((name) => paint(first, { [name]: `${first.tokens[name].hex}80` })), paint(first, { surface: '#10203080', surfaceRaised: '#30405080', accent: '#50607080' })];
+    for (const palette of variants) {
+      const opaque = (name: TokenRole) => palette.tokens[name].hex.length === 7;
+      for (const missing of ['background', 'surface', 'surfaceRaised', 'surfaceHover'] as const) {
+        const side = compared(palette, without(palette, missing));
+        for (const { foreground, background, state, before, after } of side.contrast) {
+          const label = `${foreground}/${background}/${state} 缺 ${missing}`;
+          expect(before, label).toBe(palette.contrast.find((check) => check.foreground === foreground && check.background === background && check.state === state)!.ratio);
+          // 直接底色缺少時必為空值；直接底色不透明且存在時必可量測。
+          if (background === missing) expect(after, label).toBeNull();
+          else if (opaque(background)) expect(after, label).toBe(before);
+          else if (after !== null) expect(after, label).toBe(before);
+        }
+      }
+    }
+  });
+});
+
 describe('必要對比與最差狀態', () => {
   it('每個必要色對的前後值與色票報告相同，裝飾色對不列入', () => {
     const side = compared(first, second);
