@@ -40,8 +40,21 @@ export class ProjectCssError extends ContractError {
   }
 }
 
-type Declaration = { at: number; scope: ProjectCssScope; name: string; value: string; hex?: string; target?: string };
-type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' | 'syntax' };
+type Declaration = { at: number; scope: ProjectCssScope; name: string; value: string; hex?: string; target?: string;
+  unsupported?: ProjectCssSkipReason; plain: string; important: boolean; shared: boolean };
+type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' | 'syntax'; theme?: string; themeOptions?: string; shared?: boolean };
+// Tailwind 的 @theme 宣告；options 是 @theme 之後的選項文字，inline 會改變別名的解析位置。
+export type ThemeDeclaration = { line: number; column: number; options: string; name: string; value: string };
+// 支援作用域內的每一筆自訂變數；無法得知色值時附原因。比對用途需要作用域，略過清單只保證位置與原因。
+// value 不含 !important；important 也包含以跳脫字元寫成、這裡無法讀出色值的情況；target 是 var() 引用的名稱；shared 表示同一條規則也套用到不支援的選擇器（例如 body），那些元素會重新宣告這個值。
+export type ScopedDeclaration = { line: number; column: number; scope: ProjectCssScope; name: string; value: string; target?: string; important: boolean; shared: boolean } & ({ hex: string } | { reason: ProjectCssSkipReason });
+
+type NamedPlace = { line: number; column: number; name: string };
+export type ProjectCssScan = ProjectCssDocument & {
+  declarations: ScopedDeclaration[]; theme: ThemeDeclaration[];
+  // 以 @property 登錄（可能不繼承）或在 @apply 中以 [--name:…] 改寫的名稱；channels 是把變數當成色彩通道的寫法，例如 hsl(var(--primary))。
+  indirect: NamedPlace[]; channels: NamedPlace[];
+};
 
 // 註解、字串、未加引號的 url() 與跳脫字元；依此順序一次掃過，才不會把字串裡的 /* 當成註解。
 const lexical = /\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r\f]*)*"?|'[^'\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^'\\\n\r\f]*)*'?|(?<![\w-])url\(\s*(?!["'\s])[^)\\]*(?:\\[\s\S][^)\\]*)*\)?|\\[\s\S]/gi;
@@ -49,6 +62,13 @@ const closers: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
 // 比對遮蔽後的內容，字串裡提到的 url( 不算外部資源。
 const external = /(?<![\w-])(?:url\0|(?:url|src|(?:-webkit-)?image-set)\()/i;
 const nameSyntax = /^--(?:[\w-]|[^\p{ASCII}\p{Cc}])+$/u;
+
+const cssEscape = /\\(?:([\da-f]{1,6})(?:\r\n|[ \t\n\r\f])?|([^\da-f\n\r\f]))/gi;
+// 還原名稱中的跳脫字元；超出範圍的碼位依 CSS 規定換成替代字元。
+const unescapeCss = (_: string, hex?: string, char?: string) => {
+  const code = Number.parseInt(hex ?? '', 16);
+  return char ?? (code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd');
+};
 
 const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f';
 
@@ -148,8 +168,16 @@ function resolveScope(declarations: readonly Declaration[], definedElsewhere: (n
   return { resolve, settled: (name: string) => 'hex' in (outcomes.get(name) ?? {}) };
 }
 
-// 先檢查大小與編碼，再切分語法；沒有任何支援的色值時丟出錯誤，不回傳空清單。
+// 沒有任何支援的色值時丟出錯誤，不回傳空清單。
 export function readProjectCss(input: Uint8Array): ProjectCssDocument {
+  const { entries, skipped } = scanProjectCss(input);
+  if (entries.length === 0) throw new ProjectCssError('no-colors', 'No supported color variables were found.', skipped);
+  return { entries, skipped };
+}
+
+// 先檢查大小與編碼，再切分語法。比對框架檔案時直接使用這個入口：檔案沒有色值也是有效的比對結果，
+// @theme 的宣告另外列出，但仍維持在略過清單中，既有健檢輸出不變。
+export function scanProjectCss(input: Uint8Array): ProjectCssScan {
   if (input.length > projectCssLimit) throw new ProjectCssError('too-large', 'The CSS file exceeds 256 KiB.');
   let text: string;
   try {
@@ -187,6 +215,7 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
 
   const declarations: Declaration[] = [];
   const blocks: Block[] = [];
+  const theme: ThemeDeclaration[] = [];
   const nested: { at: number; closer: string }[] = [];
   let start = 0;
   // 不支援的區塊裡也定義過的名稱：引用它們的變數是跨作用域，不是未定義。
@@ -216,6 +245,8 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
     }
     const name = trimCss(source.slice(0, colon));
     const masked = mask.slice(at + colon + 1, at + source.length);
+    // --color-*: initial 這類重設不是合法的自訂變數名稱，須在名稱檢查之前記下；Tailwind 會還原跳脫字元，這裡也要。
+    if (block.theme !== undefined && name.startsWith('--')) theme.push({ ...position(at), options: block.theme, name: name.replace(cssEscape, unescapeCss), value: trimCss(source.slice(colon + 1)) });
     if (!name.startsWith('--')) {
       if (/#[\da-f]{3,8}(?![\w-])/i.test(masked)) skip(at, 'property', source, /^-?[a-z_][\w-]{0,79}$/i.test(name) ? { name } : {});
       return;
@@ -237,11 +268,12 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
     const hex = plain.match(/^#(?:[\da-f]{6}|[\da-f]{8})$/i)?.[0].toLowerCase();
     const target = plain.match(/^var\([ \t\n\r\f]*([^ \t\n\r\f]+)[ \t\n\r\f]*\)$/i)?.[1];
     const reference = target && nameSyntax.test(target) ? target : undefined;
-    if (!hex && !reference) {
-      skip(at, external.test(masked) ? 'external' : masked.includes('(') ? 'function' : /#[\da-f]{3,8}(?![\w-])/i.test(masked) ? 'format' : 'value', source, { name });
-    }
+    const unsupported = hex || reference ? undefined
+      : external.test(masked) ? 'external' : masked.includes('(') ? 'function' : /#[\da-f]{3,8}(?![\w-])/i.test(masked) ? 'format' : 'value';
+    if (unsupported) skip(at, unsupported, source, { name });
     for (const scope of block.scopes) {
-      declarations.push({ at, scope, name, value, ...(hex && { hex: hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex }), ...(reference && { target: reference }) });
+      declarations.push({ at, scope, name, value, ...(hex && { hex: hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex }), ...(reference && { target: reference }), ...(unsupported && { unsupported }),
+        plain, important: value.includes('!'), shared: Boolean(block.shared) });
     }
   };
 
@@ -251,7 +283,11 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
     const prelude = trimCss(clean.slice(at, to));
     const parent = blocks.at(-1);
     if (parent || prelude.startsWith('@')) {
-      blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector') });
+      // Tailwind 也接受包在其他 at-rule 裡的 @theme。
+      const options = prelude.match(/^@theme(?![\w-])([\s\S]*)$/)?.[1];
+      // 外層 @media theme(…) 的選項會套用到內層的 @theme。
+      const themeOptions = [parent?.themeOptions, prelude.match(/^@media\b[^(]*\btheme\(([^)]*)\)/i)?.[1]].filter(Boolean).join(' ');
+      blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector'), ...(options !== undefined && { theme: trimCss(`${themeOptions} ${options}`) }), ...(themeOptions && { themeOptions }) });
       return;
     }
     // 函式與屬性內的逗號不是清單分隔；字串內的逗號已由 mask 遮住。
@@ -285,7 +321,9 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
     }
     const scopes = selectors.map(scopeOf);
     const supported = [...new Set(scopes.filter((scope) => scope !== undefined))];
-    blocks.push({ at, scopes: supported, ...(!supported.length && { reason: 'selector' as const }) });
+    // :host 只在 shadow DOM 內有作用，常與 :root 並列，不影響一般頁面。
+    const shared = selectors.some((selector, index) => !scopes[index] && selector !== ':host');
+    blocks.push({ at, scopes: supported, shared, ...(!supported.length && { reason: 'selector' as const }) });
     if (supported.length && scopes.includes(undefined)) skip(at, 'selector', selectors.filter((_, index) => !scopes[index]).join(', '));
   };
 
@@ -324,12 +362,14 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
   const scopesByName = new Map<string, Set<ProjectCssScope>>();
   for (const { name, scope } of declarations) scopesByName.set(name, (scopesByName.get(name) ?? new Set()).add(scope));
   const resolvers = new Map([...Map.groupBy(declarations, ({ scope }) => scope)].map(([scope, group]) => [scope, resolveScope(group, (name) => scopesByName.has(name) || outside.has(name))]));
+  const scoped: ScopedDeclaration[] = [];
   const entries = declarations.flatMap((declaration): ProjectCssEntry[] => {
-    const { at, scope, name, value, target } = declaration;
-    // 不支援的值已在切分時列出；這裡只保留它們，讓引用者得知對象無法解析。
-    if (!declaration.hex && !target) return [];
+    const { at, scope, name, value, target, unsupported, plain, important, shared } = declaration;
     const { resolve, settled } = resolvers.get(scope)!;
-    const result = resolve(declaration);
+    const result = unsupported ? { reason: unsupported } : resolve(declaration);
+    scoped.push({ ...position(at), scope, name, value: plain, ...(target && { target }), important, shared, ...result });
+    // 不支援的值已在切分時列出；這裡只保留它們，讓引用者得知對象無法解析。
+    if (unsupported) return [];
     if ('reason' in result) {
       skip(at, result.reason, `${name}: ${value}`, { name, scope });
       return [];
@@ -340,6 +380,9 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
       ...(mode && { mode }), ...(role && { role }) }];
   });
   const skipped = skips.sort((left, right) => left.at - right.at).map((entry) => entry.skip);
-  if (entries.length === 0) throw new ProjectCssError('no-colors', 'No supported color variables were found.', skipped);
-  return { entries, skipped };
+  // 內容已遮去字串與註解，不會把說明文字當成實際用法；rgb(from var(--x) …) 接受完整色值，不在此列。
+  const channels = [...mask.matchAll(/(?<![\w-])(?:hsla?|rgba?|hwb|lab|lch|oklab|oklch)\([ \t\n\r\f]{0,64}var\([ \t\n\r\f]{0,64}(--[\w-]+)/gi)].map(({ index, 1: name }) => ({ ...position(index), name }));
+  const indirect = [...clean.matchAll(/@property[ \t\n\r\f]{1,64}(--(?:\\[\s\S]|[^{};\\]){1,256})|\[(--(?:\\[\s\S]|[^\]:;{}\\]){1,256}):/gi)]
+    .map(({ index, 1: property, 2: arbitrary }) => ({ ...position(index), name: trimCss((property ?? arbitrary).replace(cssEscape, unescapeCss)) }));
+  return { entries, skipped, declarations: scoped, theme, indirect, channels };
 }

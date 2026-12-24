@@ -1,0 +1,35 @@
+/* PaletteDiverge · shadcn/ui · framework mapping v1
+   Full HEX values: not compatible with older templates that wrap variables in hsl(). */
+.dark {
+  --background: #121212;
+  --foreground: #e1dfde;
+  --card: #222222;
+  --card-foreground: #e1dfde;
+  --popover: #282828;
+  --popover-foreground: #e1dfde;
+  --primary: #9585ff;
+  --primary-foreground: #000000;
+  --secondary: #cca874;
+  --secondary-foreground: #000000;
+  --muted: #282828;
+  --muted-foreground: #c9bcad;
+  --accent: #2d2d2d;
+  --accent-foreground: #e1dfde;
+  --destructive: #ff6f6b;
+  --border: #343434;
+  --input: #a18484;
+  --ring: #ffafff;
+  --destructive-foreground: #000000;
+  --chart-1: #a9a1ff;
+  --chart-2: #ff8b96;
+  --chart-3: #b9b000;
+  --chart-4: #00dfe2;
+  --sidebar: #222222;
+  --sidebar-foreground: #e1dfde;
+  --sidebar-primary: #9585ff;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #2d2d2d;
+  --sidebar-accent-foreground: #e1dfde;
+  --sidebar-border: #343434;
+  --sidebar-ring: #ffafff;
+}

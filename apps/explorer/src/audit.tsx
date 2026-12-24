@@ -20,7 +20,7 @@ const fileInput = 'audit-css-input';
 const modes = modeSchema.options;
 const pageSize = 100;
 const listLimit = 100;
-const skipLabels: Record<ProjectCssSkipReason, string> = {
+export const skipLabels: Record<ProjectCssSkipReason, string> = {
   selector: 'Selector not supported',
   'at-rule': 'Inside an at-rule such as @media or @layer',
   property: 'HEX in an ordinary property, not a variable',
@@ -36,9 +36,9 @@ const skipLabels: Record<ProjectCssSkipReason, string> = {
   unresolved: 'Refers to a value that is not supported',
 };
 
-// 只在使用者按下時把 JSON 交給瀏覽器下載；格式與 CLI 標準輸出一致，兩邊的報告可直接比對。
-function downloadJson(name: string, value: unknown) {
-  const url = URL.createObjectURL(new Blob([`${canonicalJson(value)}\n`], { type: 'application/json' }));
+// 只在使用者按下時才交給瀏覽器下載，沒有寫入其他位置的路徑。
+export function downloadFile(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -46,8 +46,13 @@ function downloadJson(name: string, value: unknown) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// 格式與 CLI 標準輸出一致，兩邊的報告可直接比對。
+export function downloadJson(name: string, value: unknown) {
+  downloadFile(name, 'application/json', `${canonicalJson(value)}\n`);
+}
+
 // 大型專案可能有上千項，畫面只列前一批並說明其餘在下載的報告中，避免渲染卡住。
-function Findings<Item>({ title, items, children }: { title: string; items: readonly Item[]; children: (item: Item, index: number) => ReactNode }) {
+export function Findings<Item>({ title, items, children }: { title: string; items: readonly Item[]; children: (item: Item, index: number) => ReactNode }) {
   const { text } = useExplorerLocale();
   if (items.length === 0) return null;
   return <details className="disclosure">

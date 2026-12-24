@@ -154,6 +154,18 @@ function verifyLocal() {
     [['audit', '既有 網站.css', '--json'], 0],
     [['audit', '既有 網站.css', '--map', '網站 審閱.json', '--json'], 3],
     [['audit', '專案 映射.json'], 2],
+    [['generate', '--mode', 'both', '--seed', '20261205', '--count', '1', '--out', '框架 候選'], 0],
+    ...(['tailwind-v4', 'shadcn'] as const).flatMap((format): [string[], number][] => {
+      const map = join(isolated.path, 'assets', format === 'shadcn' ? 'shadcn-mapping.json' : 'tailwind-mapping.json');
+      const theme = '框架 候選/pairs/001.json';
+      return [
+        [['export', theme, '--format', format, '--map', map, '--baseline', '既有 網站.css', '--dry-run'], 0],
+        [['export', theme, '--format', format, '--map', map, '--out', `${format} 主題.css`], 0],
+        [['compare-css', `${format} 主題.css`, '--theme', theme, '--map', map, '--json'], 0],
+        [['compare-css', '既有 網站.css', '--theme', theme, '--map', map], 3],
+      ];
+    }),
+    [['export', '框架 候選/pairs/001.json', '--format', 'shadcn', '--map', '專案 映射.json', '--out', '無效.css'], 2],
   ];
   if (process.argv.includes('--offline')) {
     assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');
@@ -221,6 +233,10 @@ function verifyLocal() {
   }
   assert.match(readFileSync(join(project, '專案 預覽.html'), 'utf8'), /Project checks passed[\s\S]+data-admin-roles style=/);
   assert.match(readFileSync(join(project, '專案.css'), 'utf8'), /--sidebar: #[\da-f]{6};/);
+  assert.match(readFileSync(join(project, 'tailwind-v4 主題.css'), 'utf8'), /\[data-theme="dark"\] \{[\s\S]+@theme inline \{/);
+  assert.match(readFileSync(join(project, 'shadcn 主題.css'), 'utf8'), /:root \{[\s\S]+\.dark \{/);
+  assert.ok(!existsSync(join(project, '無效.css')));
+  assert.equal(readFileSync(join(project, '既有 網站.css'), 'utf8'), readFileSync(join(repo, 'examples', 'explorer', 'site.css'), 'utf8'));
 }
 
 try {

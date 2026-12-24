@@ -12,6 +12,7 @@
     "./refinement": "./src/refinement.ts",
     "./project-css": "./src/project-css.ts",
     "./project-audit": "./src/project-audit.ts",
+    "./framework-mapping": "./src/framework-mapping.ts",
     "./workspace": "./src/workspace.ts"
   },
   "dependencies": {

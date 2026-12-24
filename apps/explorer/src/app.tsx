@@ -20,6 +20,7 @@ import { ProjectAudit } from './audit.tsx';
 import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 import { LocalJson } from './local-json.tsx';
+import { FrameworkTheme } from './framework-theme.tsx';
 import { ProjectMapping } from './project-mapping.tsx';
 import { StyleFeatureTable, StylePicker, styleBrowserButton } from './style-picker.tsx';
 import type { StylePlan } from './style-picker.tsx';
@@ -1142,6 +1143,7 @@ export function App() {
                       }}
                     />}
                     {activePalette && <ProjectMapping palette={activePalette} integration={integration} />}
+                    {activeCandidate && <FrameworkTheme theme={activeCandidate} integration={integration} />}
                   </div>
                 </div>
               </div>

@@ -1,6 +1,6 @@
 export { canonicalHash, canonicalJson, paletteIdentity, seededRandom } from './reproducibility.ts';
 export { generateCandidates, mapToGamut } from './generation.ts';
-export { contrastRatio, contrastUsage, enhancedText, formatRatio, previewPairs, validateTokens } from './contrast.ts';
+export { contrastRatio, contrastUsage, enhancedText, formatRatio, opaque, previewPairs, validateTokens } from './contrast.ts';
 export { buildPalette, distance, engineVersion, explore, exploreRequest, importPalette, restorePalette } from './exploration.ts';
 export { exploreThemes, exploreThemeRequest, importThemePair, updateThemePair } from './theme-pairing.ts';
 export type { ThemeResult } from './theme-pairing.ts';
@@ -31,5 +31,5 @@ export { acceptRefinement, refinePalette } from './refinement.ts';
 export type { RefinementOutcome } from './refinement.ts';
 export { compareThemes } from './role-comparison.ts';
 export type { ComparedSide, RoleDifference, SideComparison } from './role-comparison.ts';
-export { auditProjectCss, inventoryProjectCss } from './project-audit.ts';
+export { auditProjectCss, hashSource, inventoryProjectCss } from './project-audit.ts';
 export type { ProjectCssInventory } from './project-audit.ts';

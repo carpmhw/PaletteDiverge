@@ -77,6 +77,12 @@ export async function assertSourceOutside(source: string, destination: string) {
   }
 }
 
+// 框架匯出讀取網站的既有 CSS 作為基準；--force 也不得以輸出取代任何來源檔，修改網站須由使用者另行決定。
+export async function assertNotSource(source: string, destination: string) {
+  const [from, target] = await Promise.all([realpath(source), realDestination(resolve(destination))]);
+  if (from === target) throw new ContractError('INVALID_INPUT', `--out would replace the source file ${source}. Choose another path.`);
+}
+
 // 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。
 // cssOnly 為扁平的批次匯出目錄：不建立候選子目錄，也只替換同類目錄。
 export async function writeArtifacts(

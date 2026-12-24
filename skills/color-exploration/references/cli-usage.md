@@ -10,6 +10,8 @@ History is opt-in. `history add <theme.json> --file <history.json> --status reje
 
 `audit <file.css> --json` lists the color variables in a local CSS file; `audit <file.css> --map site-review.json --json` reports duplicates, similar colors, gaps and contrast for the reviewed modes and roles. See [audit](audit.md).
 
+`export <palette-or-pair.json> --format tailwind-v4|shadcn --map framework.json [--baseline site.css] --out theme.css` writes framework color variables; `--dry-run` replaces `--out` to review without writing. `compare-css <site.css> --theme <palette-or-pair.json> --map framework.json` rereads an applied file. See [frameworks](frameworks.md).
+
 Exit codes: 0 satisfied, 1 execution error, 2 invalid input, 3 validation failed, 4 insufficient candidates (with partial output). `--json` keeps stdout machine readable; check stderr for execution and input failures.
 
 ## Style profiles

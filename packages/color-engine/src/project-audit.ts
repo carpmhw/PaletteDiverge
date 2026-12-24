@@ -31,10 +31,15 @@ const declared = <Item extends Pick<ProjectCssEntry, 'line' | 'column'>>(items: 
 const position = ({ line, column, scope, name }: Pick<ProjectCssEntry, 'line' | 'column' | 'scope' | 'name'>) => ({ line, column, scope, name });
 const keyOf = ({ line, column, scope }: Pick<ProjectCssEntry, 'line' | 'column' | 'scope'>) => `${line}:${column}:${scope}`;
 
-// 第一步只列清單：雜湊取自原始位元組，任何改動都會讓舊的審閱清單失效。
+// 雜湊取自原始位元組，換行或編碼的改動也視為不同來源。
+export function hashSource(input: Uint8Array): string {
+  return bytesToHex(sha256(input));
+}
+
+// 第一步只列清單：來源有任何改動都會讓舊的審閱清單失效。
 export function inventoryProjectCss(input: Uint8Array): ProjectCssInventory {
   const document = readProjectCss(input);
-  const source = { sha256: bytesToHex(sha256(input)) };
+  const source = { sha256: hashSource(input) };
   return {
     schemaVersion: 1, source, ...document,
     review: { schemaVersion: 1, source, entries: document.entries.map((entry) => ({ ...position(entry), mode: entry.mode ?? null, ...(entry.role && { role: entry.role }) })) },

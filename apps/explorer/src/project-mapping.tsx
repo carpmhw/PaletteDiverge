@@ -3,6 +3,7 @@ import { exportMappedCss } from '@palettediverge/palette-export';
 import type { CssMappingResult } from '@palettediverge/palette-export';
 import { ContractError, parseCssMapping } from '@palettediverge/palette-schema';
 import type { CssMapping, IntegrationProfile, Palette } from '@palettediverge/palette-schema';
+import { downloadFile } from './audit.tsx';
 import { LocalJson } from './local-json.tsx';
 import { useExplorerLocale } from './locale.ts';
 
@@ -21,16 +22,6 @@ export function ProjectMapping({ palette, integration }: { palette: Palette; int
     }
   }
 
-  // 下載僅在使用者選擇時進行；沒有修改目標網站的執行路徑。
-  function download(css: string) {
-    const url = URL.createObjectURL(new Blob([css], { type: 'text/css' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'mapped-theme.css';
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   return <details className="inspector">
     <summary>{text('Review CSS mapping')}</summary>
     <p className="field-help">{text('Connect palette roles to project CSS variables. Review the mapping before downloading.')}</p>
@@ -43,7 +34,7 @@ export function ProjectMapping({ palette, integration }: { palette: Palette; int
       {result.reviews[0].adminSource && <p>{text(result.reviews[0].adminSource === 'profile'
         ? 'Admin role source: project profile' : 'Admin role source: derived on demand')}</p>}
       <p>{text('Unmapped roles:')} {result.reviews[0].unmapped.join(', ') || text('None')}</p>
-      <button type="button" onClick={() => download(result.css)}>{text('Download mapped CSS')}</button>
+      <button type="button" onClick={() => downloadFile('mapped-theme.css', 'text/css', result.css)}>{text('Download mapped CSS')}</button>
     </div>}
   </details>;
 }

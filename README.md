@@ -50,6 +50,8 @@ corepack pnpm --filter explorer dev
 
 **健檢既有網站**：在「整合與健檢」的「CSS 配色健檢」選取本機 CSS（上限 256 KiB），確認每個變數的模式與角色後執行。結果列出未通過與未驗證的色對、重複與近似色，以及缺少對側的角色，報告可下載為 JSON。只讀取靜態自訂變數，不推論層疊；檔案不會上傳、儲存或修改。
 
+**交付到 Tailwind CSS v4 或 shadcn/ui**：在檢查檢視按「準備框架主題」，逐模式核對變數、來源角色、作用域與缺漏，也可選取本機 CSS 比對差異。勾選確認後才能下載；套用後再選取同一個檔案，即可找出不符的變數與未達門檻的色對。與 CLI 使用相同的輸入時，輸出一致。
+
 > [!NOTE]
 > 對比檢查僅涵蓋已驗證的色對與狀態，不能據此判定整個網站符合 WCAG。詳見[色彩公式與門檻](packages/color-engine/README.md)。
 
@@ -111,6 +113,16 @@ node apps/cli/src/index.ts audit examples/explorer/site.css --map examples/explo
 node apps/cli/src/index.ts generate --integration examples/explorer/project.json --seed 20261205 --out ./project
 node apps/cli/src/index.ts export ./project/palettes/001.json --format css --map examples/explorer/mapping.json --integration examples/explorer/project.json --out ./mapped.css
 ```
+
+Tailwind CSS v4 與 shadcn/ui 使用獨立的框架映射。先以 `--dry-run` 核對提案與基準差異，再輸出；自行套用後，用 `compare-css` 重讀檔案，核對變數並重算對比：
+
+```sh
+node apps/cli/src/index.ts export examples/explorer/theme-pair.json --format shadcn --map examples/explorer/shadcn-mapping.json --baseline examples/explorer/site.css --dry-run
+node apps/cli/src/index.ts export examples/explorer/theme-pair.json --format tailwind-v4 --map examples/explorer/tailwind-mapping.json --out ./tailwind-theme.css
+node apps/cli/src/index.ts compare-css ./tailwind-theme.css --theme examples/explorer/theme-pair.json --map examples/explorer/tailwind-mapping.json
+```
+
+單側色票只輸出該側。shadcn/ui 輸出完整 HEX，不相容以 `hsl(var(--name))` 引用通道的舊模板。詳見[框架指南](skills/color-exploration/references/frameworks.md)。
 
 匯出 `DESIGN.md` 時也可加上 `--integration`，依當前色值列出 `accentText`、`inkOn*` 等衍生文字色可用的底色與狀態。工具不會修改網站。詳見[整合指南](skills/color-exploration/references/integration.md)與 [Explorer 範例](examples/explorer/)。
 

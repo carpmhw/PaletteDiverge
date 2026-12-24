@@ -8,6 +8,7 @@
 | [`theme-pair.json`](theme-pair.json) | 同上 | 一組深淺主題配對，預覽可切換或並排 |
 | [`project.json`](project.json) | **Project settings** | 生成與檢查時加入專案規則（深淺各自設定），預覽顯示專案檢查結果 |
 | [`mapping.json`](mapping.json) | 檢查檢視的 **Review CSS mapping** | 目前色票的角色對應到 `--page-bg`、`--brand` 等變數，可預覽與下載 CSS |
+| [`tailwind-mapping.json`](tailwind-mapping.json)、[`shadcn-mapping.json`](shadcn-mapping.json) | 檢查檢視的 **Prepare framework theme** | 載入 `theme-pair.json` 後，列出 Tailwind CSS v4 或 shadcn/ui 的變數、作用域與缺漏；可選 `site.css` 比對差異，確認後下載 |
 | [`site.css`](site.css)、[`site-review.json`](site-review.json) | 頁面下方 **CSS audit** 選取 `site.css` | 列出 15 個色彩變數與 2 個略過項目；確認 `:root` 的模式後執行健檢，可看到次要文字對比不足、重複與近似色。`site-review.json` 是給 CLI 的已審閱清單 |
 | [`color-dataset.json`](color-dataset.json) | 頁面下方 **Dataset tools** | 4 個品牌色與來源、授權資訊，按 **Use dataset anchors** 後作為參考色生成 |
 | [`history.json`](history.json) | 頁面下方 **History tools** 的 **Import history JSON** | 已接受、已拒絕各一筆；啟用「排除歷史中已拒絕的色票」後，生成會略過被拒絕的那組 |
@@ -28,11 +29,12 @@ node apps/cli/src/index.ts history add "$out/dark/palettes/001.json" --file exam
 node apps/cli/src/index.ts history add "$out/dark/palettes/002.json" --file examples/explorer/history.json --status rejected
 ```
 
-`project.json`、`mapping.json`、`color-dataset.json` 與 `site.css` 是手寫的。`site-review.json` 以 sha256 綁定 `site.css`；修改 `site.css` 後，須以 `audit --json` 輸出的 `review` 重建並重新確認。完整欄位說明見 [`integration.md`](../../skills/color-exploration/references/integration.md)。這些檔案也能用在 CLI，例如：
+`project.json`、`mapping.json`、`color-dataset.json` 與 `site.css` 是手寫的。`tailwind-mapping.json` 與 `shadcn-mapping.json` 是框架映射草稿，內容須與 `frameworkMappingDraft` 相同，由契約測試核對。`site-review.json` 以 sha256 綁定 `site.css`；修改 `site.css` 後，須以 `audit --json` 輸出的 `review` 重建並重新確認。完整欄位說明見 [`integration.md`](../../skills/color-exploration/references/integration.md)。這些檔案也能用在 CLI，例如：
 
 ```sh
 node apps/cli/src/index.ts generate --mode both --pairing paired --integration examples/explorer/project.json --out ./palette-output
 node apps/cli/src/index.ts export examples/explorer/theme-pair.json --format css --map examples/explorer/mapping.json --out ./mapped.css
+node apps/cli/src/index.ts export examples/explorer/theme-pair.json --format shadcn --map examples/explorer/shadcn-mapping.json --out ./shadcn-theme.css
 node apps/cli/src/index.ts audit examples/explorer/site.css --map examples/explorer/site-review.json
 node apps/cli/src/index.ts extract examples/explorer/inspiration.png --seed 20261205 --count 4 --out anchors.json
 ```

@@ -10,8 +10,8 @@ import {
   importPalette, importThemePair, inspectProjectPalette, inventoryProjectCss, projectReport, rejectedFingerprints, suggestAccents, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
-import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
-import type { ExportFormat } from '@palettediverge/palette-export';
+import { compareFrameworkCss, exportFormats, exportFrameworkCss, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
+import type { ExportFormat, FrameworkComparison, FrameworkExport } from '@palettediverge/palette-export';
 import { previewTemplates, adminSummary, parseCustomTemplate, renderPreview } from '@palettediverge/preview-components';
 import type { PreviewTemplate } from '@palettediverge/preview-components';
 import {
@@ -20,10 +20,12 @@ import {
 import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { counterpartStrategies, parseCounterpartRequest } from '@palettediverge/palette-schema/counterpart';
 import type { CounterpartDiagnostics } from '@palettediverge/palette-schema/counterpart-diagnostics';
+import { frameworks, parseFrameworkMapping } from '@palettediverge/palette-schema/framework-mapping';
+import type { Framework } from '@palettediverge/palette-schema/framework-mapping';
 import type { AuditReport } from '@palettediverge/palette-schema/project-audit';
 import { ProjectCssError, projectCssLimit } from '@palettediverge/palette-schema/project-css';
 import type { ProjectCssSkip } from '@palettediverge/palette-schema/project-css';
-import { assertSourceOutside, generationFormat, readJson, writeArtifacts } from './files.ts';
+import { assertNotSource, assertSourceOutside, generationFormat, readJson, writeArtifacts } from './files.ts';
 import { registerHistory, readHistory } from './history.ts';
 import { extractImagePaletteFile } from './image.ts';
 import manifest from '../package.json' with { type: 'json' };
@@ -56,6 +58,9 @@ function report(json: boolean | undefined, value: unknown, message: string) {
 function parseTheme(value: unknown) {
   return value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : importPalette(value);
 }
+
+// 錯誤訊息與變數名稱可能帶有輸入檔的控制或雙向字元；輸出到終端前移除，只保留換行與定位字元。
+const printable = (text: string) => text.replace(/[^\P{C}\n\t]|[\u2028\u2029]/gu, '');
 
 // 延續原有的單一檔案入口，所有命令都使用相同的候選資料契約。
 async function readTheme(path: string) {
@@ -282,6 +287,13 @@ program.command('counterpart')
 
 registerHistory(program, parseTheme, skillRoot);
 
+// 最多讀到上限後一個位元組，過大的檔案不會整個載入；是否超限仍由共用解析器判定。
+async function readCss(path: string) {
+  const chunks: Buffer[] = [];
+  for await (const chunk of createReadStream(path, { end: projectCssLimit })) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
 // 略過項目只列位置、名稱與原因；原文摘錄留在 JSON，不直接輸出到終端。
 function describeSkips(skipped: readonly ProjectCssSkip[], listed: number) {
   return [
@@ -314,10 +326,7 @@ program.command('audit <css>')
   .option('--json')
   // 沒有 --map 時只列清單與審閱草稿，不猜測模式就下判定。只讀不寫；必檢失敗仍輸出完整報告並回 3。
   .action(async (path: string, options: { map?: string; json?: boolean }) => {
-    // 最多讀到上限後一個位元組，過大的檔案不會整個載入；是否超限仍由共用解析器判定。
-    const chunks: Buffer[] = [];
-    for await (const chunk of createReadStream(path, { end: projectCssLimit })) chunks.push(chunk);
-    const input = Buffer.concat(chunks);
+    const input = await readCss(path);
     if (options.map === undefined) {
       const inventory = inventoryProjectCss(input);
       const pending = inventory.review.entries.filter(({ mode }) => mode === null).length;
@@ -333,6 +342,68 @@ program.command('audit <css>')
     const result = auditProjectCss(input, await readJson(options.map));
     if (result.summary.failed) process.exitCode = 3;
     report(options.json, result, describeAudit(result).join('\n'));
+  });
+
+// 框架匯出的人讀審閱：逐模式列出作用域、來源、未對應角色與未驗證色對；未輸出的模式明說，不讓使用者以為兩側都有。
+function describeFramework({ framework, reviews, uncoveredModes }: FrameworkExport) {
+  return [
+    ...reviews.flatMap(({ mode, scopes, variables, unmapped, absentTargets, checks, unverified, unpaired }) => [
+      `${mode} in ${scopes.join(', ')}:`,
+      ...variables.map(({ variable, role, hex }) => `  ${variable}: ${hex} ← ${role ?? 'fixed'}`),
+      `  Checked pairs: ${checks.length} pass · ${unverified.length} unverified${unverified.length ? ` (${unverified.map(({ foreground, background }) => `${foreground} / ${background}`).join(', ')})` : ''}`,
+      ...(unpaired.length ? [`  Contrast not checked: ${unpaired.join(', ')}`] : []),
+      `  Unmapped roles: ${unmapped.join(', ') || 'none'}`,
+      ...(absentTargets.length ? [`  Optional variables without a source: ${absentTargets.join(', ')}`] : []),
+    ]),
+    ...uncoveredModes.map((mode) => `${mode} is not included${framework === 'tailwind-v4' ? '; the color utilities have no value of their own there' : '; its existing values are unchanged'}.`),
+  ];
+}
+
+// 差異摘要共用於匯出前的基準與套用後的檔案，兩者只有「缺少」與「額外」的說法不同。
+// 逐項列出不相同的部分，相同者只計數；完整清單在 --json。
+function describeComparison({ sides, aliases, elsewhere, syntax, notCompared, summary }: FrameworkComparison, kind: 'baseline' | 'applied') {
+  const listed = 20;
+  const [missing, extra] = kind === 'baseline' ? ['added', 'only in baseline'] : ['missing', 'extra'];
+  const list = (label: string, lines: readonly string[]) => lines.length ? [`  ${label}:`, ...lines.slice(0, listed).map((line) => `    ${printable(line)}`),
+    ...(lines.length > listed ? [`    ${lines.length - listed} more with --json`] : [])] : [];
+  return [
+    ...Object.entries(sides).flatMap(([mode, side]) => [
+      `${mode}: ${side.same.length} same · ${side.changed.length} changed · ${side.missing.length} ${missing} · ${side.extra.length} ${extra} · ${side.unresolved.length} unresolved`,
+      ...list('changed', side.changed.map(({ line, scope, name, expected, actual }) => `line ${line} ${scope} ${name}: ${actual}, proposed ${expected}`)),
+      ...list(missing, side.missing.map(({ scope, name, expected }) => `${scope} ${name}: ${expected}`)),
+      ...list('unresolved', side.unresolved.map(({ line, scope, name, expected, reason }) => `line ${line} ${scope} ${name}: ${reason}, proposed ${expected}`)),
+      ...list(`${extra} (kept)`, side.extra.map(({ line, scope, name }) => `line ${line} ${scope} ${name}`)),
+      ...list('failed pairs', side.checks.filter(({ pass }) => !pass).map(({ foreground, background, ratio, required }) => `${foreground} / ${background} ${formatRatio(ratio)} < ${required}`)),
+      ...(kind === 'applied' ? [`  ${side.checks.length} pairs recalculated · ${side.unverified.length} unverified`] : []),
+    ]),
+    ...(aliases.same.length + aliases.changed.length + aliases.missing.length ? [
+      `@theme inline aliases: ${aliases.same.length} same · ${aliases.changed.length} changed · ${aliases.missing.length} ${missing}`,
+      ...list('changed', aliases.changed.map(({ line, name, expected, actual, inline }) => `line ${line} ${name}: ${actual}${inline ? '' : ' without inline'}, proposed ${expected}`)),
+    ] : []),
+    ...list('Also declared where the value cannot be confirmed', elsewhere.map(({ line, name, scope, reason }) => `line ${line} ${name}${scope ? ` in ${scope}` : ''}: ${reason}`)),
+    ...(syntax.length ? [`Syntax problems at line ${syntax.slice(0, listed).map(({ line }) => line).join(', ')}.`] : []),
+    ...notCompared.map((mode) => `${mode} has values in this file but was not compared.`),
+    ...(summary.channels ? ['Incompatible: this file uses color channels, such as hsl(var(--name)). Full HEX values will not work until those usages change.'] : []),
+  ];
+}
+
+program.command('compare-css <css>')
+  .description('Compare an applied local CSS file with the selected theme and framework mapping')
+  .requiredOption('--theme <file>', 'Selected palette or theme pair JSON')
+  .requiredOption('--map <file>', 'Framework mapping used for the export')
+  .option('--integration <file>', 'Project profile used for the export')
+  .option('--json')
+  // 重讀實際檔案，不以匯出成功代替複驗。只讀不寫；有任何偏差、未解析或失敗色對都回 3，但仍輸出完整報告。
+  .action(async (path: string, options: { theme: string; map: string; integration?: string; json?: boolean }) => {
+    const mapping = parseFrameworkMapping(await readJson(options.map));
+    const profile = options.integration === undefined ? undefined : parseIntegrationProfile(await readJson(options.integration));
+    const result = compareFrameworkCss(exportFrameworkCss(await readTheme(options.theme), mapping, profile), await readCss(path));
+    if (!result.summary.matched || result.summary.failed) process.exitCode = 3;
+    report(options.json, result, [
+      result.summary.matched ? 'Every exported variable matches this file.' : 'This file does not fully match the export.',
+      ...describeComparison(result, 'applied'),
+      'Covers only the exported color variables in this file; imported files and component usage were not checked.',
+    ].join('\n'));
   });
 
 program.command('extract <image>')
@@ -398,23 +469,62 @@ program.command('compare <left> <right>')
     report(options.json, { distance: value, left: a.id, right: b.id }, `Distance: ${value}`);
   });
 
+// 框架匯出只接受單一選定方案。先完成驗證與差異比對才寫檔，任何一步失敗都不留下輸出；
+// 沒有基準時明說未比較，不把匯出成功說成與網站相符。
+async function exportFramework(input: string, framework: Framework, options: Omit<OutputOptions, 'out'> & {
+  out?: string; map?: string; integration?: string; baseline?: string; dryRun?: boolean;
+}) {
+  if ((options.out === undefined) !== Boolean(options.dryRun)) throw new ContractError('INVALID_INPUT', 'Provide either --out or --dry-run.');
+  if (options.map === undefined) throw new ContractError('INVALID_INPUT', `Provide a framework mapping with --map for --format ${framework}.`);
+  if ((await stat(input)).isDirectory()) throw new ContractError('INVALID_INPUT', `Select one palette or pair file for --format ${framework}.`);
+  const mapping = parseFrameworkMapping(await readJson(options.map));
+  if (mapping.framework !== framework) throw new ContractError('INVALID_INPUT', `The mapping is for ${mapping.framework}, not ${framework}.`);
+  const profile = options.integration === undefined ? undefined : parseIntegrationProfile(await readJson(options.integration));
+  const theme = await readTheme(input);
+  const result = exportFrameworkCss(theme, mapping, profile);
+  const comparison = options.baseline === undefined ? null : compareFrameworkCss(result, await readCss(options.baseline));
+  if (options.out !== undefined) {
+    for (const source of [input, options.map, options.baseline, options.integration]) if (source !== undefined) await assertNotSource(source, options.out);
+    await writeArtifacts(options.out, new Map([['output', result.css]]), { force: options.force === true, directory: false, skillRoot });
+  }
+  report(options.json, { path: options.out ?? null, format: framework, id: 'pairId' in theme ? theme.pairId : theme.id, ...result, comparison }, [
+    ...(options.out === undefined ? [result.css] : [`Wrote ${options.out}`]), ...describeFramework(result),
+    ...(comparison ? ['Differences from the baseline:', ...describeComparison(comparison, 'baseline')] : ['No baseline was given, so differences from the site were not checked.']),
+  ].join('\n'));
+}
+
 program.command('export <input>')
-  .description('Export selected tokens, record DESIGN.md, or map every candidate of a generation directory to CSS')
-  .addOption(new Option('--format <format>').choices([...exportFormats, 'design']).makeOptionMandatory())
-  .requiredOption('--out <path>')
+  .description('Export selected tokens or framework variables, record DESIGN.md, or map every candidate of a generation directory to CSS')
+  .addOption(new Option('--format <format>').choices([...exportFormats, 'design', ...frameworks]).makeOptionMandatory())
+  .option('--out <path>', 'Required unless --dry-run is used')
   .option('--force')
   .option('--json')
-  .option('--map <file>', 'Apply an explicit local CSS variable mapping')
+  .option('--map <file>', 'Apply an explicit local CSS variable mapping, or a framework mapping for tailwind-v4 and shadcn')
+  .option('--baseline <css>', 'With a framework format, list the differences from an existing local CSS file')
+  .option('--dry-run', 'With a framework format, show the CSS and its review without writing a file')
   .option('--integration <file>', 'Revalidate mapped project roles, or explain project roles in DESIGN.md, against a local profile')
   // 單一檔案代表使用者的選定方案；目錄僅供映射後的批次 CSS，任一組不合格就整批不寫。
   // DESIGN.md 搭配 --integration 時以目前 HEX 重算專案檢查，不讀可能過期的報告檔。
-  .action(async (input: string, options: OutputOptions & { format: ExportFormat | 'design'; map?: string; integration?: string }) => {
+  .action(async (input: string, options: Omit<OutputOptions, 'out'> & {
+    out?: string; format: ExportFormat | 'design' | Framework; map?: string; integration?: string; baseline?: string; dryRun?: boolean;
+  }) => {
+    const framework = frameworks.find((name) => name === options.format);
+    if (!framework && (options.baseline !== undefined || options.dryRun)) {
+      throw new ContractError('INVALID_INPUT', `Use --baseline and --dry-run only with --format ${frameworks.join(' or ')}.`);
+    }
+    if (framework) {
+      await exportFramework(input, framework, options);
+      return;
+    }
+    // 只有框架格式能預演；這裡先收窄型別，後續流程與既有格式相同。
+    const { out, format } = options as { out?: string; format: ExportFormat | 'design' };
+    if (out === undefined) throw new ContractError('INVALID_INPUT', 'Provide --out.');
     const bulk = (await stat(input)).isDirectory();
-    if ((options.map && options.format !== 'css') || (bulk && !options.map)) {
+    if ((options.map && format !== 'css') || (bulk && !options.map)) {
       throw new ContractError('INVALID_INPUT', bulk
         ? 'A generation directory requires --format css with --map.' : 'Provide --map with --format css.');
     }
-    const design = options.format === 'design';
+    const design = format === 'design';
     if (options.integration && !options.map && !design) {
       throw new ContractError('INVALID_INPUT', 'Use --integration only with --map or --format design.');
     }
@@ -446,9 +556,9 @@ program.command('export <input>')
         process.exitCode = 3;
         return;
       }
-      await writeArtifacts(options.out, artifacts, { force: options.force === true, directory: true, cssOnly: true, skillRoot });
-      report(options.json, { path: options.out, format: options.format, exports },
-        [`Wrote ${exports.length} files to ${options.out}`, ...exports.flatMap(({ file, reviews }) => [file, ...describe(reviews)])].join('\n'));
+      await writeArtifacts(out, artifacts, { force: options.force === true, directory: true, cssOnly: true, skillRoot });
+      report(options.json, { path: out, format, exports },
+        [`Wrote ${exports.length} files to ${out}`, ...exports.flatMap(({ file, reviews }) => [file, ...describe(reviews)])].join('\n'));
       return;
     }
     const theme = await readTheme(input);
@@ -456,11 +566,11 @@ program.command('export <input>')
     const project = design && profile
       ? ('pairId' in theme ? [theme.dark, theme.light] : [theme]).map((side) => inspectProjectPalette(side, profile)) : undefined;
     const data = mapped?.css ?? ('pairId' in theme
-      ? (options.format === 'design' ? renderPairDesign(theme, project) : exportThemePair(theme, options.format))
-      : (options.format === 'design' ? renderDesign(theme, undefined, project) : exportPalette(theme, options.format)));
-    await writeArtifacts(options.out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
-    report(options.json, { path: options.out, format: options.format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
-      [`Wrote ${options.out}`, ...describe(mapped?.reviews ?? [])].join('\n'));
+      ? (format === 'design' ? renderPairDesign(theme, project) : exportThemePair(theme, format))
+      : (format === 'design' ? renderDesign(theme, undefined, project) : exportPalette(theme, format)));
+    await writeArtifacts(out, new Map([['output', data]]), { force: options.force === true, directory: false, skillRoot });
+    report(options.json, { path: out, format, id: 'pairId' in theme ? theme.pairId : theme.id, mapping: mapped?.reviews },
+      [`Wrote ${out}`, ...describe(mapped?.reviews ?? [])].join('\n'));
   });
 
 program.command('preview <input>')
@@ -540,7 +650,7 @@ try {
 } catch (error) {
   if (error instanceof CommanderError) process.exitCode = error.exitCode === 0 ? 0 : 2;
   else if (error instanceof ContractError || (error instanceof Error && error.name === 'ZodError')) {
-    console.error(`${error instanceof ContractError ? error.code : 'INVALID_INPUT'}: ${error.message}`);
+    console.error(printable(`${error instanceof ContractError ? error.code : 'INVALID_INPUT'}: ${error.message}`));
     // 找不到色值多半是寫法不支援，附上原因才知道要改哪裡。
     if (error instanceof ProjectCssError && error.skipped.length) console.error(describeSkips(error.skipped, 5).join('\n'));
     process.exitCode = error instanceof ContractError && error.code === 'VALIDATION_FAILED' ? 3 : 2;
