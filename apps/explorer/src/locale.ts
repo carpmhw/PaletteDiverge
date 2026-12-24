@@ -548,7 +548,7 @@ const zh = {
   'Color function, calculation or var() with a fallback': '色彩函數、運算或帶預設值的 var()',
   'External resource, not loaded': '外部資源，未載入',
   'Not a supported color value': '不是支援的色值',
-  'Unclosed or unrecognized syntax': '未關閉或無法辨識的語法',
+  'Invalid or unclosed syntax. An invalid selector drops its whole rule': '語法無效或未關閉；選擇器無效時，整條規則都不採用',
   'Refers to a variable that is not defined': '引用的變數未定義',
   'Refers to a variable defined only in another scope': '引用的變數只在其他作用域定義',
   'Refers to a name with several different values': '引用的名稱有多個不同值',

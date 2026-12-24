@@ -78,6 +78,21 @@ describe('audit 命令', () => {
     expect(run('audit', 'fill.css', '--map', 'fill.json').stdout).toMatch(/^ {2}dark accent \/ background \(default\) #ffffff80 on #ffffff 1\.00 < 3$/m);
   }, cliTimeout);
 
+  test('只有無效規則，或審閱清單仍指向失效宣告時回 2', () => {
+    write('invalid.css', '.dark, {--text:#ffffff}\n.dark, :unknown {--text:#ffffff}');
+    const listing = run('audit', 'invalid.css', '--json');
+    expect(listing.status).toBe(2);
+    expect(listing.stdout).toBe('');
+    expect(listing.stderr).toMatch(/No supported color variables[\s\S]+line 1: syntax[\s\S]+line 1 --text: syntax[\s\S]+line 2: syntax/);
+    write('partly.css', '.dark, {--text:#ffffff}\n.dark{--background:#000000;--copy:var(--text)}');
+    const { review } = inventoryProjectCss(readFileSync(join(directory, 'partly.css')));
+    write('partly.json', { ...review, entries: [{ line: 1, column: 9, scope: '.dark', name: '--text', mode: 'dark', role: 'text' }, ...review.entries] });
+    const stale = run('audit', 'partly.css', '--map', 'partly.json', '--json');
+    expect(stale.status).toBe(2);
+    expect(stale.stdout).toBe('');
+    expect(stale.stderr).toMatch(/Line 1: --text \(\.dark\) is not in the CSS\. List the variables again/);
+  }, cliTimeout);
+
   test('沒有已知失敗回 0，未驗證另計', () => {
     write('pass.css', '.dark{--background:#000000;--text:#ffffff}');
     write('pass.json', inventoryProjectCss(readFileSync(join(directory, 'pass.css'))).review);

@@ -88,6 +88,44 @@ describe('語法切分與行號', () => {
     }
   });
 
+  test('清單有空成員或無效偽類時排除整條規則，標出選擇器與宣告的位置，後續規則不受影響', () => {
+    for (const selector of ['.dark,', ',.dark', '.dark,,:root', '.dark, /* 空 */ ,:root', ',', '.dark, :unknown', '.dark, ::unknown', '.dark:unknown', '.dark, .card:nth-child', '.dark, .a:hover:first']) {
+      const css = `${ok}${selector} {\n  --text:#ffffff;\n}\n.dark{--background:#000000;--copy:var(--text)}`;
+      expect(brief(css), selector).toEqual([[1, ':root', '--ok', '#010203'], [5, '.dark', '--background', '#000000']]);
+      // 規則已失效，引用它的變數等於未定義，而不是定義在其他作用域。
+      expect(skips(css), selector).toEqual([[2, 'syntax', undefined], [3, 'syntax', '--text'], [5, 'undefined', '--copy']]);
+    }
+    expect(skips(`${ok}{--a:#112233}`)).toEqual([[2, 'syntax', undefined], [2, 'syntax', '--a']]);
+    expect(read(`${ok}.dark,\n:unknown{--a:#112233}`).skipped[0]).toMatchObject({ line: 2, column: 1, excerpt: '.dark, :unknown' });
+    expect(failure(new TextEncoder().encode('.dark, {--text:#ffffff}')).skipped.map(({ reason }) => reason)).toEqual(['syntax', 'syntax']);
+  });
+
+  test('合法但不支援的成員只略過自己，保留清單中支援的作用域', () => {
+    for (const other of ['.card', 'section > a', '.a ~ .b + #c', '*', '*|a', '&.x', '[title="a, b"]', "[title='}, :unknown' i]", '[data-x]', '[lang|=en]', '.sm\\:x', '.\\32 xl\\:x', '.a\\,b',
+      ':host', '.a:HOVER::before', '.a:before', 'input:user-invalid', '::-webkit-scrollbar', '::selection', 'video:buffering', ':volume-locked', ':active-view-transition', '.主題', '.--x', '/* a, b */ .a /* :unknown */']) {
+      expect(brief(`:root, ${other} {--a:#112233}`), other).toEqual([[1, ':root', '--a', '#112233']]);
+      expect(skips(`:root, ${other} {--a:#112233}`), other).toEqual([[1, 'selector', undefined]]);
+    }
+  });
+
+  test('無法可靠判定的選擇器保守略過整條規則，但不說成語法錯誤', () => {
+    for (const other of ['.1x', '#1', '.a >', '> .a', 'a||b', '[x=1]', '::before .x', '50%', '::-moz-selection', ':--custom', ':is(.a, .b)', ':unknown(.a, .b)', '#b/**/*', '.a /* , */ .b',
+      '::checkmark', 'select::picker-icon', ':target-current', ':past', ':heading', '::spelling-error', ':-webkit-full-screen', '[x=a s]', ':\\68over']) {
+      expect(brief(`${ok}.dark, ${other} {--a:#112233}`), other).toHaveLength(1);
+      expect(skips(`${ok}.dark, ${other} {--a:#112233}`), other).toEqual([[2, 'selector', '--a']]);
+    }
+    // 函式內的逗號不拆；函式外的空成員仍判為無效。
+    expect(skips(`${ok}.dark, :is(.a, .b), {--a:#112233}`)).toEqual([[2, 'syntax', undefined], [2, 'syntax', '--a']]);
+  });
+
+  test('大量跳脫、引號與逗號的選擇器以線性時間處理', () => {
+    const started = performance.now();
+    for (const selector of [`.${'\\abcdef'.repeat(30_000)}!`, `[x${' '.repeat(200_000)}!]`, '.a,'.repeat(80_000), `[${'"'.repeat(100_001)}]`, `.${'a'.repeat(200_000)}!`, '.a '.repeat(80_000), ':hover'.repeat(40_000)]) {
+      expect(brief(`${ok}.dark,${selector}{--a:#112233}`).length).toBeGreaterThan(0);
+    }
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
   test('條件規則、巢狀規則與一般屬性只回報，不當成變數', () => {
     const css = `${ok}@media (prefers-color-scheme: dark) {
   :root { --a: #112233; }

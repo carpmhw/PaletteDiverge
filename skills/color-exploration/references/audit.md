@@ -32,6 +32,16 @@ The first command returns `source.sha256`, `entries`, `skipped` and a draft `rev
 
 Supported: UTF-8 up to 256 KiB; custom properties in top-level `:root`, `.dark`, `:root.dark`, `[data-theme="dark|light"]` and `:root[data-theme="dark|light"]`; values that are 6 or 8 digit HEX, or a plain `var(--name)` defined in the same scope. Everything else is listed in `skipped` with a reason (`selector`, `at-rule`, `property`, `format`, `function`, `external`, `value`, `syntax`, `undefined`, `cross-scope`, `ambiguous`, `cycle`, `unresolved`). The cascade is not evaluated.
 
+A browser drops a whole rule when any selector in its list is invalid, so the audit does too:
+
+| Selector list | Result |
+| --- | --- |
+| `:root, .card { … }` | `:root` is kept; `.card` is listed as `selector` |
+| `.dark, { … }` or `.dark, :unknown { … }` | The rule is dropped; the selector and its variables are listed as `syntax`, and references to them count as undefined |
+| `.dark, :is(.a, .b) { … }` and other forms it cannot judge reliably | The rule is skipped as `selector` |
+
+If a reviewed map still names a variable from a dropped rule, the audit exits 2 and asks for a new listing.
+
 ## 2. Read the report
 
 - `sides.<mode>.checks`: measured pairs with composited layers, ratio, threshold and result, covering default, hover, active, selected and focus. `enhanced` separately says whether text reaches 7:1, or 4.5:1 for explicitly large text; it does not change `pass`.

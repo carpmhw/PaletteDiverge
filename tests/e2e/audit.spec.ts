@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { readProjectCss } from '../../packages/palette-schema/src/project-css.ts';
 import type { AuditReport } from '../../packages/palette-schema/src/project-audit.ts';
 import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
 
@@ -186,6 +187,65 @@ test('半透明主色以指定的底層檢查：白底上看不見的填色列�
   await expect(results(dialog).getByText('accentHover / surfaceRaised (hover): missing surfaceRaised')).toBeVisible();
   const { summary, sides } = await expectCliReport(page, dialog, path, 3);
   expect(summary).toMatchObject({ failed: 1, unverified: sides.dark!.unverified.length });
+});
+
+test('健檢清單只採用 Chromium 也採用的宣告，無效規則不產生虛假的 21:1', async ({ page }) => {
+  await page.goto('/');
+  // 每個測例都接上一條有效規則；--text 是否生效以瀏覽器的計算值為準。
+  const cases = ['.dark,', ',.dark', '.dark,,:root', '.dark, :unknown', '.dark, ::unknown', '.dark, .a:nth-child', '.dark, .card', '.dark, [title="a, :unknown,"]', '.dark, .a:hover::before',
+    ':host, .dark', '.dark, .sm\\:x', '.dark /* , */, section > a', '};.dark', '.dark, .1x', '.dark, a >', '.dark, *'];
+  for (const selector of cases) {
+    const source = `:root{--ok:#010203}\n${selector} {--text:#ffffff}\n.dark{--background:#000000;--copy:var(--text)}`;
+    const computed = await page.evaluate((source) => {
+      const frame = document.createElement('iframe');
+      document.body.append(frame);
+      const view = frame.contentDocument!;
+      view.documentElement.className = 'dark';
+      const style = view.createElement('style');
+      style.textContent = source;
+      view.head.append(style);
+      const read = (name: string) => frame.contentWindow!.getComputedStyle(view.documentElement).getPropertyValue(name).trim();
+      const values = { text: read('--text'), copy: read('--copy'), background: read('--background') };
+      frame.remove();
+      return values;
+    }, source);
+    const { entries } = readProjectCss(new TextEncoder().encode(source));
+    const listed = (name: string) => entries.find((entry) => entry.name === name && entry.scope !== ':root')?.hex ?? '';
+    expect({ text: listed('--text'), copy: listed('--copy'), background: listed('--background') }, selector).toEqual(computed);
+  }
+
+  // 逐一核對偽類與偽元素名稱：採用的規則瀏覽器也必須採用；標為語法錯誤的，瀏覽器也必須捨棄。
+  const names = [...`active active-view-transition any-link autofill buffering checked default defined disabled empty enabled first-child focus focus-visible focus-within fullscreen host hover in-range
+    indeterminate invalid last-child link modal muted only-child open optional out-of-range paused picture-in-picture placeholder-shown playing popover-open read-only read-write required root scope seeking
+    stalled target user-invalid user-valid valid visited volume-locked -webkit-autofill current past future target-current has-slotted -webkit-full-screen unknown first nth-child not is lang left`.split(/\s+/).map((name) => `:${name}`),
+  ...`before after first-line first-letter selection placeholder marker backdrop file-selector-button cue target-text details-content view-transition -webkit-scrollbar
+    checkmark picker-icon scroll-marker column search-text spelling-error -moz-selection unknown part slotted`.split(/\s+/).map((name) => `::${name}`), ':selection', ':marker', '[x=a i]', '[x=a s]', '&'];
+  const accepted = await page.evaluate((names) => names.map((name) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`.dark, ${name} {--a:#112233}`);
+    return sheet.cssRules.length === 1;
+  }), names);
+  for (const [index, name] of names.entries()) {
+    const { entries, skipped } = readProjectCss(new TextEncoder().encode(`:root{--ok:#010203}\n.dark, ${name} {--a:#112233}`));
+    if (entries.length > 1) expect(accepted[index], `採用 ${name}`).toBe(true);
+    if (skipped[0]?.reason === 'syntax') expect(accepted[index], `語法錯誤 ${name}`).toBe(false);
+  }
+
+  // 失效的文字不進入審閱；沒有文字可比對時不會顯示通過。
+  const dialog = await openReview(page, css('dropped.css', '.dark, {--text:#ffffff}\n.dark{--background:#000000;--copy:var(--text)}'));
+  await expect(dialog.getByText('1 color variables · 3 skipped')).toBeVisible();
+  await dialog.getByText('Skipped sources (3)').click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Line 1 --text' })).toContainText('An invalid selector drops its whole rule');
+  await run(dialog).click();
+  await expect(results(dialog).getByText(/^No color pair could be checked\./)).toBeVisible();
+  await expect(results(dialog).getByText('21.00')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  // 只有無效規則的檔案說明原因，並保留原本的審閱。
+  await page.getByLabel('Audit project CSS').setInputFiles(css('invalid.css', '.dark, :unknown {--text:#ffffff}'));
+  await expect(page.getByRole('alert').filter({ hasText: 'No supported color variables were found. Line 1: Invalid or unclosed syntax.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue review' }).click();
+  await expect(dialog.getByLabel('Mode for line 2 --background in .dark')).toHaveValue('dark');
+  await expect(results(dialog)).toBeVisible();
 });
 
 test('底層互相疊放與 Worker 載入失敗都顯示原因並保留審閱', async ({ page }) => {

@@ -13,7 +13,8 @@ export const projectCssScopes = [
 ] as const;
 export type ProjectCssScope = typeof projectCssScopes[number];
 // selector／at-rule：不在支援的作用域；property：一般屬性內的 HEX；format：HEX 位數不符或混有其他內容；
-// function：色彩函數、運算或帶預設值的 var()；external：外部資源；value：其他值；syntax：未關閉或無法辨識的語法；
+// function：色彩函數、運算或帶預設值的 var()；external：外部資源；value：其他值；
+// syntax：未關閉或無法辨識的語法，以及因選擇器清單無效而被瀏覽器整條捨棄的規則；
 // 其餘五項為引用無法解析的原因，unresolved 表示引用對象本身不是支援的色值。
 export const projectCssSkipReasons = [
   'selector', 'at-rule', 'property', 'format', 'function', 'external', 'value', 'syntax',
@@ -40,7 +41,7 @@ export class ProjectCssError extends ContractError {
 }
 
 type Declaration = { at: number; scope: ProjectCssScope; name: string; value: string; hex?: string; target?: string };
-type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' };
+type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' | 'syntax' };
 
 // 註解、字串、未加引號的 url() 與跳脫字元；依此順序一次掃過，才不會把字串裡的 /* 當成註解。
 const lexical = /\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r\f]*)*"?|'[^'\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^'\\\n\r\f]*)*'?|(?<![\w-])url\(\s*(?!["'\s])[^)\\]*(?:\\[\s\S][^)\\]*)*\)?|\\[\s\S]/gi;
@@ -58,6 +59,46 @@ function trimCss(value: string) {
   while (from < to && isSpace(value[from])) from += 1;
   while (to > from && isSpace(value[to - 1])) to -= 1;
   return value.slice(from, to);
+}
+
+// 不帶參數的偽類與偽元素，以 Chromium 160 與 Firefox 162 實測。清單中只要有一個無效，瀏覽器就捨棄整條規則，因此必須分辨未知名稱。
+const pseudoClasses = new Set(`active active-view-transition any-link autofill buffering checked default defined disabled empty enabled first-child first-of-type focus focus-visible
+  focus-within fullscreen host hover in-range indeterminate invalid last-child last-of-type link modal muted only-child only-of-type open optional out-of-range paused
+  picture-in-picture placeholder-shown playing popover-open read-only read-write required root scope seeking stalled target user-invalid user-valid valid visited volume-locked
+  -webkit-autofill`.split(/\s+/));
+const legacyElements = new Set(['before', 'after', 'first-line', 'first-letter']);
+const pseudoElements = new Set([...legacyElements, ...'selection placeholder marker backdrop file-selector-button cue target-text details-content view-transition'.split(' ')]);
+// 只有部分瀏覽器接受，或已列入標準但尚未普及的名稱：規則是否生效因瀏覽器而異，保守略過，不能說成語法錯誤。
+const unevenPseudos = new Set(`blank corner-present current decrement double-button end future has-slotted heading horizontal increment interest-source interest-target local-link no-button
+  past single-button start target-after target-before target-current vertical window-inactive xr-overlay
+  checkmark column grammar-error interest-button picker-icon scroll-marker scroll-marker-group search-text slider-fill slider-thumb slider-track spelling-error`.split(/\s+/));
+// 依序為：組合符、類型或通用選擇器、類別／ID／巢狀符號、屬性、偽類或偽元素。先把跳脫與字串換成固定內容，識別字才不會有多種切法；
+// 跳脫換成底線，標準偽類名稱都不含底線，因此可看出名稱曾經跳脫。屬性的 s 旗標只有部分瀏覽器支援，不採信。
+const selectorEscapes = /"(?:[^"\\\n\r\f]|\\[\s\S])*"|'(?:[^'\\\n\r\f]|\\[\s\S])*'|\\(?:[\da-f]{1,6}(?:\r\n|[ \t\n\r\f])?|[^\da-f\n\r\f])/gi;
+const selectorToken = new RegExp(String.raw`(W*[>+~]W*|W+)|((?:\*\|)?(?:I|\*))|([.#]I|&)|(\[W*IW*(?:[~|^$*]?=W*(?:I|"")W*(?:iW*)?)?\])|(::?)(I)`
+  .replaceAll('W', String.raw`[ \t\n\r\f]`).replaceAll('I', String.raw`(?:--|-?[a-z_\u0080-\uffff])[\w\u0080-\uffff-]*`), 'iy');
+
+// 判定清單中的一個選擇器會不會讓整條規則失效。只有空成員與未知偽類能確定是語法錯誤；
+// 其他對不上文法的寫法（含括號函式、各瀏覽器不一的前綴）無法可靠判定，回報 selector 讓呼叫端保守略過。
+function selectorProblem(selector: string): 'syntax' | 'selector' | undefined {
+  if (!selector) return 'syntax';
+  const source = selector.replace(selectorEscapes, (match) => match.startsWith('\\') ? '_' : '""');
+  let state: 'start' | 'compound' | 'element' = 'start';
+  selectorToken.lastIndex = 0;
+  while (selectorToken.lastIndex < source.length) {
+    const match = selectorToken.exec(source);
+    // 偽元素之後能接什麼各瀏覽器不一，一律不猜。
+    if (!match || state === 'element') return 'selector';
+    const [, combinator, type, , , colons, pseudo] = match;
+    if (combinator ? state === 'start' : type && state !== 'start') return 'selector';
+    state = combinator ? 'start' : 'compound';
+    if (!pseudo) continue;
+    if (source[selectorToken.lastIndex] === '(') return 'selector';
+    const name = pseudo.toLowerCase();
+    if (colons === '::' ? pseudoElements.has(name) || name.startsWith('-webkit-') : legacyElements.has(name)) state = 'element';
+    else if (colons === '::' || !pseudoClasses.has(name)) return name.startsWith('-') || unevenPseudos.has(name) || name.includes('_') ? 'selector' : 'syntax';
+  }
+  return state === 'start' ? 'selector' : undefined;
 }
 
 // 單一選擇器須完全符合支援的寫法；後代、群組函式與其他類別都不猜測其模式。
@@ -184,7 +225,8 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
       return;
     }
     if (block.reason) {
-      outside.add(name);
+      // 被瀏覽器捨棄的規則等於沒有定義過這個名稱。
+      if (block.reason !== 'syntax') outside.add(name);
       skip(at, block.reason, source, { name });
       return;
     }
@@ -212,16 +254,35 @@ export function readProjectCss(input: Uint8Array): ProjectCssDocument {
       blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector') });
       return;
     }
-    // 函式內的逗號不是清單分隔，含括號的選擇器整段視為不支援；字串內的逗號已由 mask 遮住。
+    // 函式與屬性內的逗號不是清單分隔；字串內的逗號已由 mask 遮住。
     const selectors: string[] = [];
+    const problems: ReturnType<typeof selectorProblem>[] = [];
     let cursor = at;
-    if (!mask.slice(at, to).includes('(')) {
-      for (const { index } of mask.slice(at, to).matchAll(/,/g)) {
-        selectors.push(trimCss(clean.slice(cursor, at + index)));
-        cursor = at + index + 1;
-      }
+    let depth = 0;
+    // 註解已換成空白，夾在選擇器中間時會被誤認為後代組合符；這種寫法不猜，頭尾的註解則不影響。
+    const add = (end: number) => {
+      const selector = trimCss(clean.slice(cursor, end));
+      const from = trimmedStart(cursor, end);
+      selectors.push(selector);
+      problems.push(text.slice(from, from + selector.length) === selector ? selectorProblem(selector) : 'selector');
+      cursor = end + 1;
+    };
+    for (const { 0: char, index } of mask.slice(at, to).matchAll(/[()[\],]/g)) {
+      if (char === ',') {
+        if (!depth) add(at + index);
+      } else depth += closers[char] ? 1 : -1;
     }
-    selectors.push(trimCss(clean.slice(cursor, to)));
+    add(to);
+    // 先判定整條規則是否有效，才挑出支援的作用域；否則會採信瀏覽器已捨棄的宣告。
+    if (problems.includes('syntax')) {
+      skip(at, 'syntax', prelude);
+      blocks.push({ at, scopes: [], reason: 'syntax' });
+      return;
+    }
+    if (problems.includes('selector')) {
+      blocks.push({ at, scopes: [], reason: 'selector' });
+      return;
+    }
     const scopes = selectors.map(scopeOf);
     const supported = [...new Set(scopes.filter((scope) => scope !== undefined))];
     blocks.push({ at, scopes: supported, ...(!supported.length && { reason: 'selector' as const }) });

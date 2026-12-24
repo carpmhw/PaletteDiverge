@@ -53,6 +53,18 @@ describe('清單與審閱', () => {
     reject({ ...approved, entries: [{ ...approved.entries[0], role: 'nope' }] }, /role/);
   });
 
+  test('無效清單的規則不進入健檢：不產生虛假的 21:1，指向它的舊審閱清單被拒絕', () => {
+    for (const selector of ['.dark, ', '.dark, :unknown ']) {
+      const css = `${selector}{--text:#ffffff}\n.dark{--background:#000000;--copy:var(--text)}`;
+      const report = audit(css);
+      expect(names(report.sides.dark!.colors)).toEqual(['--background']);
+      expect(report.summary).toMatchObject({ outcome: 'nothing-checked', checked: 0, complete: false });
+      const old = review(css);
+      old.entries.unshift({ line: 1, column: selector.length + 2, scope: '.dark', name: '--text', mode: 'dark', role: 'text' });
+      expect(() => auditProjectCss(bytes(css), old)).toThrow(/Line 1: --text \(\.dark\) is not in the CSS\. List the variables again/);
+    }
+  });
+
   test('同模式同角色的不同值須先解決；同值可並存', () => {
     const css = ':root{--text:#ffffff;--ink:#eeeeee;--foreground:#ffffff}';
     expect(() => audit(css)).toThrow(/dark text.*--text.*--ink|dark text.*--ink.*--text/);
@@ -256,6 +268,8 @@ describe('對比與互動狀態', () => {
     const choices = Object.fromEntries(tokenRoles.map((role) => [`--${role}`, { mode: 'both' as const, role }]));
     expect(audit(css, choices).summary).toMatchObject({ unverified: 0, unmapped: 0, missingCounterparts: 0, skipped: 1, complete: true });
     expect(audit(`${css}\n.card{--x:#ff0000}`, choices).summary.complete).toBe(false);
+    // 只有版面、沒有顏色的規則不影響完整度，即使選擇器只有部分瀏覽器支援。
+    expect(audit(`${css}\nselect::picker-icon{padding:0}video:buffering{opacity:1}`, choices).summary.complete).toBe(true);
   });
 });
 

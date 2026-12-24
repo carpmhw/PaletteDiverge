@@ -28,7 +28,7 @@ const skipLabels: Record<ProjectCssSkipReason, string> = {
   function: 'Color function, calculation or var() with a fallback',
   external: 'External resource, not loaded',
   value: 'Not a supported color value',
-  syntax: 'Unclosed or unrecognized syntax',
+  syntax: 'Invalid or unclosed syntax. An invalid selector drops its whole rule',
   undefined: 'Refers to a variable that is not defined',
   'cross-scope': 'Refers to a variable defined only in another scope',
   ambiguous: 'Refers to a name with several different values',
