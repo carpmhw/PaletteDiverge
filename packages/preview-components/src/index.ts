@@ -1,6 +1,6 @@
 import { cssVariables, exportMappedCss } from '@palettediverge/palette-export';
-import { adminRolesFor, componentChecks, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
-import type { CandidateSummary, ComponentCheck, VisionMode } from '@palettediverge/color-engine';
+import { adminRolesFor, componentChecks, contrastUsage, enhancedText, findProjectOutcome, formatRatio, hasProfileAdminRoles, simulateHex, simulateVision } from '@palettediverge/color-engine';
+import type { CandidateSummary, ComponentCheck, VisionHint, VisionMode } from '@palettediverge/color-engine';
 import { ContractError, adminRoles, lightPreviewCanvas, previewCanvas } from '@palettediverge/palette-schema';
 import type { CssMapping, IntegrationProfile, Palette, ProjectPalette, ThemePair } from '@palettediverge/palette-schema';
 
@@ -30,7 +30,7 @@ export const previewTemplates = {
 export type PreviewTemplate = keyof typeof previewTemplates;
 // customTemplate 須先經 parseCustomTemplate 檢查；只在離線 review 版面生效。
 // templateWidth 是自訂範本看到的視窗寬度（CSS px），範圍由呼叫端驗證；沒有自訂範本時不影響輸出。
-type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; titles?: readonly string[]; customTemplate?: string; templateWidth?: number };
+type PreviewOptions = { template?: PreviewTemplate; vision?: VisionMode; enhanced?: boolean; summaries?: readonly CandidateSummary[]; project?: readonly ProjectPalette[]; layout?: 'grid' | 'review'; mapping?: CssMapping; profile?: IntegrationProfile; numbers?: readonly number[]; titles?: readonly string[]; customTemplate?: string; templateWidth?: number };
 
 // 依文件位置排序的禁止項；外部網址只看 src、href 與 url( 的開頭，data: 與 # 錨點不受影響。
 const templateRules = [
@@ -257,7 +257,7 @@ export function adminThemeSummary(themes: readonly (Palette | ThemePair)[], proj
 function sample(palette: Palette, index: number, template: PreviewTemplate, vision: VisionMode, project?: ProjectPalette,
   derived?: ReturnType<typeof adminRolesFor>['derivedTokens']): string {
   const data = previewTemplates[template];
-  const display = simulateVision(palette.tokens, vision, palette.mode);
+  const display = simulateVision(palette.tokens, vision, palette.mode, derived);
   const sections = {
     chart: `<figure class="raised"><figcaption>${data.chart}</figcaption>
           <div class="bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -275,10 +275,14 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
           </table>
         </div>`,
   };
-  const hints = display.similar.map((roles) => roles.map((role) => data.categories[Number(role.slice(-1)) - 1]).join(' / '));
-  const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} simulation. `
+  // 圖表以分類名稱、狀態以角色名稱列出，附距離供比較。
+  const similar = (group: VisionHint['group']) => display.hints.filter((hint) => hint.group === group).map(({ roles, distance }) =>
+    `${roles.map((role) => group === 'chart' ? data.categories[Number(role.slice(-1)) - 1] : role[0].toUpperCase() + role.slice(1)).join(' / ')} (${distance.toFixed(3)})`).join('; ');
+  const [charts, statuses] = [similar('chart'), similar('status')];
+  const hint = vision === 'original' ? '' : `<p class="vision-hint">${vision} ${vision === 'grayscale' ? 'view' : 'simulation'}. `
     + 'It is not diagnostic, does not guarantee color recognition, and does not change the contrast report.'
-    + (hints.length ? ` Similar chart categories: ${hints.join('; ')}.` : '') + '</p>\n';
+    + (charts && ` Similar chart categories: ${charts}.`)
+    + (statuses && ` Similar status colors: ${statuses}. Add text or an icon instead of relying on color alone.`) + '</p>\n';
   const derivedCss = derived ? adminRoles.map((role) => `; --${role}: ${simulateHex(derived[role], vision)}`).join('') : '';
   // 同一固定色在每個底色各有一列檢查；以名稱去重，Map 保留設定順序。
   const fixed = new Map(template === 'admin' ? project?.checks.flatMap(({ foreground, hex }) => hex ? [[foreground, hex] as const] : []) : []);
@@ -301,6 +305,19 @@ function sample(palette: Palette, index: number, template: PreviewTemplate, visi
       <form method="dialog"><button autofocus>Close</button></form>
     </dialog>
   </div>`;
+}
+
+// 加強文字另列一表，基本結果照抄原報告。對比取自未模擬的色值，切換檢視模式不會改變判定。
+function enhancedTable(palette: Palette): string {
+  const rows = palette.contrast.filter((check) => contrastUsage(check) === 'text').map((check) => ({ ...check, ...enhancedText(check.ratio) }));
+  return '<details class="report enhanced-text"><summary>Enhanced text contrast: '
+    + `${rows.filter(({ normal }) => normal).length} of ${rows.length} text pairs meet 7:1</summary>`
+    + '<div class="table-scroll" tabindex="0" role="region" aria-label="Enhanced text contrast"><table><caption>Large text means at least 24px, or 18.66px bold. Basic results are unchanged.</caption>'
+    + '<thead><tr><th scope="col">Pair</th><th scope="col">State</th><th scope="col">Ratio</th><th scope="col">Basic 4.5:1</th><th scope="col">Normal text</th><th scope="col">Large text</th></tr></thead><tbody>'
+    + rows.map(({ foreground, background, state, ratio, pass, normal, large }) =>
+      `<tr><th scope="row">${foreground} / ${background}</th><td>${state}</td><td>${formatRatio(ratio)}</td><td>${pass ? 'Pass' : 'Fail'}</td>`
+      + `<td>${normal ? 'Meets' : 'Below'} 7:1</td><td>${large ? 'Meets' : 'Below'} 4.5:1</td></tr>`).join('')
+    + '</tbody></table></div></details>';
 }
 
 // 以整個主題（配對含兩側）呼叫匯出器，審閱頁的可否匯出與 CLI export 一致；回傳順序與面板相同。
@@ -334,7 +351,7 @@ function mappedVariables(theme: Palette | ThemePair, mapping: CssMapping, profil
 // 自訂範本以無 script 的沙箱 iframe 取代內建範例；同源只為讓審閱頁讀取內容高度。未提供範本時輸出與原本位元相同。
 // 自訂範本固定以設計寬度渲染再等比縮小，窄欄與並排時仍看到專案的桌面版面；面板也因此不分欄。
 export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded = false, emptyMode?: Palette['mode'] | 'both',
-  { template = 'dashboard', vision = 'original', summaries, project, layout = 'grid', mapping, profile, numbers, titles, customTemplate, templateWidth = 1280 }: PreviewOptions = {}): string {
+  { template = 'dashboard', vision = 'original', enhanced = false, summaries, project, layout = 'grid', mapping, profile, numbers, titles, customTemplate, templateWidth = 1280 }: PreviewOptions = {}): string {
   const dual = emptyMode === 'both' || themes.some((theme) => 'pairId' in theme);
   const bareSample = embedded && !dual && themes.length === 1;
   const review = layout === 'review' && !embedded && themes.length > 0;
@@ -394,9 +411,10 @@ export function renderPreview(themes: readonly (Palette | ThemePair)[], embedded
       + (mapped[index]?.variables ?? []).map(({ name, hex }) => ` ${name}: ${simulateHex(hex, vision)};`).join('')
       + `}</style>${customTemplate}`;
     const heading = group !== undefined && (!embedded || themes.length > 1) ? `Theme pair ${numbers?.[group] ?? group + 1} · ${title}` : title;
-    const view = frameDoc
+    // 摘要放在範例上方，開啟後立即看得到；明細預設收合，不把範例推出視野。
+    const view = (enhanced ? enhancedTable(palette) : '') + (frameDoc
       ? `<div class="template-frame"><iframe width="${templateWidth}" title="${heading} template preview" sandbox="allow-same-origin" srcdoc="${frameDoc.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe></div>`
-      : sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens);
+      : sample(palette, index, template, vision, outcome, admin[index]?.derivedTokens));
     const content = details + view;
     if (bareSample) return content;
     const groupAttr = group === undefined ? '' : ` data-preview-group="${group}"`;

@@ -1,0 +1,284 @@
+import { suggestDesignRole } from './design-markdown.ts';
+import { ContractError } from './index.ts';
+import type { Mode, TokenRole } from './index.ts';
+
+// 專案 CSS 是未受信任資料：只切分語法並讀取自訂變數，不套用層疊、不執行、不跟隨 @import 或 url()。
+// 支援範圍：下列選擇器中的 `--name`，值為 6／8 位 HEX 或同作用域的單純 var(--name)；
+// 其餘自訂變數與含 HEX 的一般屬性都附原因列為略過，不靜默丟棄。
+export const projectCssLimit = 256 * 1024;
+
+// 作用域以正規化後的選擇器表示；:root 可能同時供兩種模式使用，模式留待使用者確認。
+export const projectCssScopes = [
+  ':root', '.dark', ':root.dark', '[data-theme="dark"]', '[data-theme="light"]', ':root[data-theme="dark"]', ':root[data-theme="light"]',
+] as const;
+export type ProjectCssScope = typeof projectCssScopes[number];
+// selector／at-rule：不在支援的作用域；property：一般屬性內的 HEX；format：HEX 位數不符或混有其他內容；
+// function：色彩函數、運算或帶預設值的 var()；external：外部資源；value：其他值；syntax：未關閉或無法辨識的語法；
+// 其餘五項為引用無法解析的原因，unresolved 表示引用對象本身不是支援的色值。
+export const projectCssSkipReasons = [
+  'selector', 'at-rule', 'property', 'format', 'function', 'external', 'value', 'syntax',
+  'undefined', 'cross-scope', 'ambiguous', 'cycle', 'unresolved',
+] as const;
+export type ProjectCssSkipReason = typeof projectCssSkipReasons[number];
+export type ProjectCssEntry = {
+  line: number; column: number; scope: ProjectCssScope; name: string; value: string; hex: string;
+  reference?: string; ambiguous?: true; mode?: Mode; role?: TokenRole;
+};
+export type ProjectCssSkip = { line: number; column: number; reason: ProjectCssSkipReason; name?: string; scope?: ProjectCssScope; excerpt: string };
+export type ProjectCssDocument = { entries: ProjectCssEntry[]; skipped: ProjectCssSkip[] };
+
+export class ProjectCssError extends ContractError {
+  readonly reason: 'too-large' | 'encoding' | 'no-colors';
+  readonly skipped: readonly ProjectCssSkip[];
+
+  // 找不到色值時一併帶回略過清單，使用者才知道是寫法不支援而不是檔案沒有顏色。
+  constructor(reason: ProjectCssError['reason'], message: string, skipped: readonly ProjectCssSkip[] = []) {
+    super('INVALID_INPUT', message);
+    this.reason = reason;
+    this.skipped = skipped;
+  }
+}
+
+type Declaration = { at: number; scope: ProjectCssScope; name: string; value: string; hex?: string; target?: string };
+type Block = { at: number; scopes: ProjectCssScope[]; reason?: 'selector' | 'at-rule' };
+
+// 註解、字串、未加引號的 url() 與跳脫字元；依此順序一次掃過，才不會把字串裡的 /* 當成註解。
+const lexical = /\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r\f]*)*"?|'[^'\\\n\r\f]*(?:\\(?:\r\n|[\s\S])[^'\\\n\r\f]*)*'?|(?<![\w-])url\(\s*(?!["'\s])[^)\\]*(?:\\[\s\S][^)\\]*)*\)?|\\[\s\S]/gi;
+const closers: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+// 比對遮蔽後的內容，字串裡提到的 url( 不算外部資源。
+const external = /(?<![\w-])(?:url\0|(?:url|src|(?:-webkit-)?image-set)\()/i;
+const nameSyntax = /^--(?:[\w-]|[^\p{ASCII}\p{Cc}])+$/u;
+
+const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\n' || char === '\r' || char === '\f';
+
+// 只略去 CSS 定義的空白；JS 的 trim 還會去掉 NBSP 與全形空白，但瀏覽器把它們當成內容，色值因此無效。
+// 逐字掃描而不用正規式，長串空白才不會變成平方時間。
+function trimCss(value: string) {
+  let [from, to] = [0, value.length];
+  while (from < to && isSpace(value[from])) from += 1;
+  while (to > from && isSpace(value[to - 1])) to -= 1;
+  return value.slice(from, to);
+}
+
+// 單一選擇器須完全符合支援的寫法；後代、群組函式與其他類別都不猜測其模式。
+function scopeOf(selector: string): ProjectCssScope | undefined {
+  const [, root = '', rest] = selector.match(/^(:root)?(.*)$/is)!;
+  const theme = rest.match(/^\[[ \t\n\r\f]*data-theme[ \t\n\r\f]*=[ \t\n\r\f]*(["']?)(dark|light)\1[ \t\n\r\f]*\]$/)?.[2];
+  const scope = `${root && ':root'}${theme ? `[data-theme="${theme}"]` : rest}`;
+  return projectCssScopes.find((entry) => entry === scope);
+}
+
+const scopeMode = (scope: ProjectCssScope): Mode | undefined => scope.includes('dark') ? 'dark' : scope.includes('light') ? 'light' : undefined;
+
+// 同一作用域內解析引用。以待解析數量逐步結算而不遞迴，長引用鏈不會溢位；結算不到的就是循環。
+function resolveScope(declarations: readonly Declaration[], definedElsewhere: (name: string) => boolean) {
+  const byName = Map.groupBy(declarations, ({ name }) => name);
+  const outcomes = new Map<string, { hex: string } | { reason: ProjectCssSkipReason }>();
+  const resolve = ({ hex, target }: Declaration): { hex: string } | { reason: ProjectCssSkipReason } => {
+    if (hex) return { hex };
+    if (!target) return { reason: 'unresolved' };
+    if (!byName.has(target)) return { reason: definedElsewhere(target) ? 'cross-scope' : 'undefined' };
+    return outcomes.get(target) ?? { reason: 'cycle' };
+  };
+  const pending = new Map<string, number>();
+  const dependents = new Map<string, string[]>();
+  for (const [name, group] of byName) {
+    const targets = group.flatMap(({ target }) => target && byName.has(target) ? [target] : []);
+    pending.set(name, targets.length);
+    for (const target of targets) {
+      const names = dependents.get(target);
+      if (names) names.push(name);
+      else dependents.set(target, [name]);
+    }
+  }
+  const ready = [...pending].filter(([, count]) => count === 0).map(([name]) => name);
+  for (let name = ready.pop(); name !== undefined; name = ready.pop()) {
+    const results = byName.get(name)!.map(resolve);
+    const failed = results.find((result) => 'reason' in result);
+    // 只有歧義往下傳遞原因；其他失敗對引用者而言都是「對象無法解析」。同名多值不推斷層疊後的勝者。
+    outcomes.set(name, failed ? { reason: 'reason' in failed && failed.reason === 'ambiguous' ? 'ambiguous' : 'unresolved' }
+      : new Set(results.map((result) => 'hex' in result && result.hex)).size > 1 ? { reason: 'ambiguous' } : results[0]);
+    for (const dependent of dependents.get(name) ?? []) {
+      const count = pending.get(dependent)! - 1;
+      pending.set(dependent, count);
+      if (count === 0) ready.push(dependent);
+    }
+  }
+  return { resolve, settled: (name: string) => 'hex' in (outcomes.get(name) ?? {}) };
+}
+
+// 先檢查大小與編碼，再切分語法；沒有任何支援的色值時丟出錯誤，不回傳空清單。
+export function readProjectCss(input: Uint8Array): ProjectCssDocument {
+  if (input.length > projectCssLimit) throw new ProjectCssError('too-large', 'The CSS file exceeds 256 KiB.');
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(input);
+  } catch {
+    throw new ProjectCssError('encoding', 'The CSS file is not valid UTF-8 text.');
+  }
+  const lineStarts = [0, ...Array.from(text.matchAll(/\r\n|[\r\n\f]/g), (match) => match.index + match[0].length)];
+  // 二分搜尋所在行；行與欄都從 1 起算，與編輯器一致。
+  const position = (at: number) => {
+    let [low, high] = [0, lineStarts.length - 1];
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (lineStarts[middle] <= at) low = middle;
+      else high = middle - 1;
+    }
+    return { line: low + 1, column: at - lineStarts[low] + 1 };
+  };
+  const skips: { at: number; skip: ProjectCssSkip }[] = [];
+  // 摘錄移除控制字元並截短，JSON 與終端輸出都不會帶出整段原文。
+  const skip = (at: number, reason: ProjectCssSkipReason, source: string, extra: Pick<ProjectCssSkip, 'name' | 'scope'> = {}) => skips.push({
+    at, skip: { ...position(at), reason, ...extra, excerpt: source.slice(0, 200).replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 80) },
+  });
+
+  // clean 去掉註解；mask 再以 NUL 遮住字串、url 內容與跳脫字元。三者等長，因此可共用位置：以 mask 找結構，從 clean 取內容。
+  const blank = (match: string) => match.replace(/[^\n\r\f]/g, ' ');
+  const clean = text.replace(lexical, (match, at: number) => {
+    const comment = match.startsWith('/*');
+    const closed = comment ? match.length > 3 && match.endsWith('*/')
+      : /^["']/.test(match) ? match.length > 1 && match.endsWith(match[0]) : match.startsWith('\\') || match.endsWith(')');
+    if (!closed) skip(at, 'syntax', match);
+    return comment ? blank(match) : match;
+  });
+  const mask = clean.replace(lexical, (match) => (/^url/i.test(match) ? 'url' : '').padEnd(match.length, '\0'));
+
+  const declarations: Declaration[] = [];
+  const blocks: Block[] = [];
+  const nested: { at: number; closer: string }[] = [];
+  let start = 0;
+  // 不支援的區塊裡也定義過的名稱：引用它們的變數是跨作用域，不是未定義。
+  const outside = new Set<string>();
+  // 略過開頭空白後的位置。
+  const trimmedStart = (from: number, to: number) => {
+    let at = from;
+    while (at < to && isSpace(clean[at])) at += 1;
+    return at;
+  };
+
+  // 處理以分號或區塊結尾結束的一段：匯入規則、一般屬性或自訂變數。
+  const statement = (from: number, to: number) => {
+    const at = trimmedStart(from, to);
+    const source = trimCss(clean.slice(at, to));
+    // 檔尾多出的分號或右括號之後沒有規則，不影響任何顏色；多出的右括號已另行標出。
+    if (/^[;} \t\n\r\f]*$/.test(source)) return;
+    if (source.startsWith('@')) {
+      if (/^@import\b/i.test(source)) skip(at, 'external', source);
+      return;
+    }
+    const block = blocks.at(-1);
+    const colon = source.indexOf(':');
+    if (!block || colon < 0) {
+      skip(at, 'syntax', source);
+      return;
+    }
+    const name = trimCss(source.slice(0, colon));
+    const masked = mask.slice(at + colon + 1, at + source.length);
+    if (!name.startsWith('--')) {
+      if (/#[\da-f]{3,8}(?![\w-])/i.test(masked)) skip(at, 'property', source, /^-?[a-z_][\w-]{0,79}$/i.test(name) ? { name } : {});
+      return;
+    }
+    if (!nameSyntax.test(name)) {
+      skip(at, 'syntax', source);
+      return;
+    }
+    if (block.reason) {
+      outside.add(name);
+      skip(at, block.reason, source, { name });
+      return;
+    }
+    const value = trimCss(source.slice(colon + 1));
+    // 從最後一個驚嘆號判斷，不以正規式回頭比對空白，長串空白才不會變成平方時間。
+    const bang = value.lastIndexOf('!');
+    const plain = bang >= 0 && /^![ \t\n\r\f]*important$/i.test(value.slice(bang)) ? trimCss(value.slice(0, bang)) : value;
+    const hex = plain.match(/^#(?:[\da-f]{6}|[\da-f]{8})$/i)?.[0].toLowerCase();
+    const target = plain.match(/^var\([ \t\n\r\f]*([^ \t\n\r\f]+)[ \t\n\r\f]*\)$/i)?.[1];
+    const reference = target && nameSyntax.test(target) ? target : undefined;
+    if (!hex && !reference) {
+      skip(at, external.test(masked) ? 'external' : masked.includes('(') ? 'function' : /#[\da-f]{3,8}(?![\w-])/i.test(masked) ? 'format' : 'value', source, { name });
+    }
+    for (const scope of block.scopes) {
+      declarations.push({ at, scope, name, value, ...(hex && { hex: hex.length === 9 && hex.endsWith('ff') ? hex.slice(0, 7) : hex }), ...(reference && { target: reference }) });
+    }
+  };
+
+  // 記下新區塊屬於哪些作用域；外層不支援時，內層一律沿用外層的原因。
+  const open = (from: number, to: number) => {
+    const at = trimmedStart(from, to);
+    const prelude = trimCss(clean.slice(at, to));
+    const parent = blocks.at(-1);
+    if (parent || prelude.startsWith('@')) {
+      blocks.push({ at, scopes: [], reason: parent?.reason ?? (prelude.startsWith('@') ? 'at-rule' : 'selector') });
+      return;
+    }
+    // 函式內的逗號不是清單分隔，含括號的選擇器整段視為不支援；字串內的逗號已由 mask 遮住。
+    const selectors: string[] = [];
+    let cursor = at;
+    if (!mask.slice(at, to).includes('(')) {
+      for (const { index } of mask.slice(at, to).matchAll(/,/g)) {
+        selectors.push(trimCss(clean.slice(cursor, at + index)));
+        cursor = at + index + 1;
+      }
+    }
+    selectors.push(trimCss(clean.slice(cursor, to)));
+    const scopes = selectors.map(scopeOf);
+    const supported = [...new Set(scopes.filter((scope) => scope !== undefined))];
+    blocks.push({ at, scopes: supported, ...(!supported.length && { reason: 'selector' as const }) });
+    if (supported.length && scopes.includes(undefined)) skip(at, 'selector', selectors.filter((_, index) => !scopes[index]).join(', '));
+  };
+
+  for (const { 0: char, index } of mask.matchAll(/[{}()[\];]/g)) {
+    if (nested.length) {
+      if (closers[char]) nested.push({ at: index, closer: closers[char] });
+      else if (char === nested.at(-1)!.closer) nested.pop();
+    } else if (char === '(' || char === '[') nested.push({ at: index, closer: closers[char] });
+    else if (char === ';') {
+      // 頂層只有 at-rule 以分號結束；其他分號屬於下一條規則的選擇器，瀏覽器會因此丟棄整條規則。
+      start = trimmedStart(start, index);
+      if (blocks.length || clean[start] === '@') {
+        statement(start, index);
+        start = index + 1;
+      }
+    } else if (char === '{') {
+      // 自訂變數的值可以含大括號，不能當成巢狀規則。
+      if (blocks.length && /^[ \t\n\r\f]*--[^:]*:/.test(mask.slice(start, index))) nested.push({ at: index, closer: '}' });
+      else {
+        open(start, index);
+        start = index + 1;
+      }
+    } else if (char === '}') {
+      if (blocks.length) {
+        statement(start, index);
+        blocks.pop();
+        start = index + 1;
+      } else skip(index, 'syntax', clean.slice(start, index + 1)); // 多出的右括號同樣併入下一條規則的選擇器。
+    }
+  }
+  // 依 CSS 規則在檔尾自動關閉，但要標出最外層未關閉的位置。
+  const unclosed = nested[0] ?? blocks[0];
+  if (unclosed) skip(unclosed.at, 'syntax', clean.slice(unclosed.at, unclosed.at + 200));
+  if (blocks.length || !unclosed) statement(start, clean.length);
+
+  const scopesByName = new Map<string, Set<ProjectCssScope>>();
+  for (const { name, scope } of declarations) scopesByName.set(name, (scopesByName.get(name) ?? new Set()).add(scope));
+  const resolvers = new Map([...Map.groupBy(declarations, ({ scope }) => scope)].map(([scope, group]) => [scope, resolveScope(group, (name) => scopesByName.has(name) || outside.has(name))]));
+  const entries = declarations.flatMap((declaration): ProjectCssEntry[] => {
+    const { at, scope, name, value, target } = declaration;
+    // 不支援的值已在切分時列出；這裡只保留它們，讓引用者得知對象無法解析。
+    if (!declaration.hex && !target) return [];
+    const { resolve, settled } = resolvers.get(scope)!;
+    const result = resolve(declaration);
+    if ('reason' in result) {
+      skip(at, result.reason, `${name}: ${value}`, { name, scope });
+      return [];
+    }
+    const mode = scopeMode(scope);
+    const role = suggestDesignRole(name.slice(2));
+    return [{ ...position(at), scope, name, value, hex: result.hex, ...(target && { reference: target }), ...(!settled(name) && { ambiguous: true as const }),
+      ...(mode && { mode }), ...(role && { role }) }];
+  });
+  const skipped = skips.sort((left, right) => left.at - right.at).map((entry) => entry.skip);
+  if (entries.length === 0) throw new ProjectCssError('no-colors', 'No supported color variables were found.', skipped);
+  return { entries, skipped };
+}

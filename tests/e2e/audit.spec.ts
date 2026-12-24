@@ -1,0 +1,223 @@
+import { spawnSync } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
+
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const siteCss = `${repo}examples/explorer/site.css`;
+const css = (name: string, buffer: string | Buffer) => ({ name, mimeType: 'text/css', buffer: Buffer.from(buffer) });
+
+// 記錄所有非同源請求並直接中止；健檢流程必須完全不連外。
+async function isolate(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL!).origin;
+  const external: string[] = [];
+  await page.route('**/*', (route) => {
+    if (route.request().url().startsWith(`${origin}/`)) return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  return external;
+}
+
+// 展開健檢區並選檔，回傳審閱對話框。
+async function openReview(page: Page, file: string | ReturnType<typeof css>) {
+  if (!await page.getByLabel('Audit project CSS').isVisible()) await page.getByText('CSS audit', { exact: true }).click();
+  // 真實操作時選檔欄位已有焦點；setInputFiles 不會聚焦，先補上才能核對關閉後的焦點。
+  await page.getByLabel('Audit project CSS').focus();
+  await page.getByLabel('Audit project CSS').setInputFiles(file);
+  const dialog = page.getByRole('dialog', { name: 'Review project colors' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+const setUnknown = (dialog: Locator, mode: string) => dialog.getByRole('group', { name: 'Set unknown modes' }).getByRole('button', { name: mode, exact: true }).click();
+const run = (dialog: Locator) => dialog.getByRole('button', { name: 'Run audit' });
+const results = (dialog: Locator) => dialog.getByRole('region', { name: 'Audit results', exact: true });
+
+// 按下載鈕並取回檔案內容。
+async function download(page: Page, button: Locator) {
+  const pending = page.waitForEvent('download');
+  await button.click();
+  return readFile(await (await pending).path(), 'utf8');
+}
+
+test('審閱後執行，下載的報告與 CLI 相同，全程不連外也不寫入儲存區', async ({ page }) => {
+  const external = await isolate(page);
+  await page.goto('/');
+  const dialog = await openReview(page, siteCss);
+  await expect(dialog.getByText('15 color variables · 2 skipped')).toBeVisible();
+  await expect(run(dialog)).toBeDisabled();
+  await expect(dialog.getByText('Line 3 --background: choose a mode.')).toBeVisible();
+  await expect(dialog.getByLabel('Role for line 3 --background in :root')).toHaveValue('background');
+  await expect(dialog.getByLabel('Mode for line 17 --background in [data-theme="dark"]')).toHaveValue('dark');
+  await dialog.getByText('Skipped sources (2)').click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Line 12 --overlay' })).toContainText('Color function, calculation or var() with a fallback');
+  await setUnknown(dialog, 'Light');
+
+  // 同模式同角色的不同值要先解決，錯誤指出兩個位置。
+  await dialog.getByLabel('Role for line 11 --card-tint in :root').selectOption('surface');
+  await expect(dialog.getByText('Line 11 --card-tint: conflicts with line 4 --surface.')).toBeVisible();
+  await expect(run(dialog)).toBeDisabled();
+  await dialog.getByLabel('Role for line 11 --card-tint in :root').selectOption('');
+  await dialog.getByLabel('Source (optional)').fill('brand/site.css');
+  await dialog.getByLabel('License (optional)').fill('MIT');
+  await run(dialog).click();
+
+  await expect(results(dialog).getByRole('heading', { name: 'Audit results' })).toBeFocused();
+  await expect(results(dialog).getByText('2 of 14 checked pairs fail. 28 pairs are unverified.')).toBeVisible();
+  await expect(results(dialog).getByText(/not a result for the whole site/)).toBeVisible();
+  const light = results(dialog).getByRole('region', { name: 'Light', exact: true });
+  await expect(light.getByRole('row').filter({ hasText: 'textMuted / background' })).toContainText('3.24');
+  await expect(light.getByRole('row').filter({ hasText: 'textMuted / background' })).toContainText('Fail');
+  await light.getByText('Similar colors (1)').click();
+  await expect(light.getByText(/--surface #f6f7f9 · line 11 --card-tint #f5f7f9/)).toBeVisible();
+  await light.getByText('Repeated values (2)').click();
+  await expect(light.getByRole('listitem').filter({ hasText: '--brand' }).first()).toContainText('share one definition');
+  await dialog.screenshot({ path: test.info().outputPath('audit-results.png') });
+
+  const report = await download(page, dialog.getByRole('button', { name: 'Download report' }));
+  const review = test.info().outputPath('review.json');
+  await writeFile(review, await download(page, dialog.getByRole('button', { name: 'Download review' })));
+  const cli = spawnSync(process.execPath, [`${repo}apps/cli/src/index.ts`, 'audit', siteCss, '--map', review, '--json'], { encoding: 'utf8' });
+  expect(cli.status).toBe(3);
+  // 對比值保留原始精度，瀏覽器與 Node 的末位可能不同；其餘內容與順序須逐字相同。
+  const settle = (json: string) => json.replace(/"ratio":([\d.]+)/g, (_, ratio) => `"ratio":${Number(ratio).toFixed(10)}`);
+  expect(settle(report)).toBe(settle(cli.stdout));
+  expect(external).toEqual([]);
+  expect(await page.evaluate(async () => [JSON.stringify(localStorage), JSON.stringify(sessionStorage), (await indexedDB.databases()).length])).toEqual(['{}', '{}', expect.any(Number)]);
+});
+
+test('讀取失敗只顯示原因，保留既有草稿、色票與比較勾選', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await page.getByRole('checkbox', { name: 'Compare candidate 1' }).check();
+  const dialog = await openReview(page, siteCss);
+  await dialog.getByLabel('Mode for line 3 --background in :root').selectOption('both');
+  // 關閉（含 Escape）保留草稿，焦點回到選檔欄位。
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel('Audit project CSS')).toBeFocused();
+  for (const [file, message] of [
+    [css('large.css', `:root{--a:#112233}${' '.repeat(256 * 1024)}`), 'The CSS file exceeds 256 KiB.'],
+    [css('latin.css', Buffer.from([0x3a, 0xff])), 'The CSS file is not valid UTF-8 text.'],
+    [css('none.css', ':root {\n  --a: rgb(1 2 3);\n}'), 'No supported color variables were found. Line 2 --a: Color function, calculation or var() with a fallback'],
+  ] as const) {
+    await page.getByLabel('Audit project CSS').setInputFiles(file);
+    await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(page.getByRole('checkbox', { name: 'Compare candidate 1' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /^Preview palette \d+$/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Continue review' }).click();
+  await expect(dialog.getByLabel('Mode for line 3 --background in :root')).toHaveValue('both');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Discard review' }).click();
+  await expect(page.getByRole('button', { name: 'Continue review' })).toHaveCount(0);
+  await expect(page.getByLabel('Audit project CSS')).toBeFocused();
+});
+
+test('取消後忽略晚到的回覆；修改審閱會撤下舊結果；Worker 失敗保留審閱', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  const dialog = await openReview(page, siteCss);
+  await setUnknown(dialog, 'Light');
+  await hold(page, 'audit');
+  await run(dialog).click();
+  await expectQueued(page, 'audit', 1);
+  await expect(dialog.getByRole('status').filter({ hasText: 'Auditing…' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel audit' }).click();
+  await expect(run(dialog)).toBeFocused();
+  await release(page, 'audit');
+  await expect(dialog.getByRole('status').filter({ hasText: 'Audit cancelled. Your review is unchanged.' })).toBeVisible();
+  await expect(results(dialog)).toHaveCount(0);
+
+  await run(dialog).click();
+  await expect(results(dialog)).toBeVisible();
+  await dialog.getByLabel('Mode for line 5 --text in :root').selectOption('ignore');
+  await expect(results(dialog)).toHaveCount(0);
+  await failNext(page, 'audit', true);
+  await run(dialog).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: 'The audit could not run.' })).toBeVisible();
+  await expect(dialog.getByLabel('Mode for line 5 --text in :root')).toHaveValue('ignore');
+  expect((await exchanges(page)).map(({ kind }) => kind)).toEqual(['audit', 'audit', 'audit']);
+});
+
+test('半透明色要求底層與畫布，補上後才判定', async ({ page }) => {
+  await page.goto('/');
+  const dialog = await openReview(page, css('glass.css', '.dark{--background:#101010cc;--surface:#ffffff20;--text:#ffffff;--badge:#ffffff80}'));
+  await run(dialog).click();
+  await expect(results(dialog).getByText(/^No color pair could be checked\./)).toBeVisible();
+  await results(dialog).getByText(/^Unverified pairs \(/).click();
+  await expect(results(dialog).getByText('text / surface (default): missing canvas')).toBeVisible();
+  await expect(results(dialog).getByText('Similarity not compared (3)')).toBeVisible();
+  await dialog.getByLabel('Dark page canvas').fill('#00000');
+  await expect(dialog.getByText('Enter each canvas as an opaque #RRGGBB color, or leave it blank.')).toBeVisible();
+  await expect(run(dialog)).toBeDisabled();
+  await dialog.getByLabel('Dark page canvas').fill('#000000');
+  await dialog.getByLabel('Layer beneath line 1 --badge in .dark').selectOption('surface');
+  await run(dialog).click();
+  await expect(results(dialog).getByText(/^0 of 2 checked pairs fail\./)).toBeVisible();
+  await expect(results(dialog).getByRole('row').filter({ hasText: 'text / surface' })).toContainText('surface → background → canvas');
+});
+
+test('底層互相疊放與 Worker 載入失敗都顯示原因並保留審閱', async ({ page }) => {
+  await page.goto('/');
+  const dialog = await openReview(page, css('loop.css', '.dark{--background:#10101080;--text:#FFFFFF}'));
+  // 原值與正規化後的 HEX 不同時一併列出。
+  await expect(dialog.getByRole('row').filter({ hasText: '--text' })).toContainText('#FFFFFF');
+  await dialog.getByLabel('Layer beneath line 1 --background in .dark').selectOption('background');
+  await run(dialog).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Dark: background is layered over itself. Change the layer beneath it.');
+  await dialog.getByLabel('Layer beneath line 1 --background in .dark').selectOption('');
+  await page.route('**/audit.worker*', (route) => route.abort());
+  await run(dialog).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: 'The audit could not run.' })).toBeVisible();
+  await expect(run(dialog)).toBeFocused();
+  await expect(dialog.getByLabel('Mode for line 1 --text in .dark')).toHaveValue('dark');
+});
+
+test('接近上限的檔案分頁顯示，可直接跳到待處理的變數', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  const variables = Array.from({ length: 12_000 }, (_, index) => `--v${index}:#${((index * 7919) % 0xffffff).toString(16).padStart(6, '0')};`);
+  variables[5_050] = '--text:#ffffff;';
+  variables[11_950] = '--ink:#eeeeee;';
+  const dialog = await openReview(page, css('large.css', `.dark{\n${variables.join('\n')}\n}`));
+  await expect(dialog.locator('tbody tr')).toHaveCount(100);
+  await expect(dialog.getByText('Rows 1–100 of 12000')).toBeVisible();
+  await expect(dialog.getByText('Line 11952 --ink: conflicts with line 5052 --text.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Go to line 11952' }).click();
+  await expect(dialog.getByLabel('Mode for line 11952 --ink in .dark')).toBeFocused();
+  await dialog.getByLabel('Mode for line 11952 --ink in .dark').selectOption('ignore');
+  await run(dialog).click();
+  await expect(results(dialog)).toBeVisible({ timeout: 30_000 });
+  await expect(results(dialog).getByText(/more in the downloaded report/).first()).toBeAttached();
+});
+
+test('繁中介面在 360px 寬以鍵盤完成健檢，頁面與對話框不橫向溢出', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/');
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await page.getByText('CSS 配色健檢', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('健檢專案 CSS').focus();
+  await page.getByLabel('健檢專案 CSS').setInputFiles(siteCss);
+  const dialog = page.getByRole('dialog', { name: '審閱專案顏色' });
+  await dialog.getByRole('group', { name: '設定未知模式' }).getByRole('button', { name: '淺色', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: '執行健檢' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: '健檢結果' })).toBeFocused();
+  await expect(dialog.getByText('已檢查 14 組色對，2 組未通過；另有 28 組未驗證。')).toBeVisible();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // 介面文字都有翻譯：對話框內不殘留英文句子（識別值與變數名稱除外）。
+  const prose = await dialog.locator('p, caption, th[scope="col"], button, legend, h1, h2, h3, h4, summary').allInnerTexts();
+  expect(prose.filter((line) => /[a-z]{3,} [a-z]{3,}/i.test(line))).toEqual([]);
+  await dialog.screenshot({ path: test.info().outputPath('audit-zh-narrow.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('健檢專案 CSS')).toBeFocused();
+});

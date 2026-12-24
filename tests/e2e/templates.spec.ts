@@ -39,3 +39,45 @@ test('比較項共享模板、雙主題互動狀態與離線分享設定', async
   expect(html).toContain('protan simulation');
   expect(html).toContain('Contrast report');
 });
+
+test('灰階與加強文字檢視：列出相近狀態色與未達 7:1 的文字，必檢結果、來源色與下載檔一致', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Results').fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  const preview = page.frameLocator('iframe');
+  await expect(preview.getByRole('heading', { name: 'Sprint overview' })).toBeVisible();
+  await expect(preview.getByText(/Enhanced text contrast/)).toHaveCount(0);
+  await page.getByLabel('Enhanced text contrast').check();
+  const summary = preview.getByText(/^Enhanced text contrast: \d+ of \d+ text pairs meet 7:1$/);
+  await summary.click();
+  const table = preview.getByRole('region', { name: 'Enhanced text contrast' });
+  await expect(table.getByRole('row').filter({ hasText: 'text / background' })).toContainText('Pass');
+  const original = await table.innerText();
+  const order = await page.getByRole('button', { name: /^Preview palette \d+$/ }).allInnerTexts();
+  for (const mode of ['protan', 'deutan', 'tritan', 'grayscale']) {
+    await page.getByLabel('Color vision').selectOption(mode);
+    await expect(preview.getByText(new RegExp(`^${mode} (view|simulation)\\.`))).toBeVisible();
+    await summary.click();
+    expect(await table.innerText()).toBe(original);
+  }
+  expect(await page.getByRole('button', { name: /^Preview palette \d+$/ }).allInnerTexts()).toEqual(order);
+  await expect(preview.getByText(/Similar status colors: .+\(0\.0\d\d\).*Add text or an icon/)).toBeVisible();
+  // 進入局部調整與推薦工作區後，預覽沿用相同檢視。
+  for (const name of ['Refine colors', /^Recommend matching/]) {
+    await page.getByRole('button', { name }).click();
+    await expect(preview.getByText(/^Enhanced text contrast:/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Back to batch' }).click();
+  }
+  // 灰階只改變顯示；三個通道相同，檢查頁的來源色不變。
+  const background = await preview.locator('.sample').evaluate((element) => getComputedStyle(element).getPropertyValue('--accent').trim());
+  expect(background).toMatch(/^#([\da-f]{2})\1\1$/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download preview HTML' }).click();
+  const html = await readFile(await (await download).path(), 'utf8');
+  expect(html).toContain('grayscale view');
+  expect(html).toContain('Enhanced text contrast');
+  expect(html).not.toMatch(/(?:src|href)="https?:/);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByLabel('Enhanced text contrast')).not.toBeChecked();
+});

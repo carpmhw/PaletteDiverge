@@ -45,13 +45,14 @@ type Failure = { kind: 'source' | 'run' | 'history'; details: string };
 // 推薦工作區：只持有自己的草稿、結果與比較勾選，原批次的選取由呼叫端保存並在返回時復原。
 // 結果只屬於產生它的草稿；草稿一改就不能拿舊候選建立配對，避免設定與結果對不上。
 export function CounterpartWorkspace({
-  source, integration, excludeRejected, template, vision, narrow, onBack, onEstablish,
+  source, integration, excludeRejected, template, vision, enhanced, narrow, onBack, onEstablish,
 }: {
   source: CounterpartSource;
   integration?: IntegrationProfile;
   excludeRejected: boolean;
   template: PreviewTemplate;
   vision: VisionMode;
+  enhanced: boolean;
   narrow: boolean;
   onBack: () => void;
   onEstablish: (pair: ThemePair, evidence: CounterpartEvidence) => void;
@@ -244,7 +245,7 @@ export function CounterpartWorkspace({
   // 桌面固定來源在最前並列勾選的目標；窄畫面一次一組，以分段按鈕切換。
   const panels = [{ palette: source.palette, title: sourceTitle }, ...targetsShown.map(({ index, palette }) => ({ palette, title: recommendationTitle(index) }))];
   const shown = narrow ? [panels[Math.min(segment, panels.length - 1)]] : panels;
-  const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, { template, vision, project, titles: shown.map(({ title }) => title) });
+  const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, { template, vision, enhanced, project, titles: shown.map(({ title }) => title) });
   const returned = outcome?.pairs.length ?? 0;
   const requested = current?.request.count ?? draft.count;
   const summary = !outcome ? '' : locale === 'zh-TW'

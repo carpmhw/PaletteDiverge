@@ -197,6 +197,13 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
 .design-skipped { margin: .4rem 0 0; padding-inline-start: 1.1rem; overflow-wrap: anywhere; }
 .design-check { display: grid; gap: .4rem; }
 .design-check > * { margin: 0; }
+.audit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .5rem .8rem; }
+.audit-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding-block-start: .6rem; border-block-start: 1px solid var(--line); }
+.audit-results > * { margin: 0; }
+.audit-results h2:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.vision-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.vision-row > p { flex: 1 1 20rem; }
+.enhanced-toggle { display: flex; align-items: center; gap: .3rem; min-block-size: 1.5rem; }
 dialog.style-picker { inline-size: min(100% - 1.5rem, 64rem); max-block-size: min(100dvh - 1.5rem, 52rem); padding: 1rem; border: 1px solid var(--strong-line); border-radius: .4rem; background: var(--paper); color: var(--ink); }
 dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .style-picker > * + * { margin-block-start: .6rem; }

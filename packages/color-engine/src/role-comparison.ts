@@ -2,8 +2,7 @@ import { converter, formatHex } from 'culori';
 import type { Rgb } from 'culori';
 import { chartRoles, lightPreviewCanvas, previewCanvas, projectSurfaces, tokenRoles } from '@palettediverge/palette-schema';
 import type { ContrastResult, Mode, Palette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
-import { visionModes, simulateVision } from './color-vision.ts';
-import type { VisionMode } from './color-vision.ts';
+import { colorVisionModes, simulateVision } from './color-vision.ts';
 import { opaque, paint, previewPairs, validateTokens } from './contrast.ts';
 import { tokenFromHex } from './generation.ts';
 
@@ -27,7 +26,7 @@ export type ComparedSide = {
   summary: {
     changed: TokenRole[];
     lowestText: { before: Measured; after: Measured } | null;
-    charts: { vision: Exclude<VisionMode, 'original'>; before: TokenRole[][]; after: TokenRole[][]; added: TokenRole[][]; removed: TokenRole[][] }[] | null;
+    charts: { vision: typeof colorVisionModes[number]; before: TokenRole[][]; after: TokenRole[][]; added: TokenRole[][]; removed: TokenRole[][] }[] | null;
   };
 };
 export type SideComparison = ComparedSide | { mode: Mode; status: 'missing'; missing: 'base' | 'other' };
@@ -110,7 +109,7 @@ function compareSide(base: Side, other: Side): ComparedSide {
     summary: {
       changed: roles.filter((entry) => entry.before !== entry.after).map(({ role }) => role),
       lowestText: before && after ? { before, after } : null,
-      charts: charted ? visionModes.filter((vision) => vision !== 'original').map((vision) => {
+      charts: charted ? colorVisionModes.map((vision) => {
         const [old, next] = [base, other].map(({ tokens }) => simulateVision(
           Object.fromEntries(tokenRoles.map((role) => [role, tokens[role] ?? { hex: '#000000' }])) as Palette['tokens'], vision, base.mode).similar as TokenRole[][]);
         return { vision, before: old, after: next, added: next.filter((pair) => !has(old, pair)), removed: old.filter((pair) => !has(next, pair)) };

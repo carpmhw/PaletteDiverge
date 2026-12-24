@@ -145,11 +145,15 @@ function verifyLocal() {
   writeFileSync(join(project, '專案 映射.json'), JSON.stringify({
     schemaVersion: 1, modes: { dark: { variables: [{ name: '--sidebar', role: 'navBackground' }] } },
   }));
+  for (const [from, to] of [['site.css', '既有 網站.css'], ['site-review.json', '網站 審閱.json']]) cpSync(join(repo, 'examples', 'explorer', from), join(project, to));
   const projectCommands: [string[], number][] = [
     [['generate', '--integration', '專案 設定.json', '--summary', '--lang', 'zh-TW', '--seed', '20261205', '--count', '1', '--out', '專案 成果'], 0],
     [['validate', '專案 成果/palettes/001.json', '--integration', '專案 設定.json', '--json'], 0],
     [['preview', '專案 成果', '--template', 'admin', '--out', '專案 預覽.html'], 0],
     [['export', '專案 成果/palettes/001.json', '--format', 'css', '--integration', '專案 設定.json', '--map', '專案 映射.json', '--out', '專案.css'], 0],
+    [['audit', '既有 網站.css', '--json'], 0],
+    [['audit', '既有 網站.css', '--map', '網站 審閱.json', '--json'], 3],
+    [['audit', '專案 映射.json'], 2],
   ];
   if (process.argv.includes('--offline')) {
     assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');

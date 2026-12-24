@@ -15,6 +15,7 @@ import { Inspector } from './inspector.tsx';
 import { accessHistory, createEntryId, HistoryPanel } from './history.tsx';
 import { Inspiration } from './inspiration.tsx';
 import { ColorDataset } from './color-dataset.tsx';
+import { ProjectAudit } from './audit.tsx';
 import type { Attribution } from './color-dataset.tsx';
 import type { WorkerResult } from './explore.worker.ts';
 import { LocalJson } from './local-json.tsx';
@@ -72,6 +73,7 @@ export function App() {
   const [excludeRejected, setExcludeRejected] = useState(false);
   const [template, setTemplate] = useState<PreviewTemplate>('dashboard');
   const [vision, setVision] = useState<VisionMode>('original');
+  const [enhanced, setEnhanced] = useState(false);
   const [integration, setIntegration] = useState<IntegrationProfile>();
   const [{ colors: anchors, attribution }, setInspiration] = useState<{ colors: string[]; attribution?: Attribution }>({ colors: [] });
   // 套用風格或 DESIGN.md 時記下被取代前的模式、配對與設定，重設才能回到套用前的狀態。
@@ -289,6 +291,7 @@ export function App() {
     setExcludeRejected(false);
     setTemplate('dashboard');
     setVision('original');
+    setEnhanced(false);
     setIntegration(undefined);
     setInspiration({ colors: [] });
     setLocks({});
@@ -450,7 +453,7 @@ export function App() {
     return current;
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
-  const previewOptions = { template, vision, project };
+  const previewOptions = { template, vision, enhanced, project };
   // 名稱的位置依檢視決定：比較時放進 iframe 各欄，單組預覽只寫在上方，避免重複。
   const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
     { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
@@ -807,10 +810,10 @@ export function App() {
               </details>}
             {refined && !task && <div className="actions"><button type="button" onClick={undoRefinement}>{locale === 'zh-TW' ? `復原局部調整（${captionOf(refined.index)}）`
               : `Undo refinement (${captionOf(refined.index)})`}</button></div>}
-            {task?.kind === 'refinement' ? <RefinementWorkspace source={task.source} integration={integration} template={template} vision={vision} narrow={narrow}
+            {task?.kind === 'refinement' ? <RefinementWorkspace source={task.source} integration={integration} template={template} vision={vision} enhanced={enhanced} narrow={narrow}
               onBack={leaveTask} onConfirm={confirmRefinement} />
             : task ? <CounterpartWorkspace key={task.source.palette.id} source={task.source} integration={integration}
-              excludeRejected={excludeRejected} template={template} vision={vision} narrow={narrow}
+              excludeRejected={excludeRejected} template={template} vision={vision} enhanced={enhanced} narrow={narrow}
               onBack={leaveTask} onEstablish={establishCounterpart} />
             : palettes.length === 0 ? (
               <div className="empty"><h3>{text('No palettes to compare')}</h3><p>{text('Generate a set or import a palette JSON file.')}</p></div>
@@ -903,9 +906,11 @@ export function App() {
                         <button type="button" onClick={downloadPreview} disabled={visiblePalettes.length === 0}>{text('Download preview HTML')}</button>
                       </div>
                     </div>
-                    <p id="vision-help" className="field-help">{text(vision === 'original'
+                    {/* 勾選框與說明同列：放進控制列會使名稱行折行，把預覽往下推。 */}
+                    <div className="vision-row"><p id="vision-help" className="field-help">{text(vision === 'original'
                       ? 'Color vision simulates different ways of seeing colors; contrast reports use the original colors.'
-                      : 'Simulation is not diagnostic and does not guarantee that chart colors are distinguishable. Contrast reports use the original colors.')}</p>
+                      : 'Simulation is not diagnostic and does not guarantee that chart or status colors are distinguishable. Contrast reports use the original colors.')}</p>
+                      <label className="enhanced-toggle"><input type="checkbox" checked={enhanced} onChange={(event) => setEnhanced(event.currentTarget.checked)} /> {text('Enhanced text contrast')}</label></div>
                     {comparisonInfo.length > 0 && <p className="metadata comparison-info">
                       {comparisonInfo.flatMap((part, index) => index > 0 ? [' · ', part] : [part])}
                     </p>}
@@ -1018,6 +1023,10 @@ export function App() {
           <summary>{text('Dataset tools')}{attribution && ` · ${text('Active')}`}</summary>
           <ColorDataset available={mode !== 'both' || pairing === 'paired'}
             onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
+        </details>
+        <details className="disclosure">
+          <summary>{text('CSS audit')}</summary>
+          <ProjectAudit />
         </details>
       </main>
       {/* 連到儲存庫首頁而非版本 tag：本機開發或自架時版號可能尚未發佈，tag 連結會失效。 */}

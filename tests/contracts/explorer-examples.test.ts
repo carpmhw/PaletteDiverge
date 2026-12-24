@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { extractImagePaletteFile } from '../../apps/cli/src/image.ts';
-import { importPalette, importThemePair } from '../../packages/color-engine/src/index.ts';
+import { auditProjectCss, importPalette, importThemePair } from '../../packages/color-engine/src/index.ts';
 import { exportMappedCss } from '../../packages/palette-export/src/index.ts';
 import { hexSchema, historySchema, parseCssMapping, parseIntegrationProfile } from '../../packages/palette-schema/src/index.ts';
 
@@ -40,6 +40,12 @@ describe('Explorer 範例檔可被各工具讀取', () => {
   it('歷史紀錄可匯入，且包含接受與拒絕各一筆', async () => {
     const history = historySchema.parse(await json('history.json'));
     expect(history.entries.map(({ status }) => status).sort()).toEqual(['accepted', 'rejected']);
+  });
+
+  it('既有網站 CSS 與審閱清單相符，健檢列出兩個已知失敗', async () => {
+    const report = auditProjectCss(await readFile(new URL('site.css', examples)), await json('site-review.json'));
+    expect(report.summary).toMatchObject({ outcome: 'failed', failed: 2 });
+    expect(report.sides.light!.similar).toMatchObject([{ left: { name: '--surface' }, right: { name: '--card-tint' } }]);
   });
 
   it('取色圖片可取出 4 組參考色', async () => {

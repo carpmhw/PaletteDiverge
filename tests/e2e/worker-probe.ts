@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-const kinds = ['counterpart', 'explore', 'accent', 'refinement'] as const;
+const kinds = ['counterpart', 'explore', 'accent', 'refinement', 'audit'] as const;
 type WorkerKind = typeof kinds[number];
 type Exchange = { kind: WorkerKind; request: unknown; response?: unknown };
 type WorkerProbe = {
@@ -33,7 +33,7 @@ export async function instrumentWorkers(page: Page) {
         super(url, options);
         const name = String(url);
         this.#kind = name.includes('counterpart.worker') ? 'counterpart' : name.includes('explore.worker') ? 'explore'
-          : name.includes('accent-suggestion.worker') ? 'accent' : name.includes('refinement.worker') ? 'refinement' : undefined;
+          : name.includes('accent-suggestion.worker') ? 'accent' : name.includes('refinement.worker') ? 'refinement' : name.includes('audit.worker') ? 'audit' : undefined;
         super.addEventListener('message', (event: MessageEvent) => {
           const kind = this.#kind;
           if (!kind) return this.#handler?.call(this, event);

@@ -109,6 +109,11 @@ export function contrastUsage(check: ContrastResult): 'text' | 'fill' | 'border'
   return check.foreground.startsWith('accent') ? 'fill' : 'border';
 }
 
+// 加強文字門檻（WCAG 1.4.6）：一般文字 7:1、明確的大字 4.5:1。只供另列審閱，不影響基本判定、生成或排序。
+export function enhancedText(ratio: number) {
+  return { normal: ratio >= 7, large: ratio >= 4.5 };
+}
+
 export { paint };
 
 // 顯示用的對比值一律無條件捨去到兩位：四捨五入會把 4.4955 顯示成 4.50，卻標為未通過。

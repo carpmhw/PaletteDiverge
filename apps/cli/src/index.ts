@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command, CommanderError, Option } from 'commander';
 import {
-  canonicalHash, canonicalJson, closestAnchor, contrastUsage, diagnoseCounterpartRequest, distance, engineVersion, exploreThemeRequest, formatRatio,
-  importPalette, importThemePair, inspectProjectPalette, projectReport, rejectedFingerprints, suggestAccents, summarizeCandidates,
+  auditProjectCss, canonicalHash, canonicalJson, closestAnchor, contrastUsage, diagnoseCounterpartRequest, distance, engineVersion, exploreThemeRequest, formatRatio,
+  importPalette, importThemePair, inspectProjectPalette, inventoryProjectCss, projectReport, rejectedFingerprints, suggestAccents, summarizeCandidates,
 } from '@palettediverge/color-engine';
 import type { SummaryLanguage } from '@palettediverge/color-engine';
 import { exportFormats, exportMappedCss, exportPalette, exportThemePair, renderDesign, renderPairDesign } from '@palettediverge/palette-export';
@@ -19,6 +20,9 @@ import {
 import type { IntegrationReport, Palette, ProjectPalette, ThemePair, ThemeRequest } from '@palettediverge/palette-schema';
 import { counterpartStrategies, parseCounterpartRequest } from '@palettediverge/palette-schema/counterpart';
 import type { CounterpartDiagnostics } from '@palettediverge/palette-schema/counterpart-diagnostics';
+import type { AuditReport } from '@palettediverge/palette-schema/project-audit';
+import { ProjectCssError, projectCssLimit } from '@palettediverge/palette-schema/project-css';
+import type { ProjectCssSkip } from '@palettediverge/palette-schema/project-css';
 import { assertSourceOutside, generationFormat, readJson, writeArtifacts } from './files.ts';
 import { registerHistory, readHistory } from './history.ts';
 import { extractImagePaletteFile } from './image.ts';
@@ -278,6 +282,59 @@ program.command('counterpart')
 
 registerHistory(program, parseTheme, skillRoot);
 
+// 略過項目只列位置、名稱與原因；原文摘錄留在 JSON，不直接輸出到終端。
+function describeSkips(skipped: readonly ProjectCssSkip[], listed: number) {
+  return [
+    ...skipped.slice(0, listed).map(({ line, name, scope, reason }) => `  line ${line}${name ? ` ${name}` : ''}${scope ? ` in ${scope}` : ''}: ${reason}`),
+    ...(skipped.length > listed ? [`  ${skipped.length - listed} more with --json`] : []),
+  ];
+}
+
+// 健檢的人讀摘要：先列已知失敗，再列待處理的數量。刻意不使用「通過」字樣，避免被當成整站結論。
+function describeAudit({ sides, summary, missingCounterparts, source }: AuditReport) {
+  const listed = 20;
+  const failures = Object.entries(sides).flatMap(([mode, side]) => side.checks.filter(({ pass }) => !pass).map((check) => ({ mode, ...check })));
+  return [
+    summary.checked ? `${summary.failed} of ${summary.checked} checked pairs failed · ${summary.unverified} unverified · ${summary.complete ? 'complete' : 'incomplete'}`
+      : `No color pair could be checked · ${summary.unverified} unverified · incomplete`,
+    ...failures.slice(0, listed).map(({ mode, foreground, background, state, foregroundHex, backgroundHex, ratio, required }) =>
+      `  ${mode} ${foreground} / ${background} (${state}) ${foregroundHex} on ${backgroundHex} ${formatRatio(ratio)} < ${required}`),
+    ...(failures.length > listed ? [`  ${failures.length - listed} more with --json`] : []),
+    ...Object.entries(sides).map(([mode, { colors, duplicates, similar, similarOmitted, unmapped }]) =>
+      `${mode}: ${colors.length} colors · ${duplicates.length} repeated values · ${similar.length + similarOmitted} similar pairs · ${unmapped.length} without a role`),
+    `${missingCounterparts.length} without a counterpart in the other mode · ${summary.unreviewed} not reviewed · ${summary.skipped} skipped`,
+    `Source: ${source.origin ?? 'not stated'} · License: ${source.license ?? 'not stated'}`,
+    'Covers only the mapped variables and listed states; this is not a whole-site result.',
+  ];
+}
+
+program.command('audit <css>')
+  .description('List color variables in a local CSS file, or audit them against a reviewed map')
+  .option('--map <file>', 'Reviewed list (the "review" object of the listing, with every mode confirmed)')
+  .option('--json')
+  // 沒有 --map 時只列清單與審閱草稿，不猜測模式就下判定。只讀不寫；必檢失敗仍輸出完整報告並回 3。
+  .action(async (path: string, options: { map?: string; json?: boolean }) => {
+    // 最多讀到上限後一個位元組，過大的檔案不會整個載入；是否超限仍由共用解析器判定。
+    const chunks: Buffer[] = [];
+    for await (const chunk of createReadStream(path, { end: projectCssLimit })) chunks.push(chunk);
+    const input = Buffer.concat(chunks);
+    if (options.map === undefined) {
+      const inventory = inventoryProjectCss(input);
+      const pending = inventory.review.entries.filter(({ mode }) => mode === null).length;
+      report(options.json, inventory, [
+        `${inventory.entries.length} color variables · ${inventory.skipped.length} skipped · ${pending} need a mode`,
+        ...inventory.entries.map(({ line, scope, name, hex, value, ambiguous, mode, role }) =>
+          `  line ${line} ${scope} ${name} ${hex}${value !== hex ? ` from ${value.replace(/\s+/g, ' ')}` : ''} · ${mode ?? 'mode to confirm'} · ${role ?? 'no role suggested'}${ambiguous ? ' · same name, different values' : ''}`),
+        ...(inventory.skipped.length ? ['Skipped:', ...describeSkips(inventory.skipped, 20)] : []),
+        'Save the "review" object from --json, confirm each mode, role and layer, then rerun with --map.',
+      ].join('\n'));
+      return;
+    }
+    const result = auditProjectCss(input, await readJson(options.map));
+    if (result.summary.failed) process.exitCode = 3;
+    report(options.json, result, describeAudit(result).join('\n'));
+  });
+
 program.command('extract <image>')
   .description('Extract reusable anchors from a local PNG, JPEG or WebP image')
   .option('--seed <seed>')
@@ -484,6 +541,8 @@ try {
   if (error instanceof CommanderError) process.exitCode = error.exitCode === 0 ? 0 : 2;
   else if (error instanceof ContractError || (error instanceof Error && error.name === 'ZodError')) {
     console.error(`${error instanceof ContractError ? error.code : 'INVALID_INPUT'}: ${error.message}`);
+    // 找不到色值多半是寫法不支援，附上原因才知道要改哪裡。
+    if (error instanceof ProjectCssError && error.skipped.length) console.error(describeSkips(error.skipped, 5).join('\n'));
     process.exitCode = error instanceof ContractError && error.code === 'VALIDATION_FAILED' ? 3 : 2;
   } else {
     console.error(error instanceof Error ? error.message : String(error));

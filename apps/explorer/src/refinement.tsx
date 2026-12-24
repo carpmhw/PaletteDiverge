@@ -45,11 +45,12 @@ type Draft = {
 type Run = { sent: string; settings: string; outcome: RefinementOutcome };
 
 // 局部精修工作區：自行持有請求、Worker 與草稿，確認後才把完整候選交給呼叫端；原批次與歷史都不由這裡更動。
-export function RefinementWorkspace({ source, integration, template, vision, narrow, onBack, onConfirm }: {
+export function RefinementWorkspace({ source, integration, template, vision, enhanced, narrow, onBack, onConfirm }: {
   source: RefinementSource;
   integration?: IntegrationProfile;
   template: PreviewTemplate;
   vision: VisionMode;
+  enhanced: boolean;
   narrow: boolean;
   onBack: () => void;
   onConfirm: (theme: Palette | ThemePair) => void;
@@ -169,7 +170,7 @@ export function RefinementWorkspace({ source, integration, template, vision, nar
     ...(outcome?.drafts[selected] ? [{ palette: sideOf(outcome.drafts[selected], side), title: `${text('Draft')} ${selected + 1}` }] : [])];
   const shown = narrow ? [panels[showCurrent ? 0 : panels.length - 1]] : panels;
   const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, {
-    template, vision, project: integration && shown.map(({ palette }) => inspectProjectPalette(palette, integration)), titles: shown.map(({ title }) => title),
+    template, vision, enhanced, project: integration && shown.map(({ palette }) => inspectProjectPalette(palette, integration)), titles: shown.map(({ title }) => title),
   });
   const returned = outcome?.drafts.length ?? 0;
   const requested = report?.input.action.kind === 'regenerate' ? report.input.settings.count : 1;

@@ -1,0 +1,23 @@
+/* 既有網站的色彩變數範例，供 Explorer 的 CSS audit 與 CLI audit 使用。 */
+:root {
+  --background: #ffffff;
+  --surface: #f6f7f9;
+  --text: #1c1f26;
+  --text-secondary: #8a8f99;
+  --primary: #2f6fdf;
+  --primary-hover: #245fc7;
+  --on-primary: #ffffff;
+  --brand: var(--primary);
+  --card-tint: #f5f7f9;
+  --overlay: rgb(0 0 0 / 0.5);
+  --radius: 6px;
+}
+
+[data-theme="dark"] {
+  --background: #111318;
+  --surface: #1a1d24;
+  --text: #eceef2;
+  --text-secondary: #a6abb5;
+  --primary: #7ba6f7;
+  --on-primary: #111318;
+}
