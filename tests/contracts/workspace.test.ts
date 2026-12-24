@@ -3,7 +3,7 @@ import { buildPalette, canonicalHash, exploreThemes } from '../../packages/color
 import { historySchema } from '../../packages/palette-schema/src/index.ts';
 import type { Palette, ThemePair } from '../../packages/palette-schema/src/index.ts';
 import { projectVersionSchema, searchVersions, snapshotSchema, versionFacts } from '../../packages/palette-schema/src/workspace.ts';
-import type { ProjectVersion } from '../../packages/palette-schema/src/workspace.ts';
+import type { ProjectVersion, Snapshot } from '../../packages/palette-schema/src/workspace.ts';
 import { captureSnapshot, restoreSnapshot } from '../../apps/explorer/src/snapshot.ts';
 import type { SnapshotState } from '../../apps/explorer/src/snapshot.ts';
 
@@ -82,6 +82,58 @@ describe('探索快照', () => {
     expect(JSON.stringify(snapshot).includes('secret-project-rule')).toBe(false);
   });
 
+  const other = { schemaVersion: 1 as const, modes: { dark: { maxChroma: { accent: 0.2 } } } };
+  const usedA = { ...base.generation!, request: { ...base.generation!.request, integration } };
+  const hashes = { a: canonicalHash(integration), b: canonicalHash(other) };
+  const ready = (input: unknown) => {
+    const restored = restoreSnapshot(input);
+    if (restored.status !== 'ready') throw new Error(restored.status);
+    return restored.snapshot;
+  };
+  // 恢復後、尚未補回任何檔案的狀態；批次沿用保存的內容。
+  const resumed = (snapshot: Snapshot): Partial<SnapshotState> => ({ requirements: snapshot.external, integration: undefined, generation: snapshot.batch });
+  // 目前版本的快照改寫成 v1：沒有批次的專案設定識別。
+  const legacy = (changes: Partial<SnapshotState> = {}) => {
+    const snapshot = stored(changes) as { batch?: Record<string, unknown> };
+    if (snapshot.batch) delete snapshot.batch.project;
+    return { ...snapshot, schemaVersion: 1 };
+  };
+
+  it('用 A 生成、改載 B 後保存：分別保留目前與批次的識別，未補回就再保存也不變', () => {
+    const snapshot = ready(stored({ integration: other, generation: usedA }));
+    expect(snapshot).toMatchObject({ schemaVersion: 2, external: { project: { hash: hashes.b, modes: ['dark'] } }, batch: { project: { hash: hashes.a }, omitted: ['integration'] } });
+    const again = ready(stored(resumed(snapshot)));
+    expect(again).toEqual(snapshot);
+    // 明確放棄 B 之後，批次仍可辨識為使用 A。
+    expect(ready(stored({ ...resumed(snapshot), requirements: {} }))).toMatchObject({ external: {}, batch: { project: { hash: hashes.a } } });
+    expect(JSON.stringify(snapshot)).not.toMatch(/secret-project-rule|maxChroma/);
+  });
+
+  it('批次未使用專案設定時不留識別，之後才載入的設定只列為目前設定', () => {
+    const snapshot = ready(stored({ integration }));
+    expect(snapshot.external.project?.hash).toBe(hashes.a);
+    expect(snapshot.batch).not.toHaveProperty('project');
+  });
+
+  it('v1 可讀取且標明批次設定未知，不以目前雜湊補猜；再次保存仍為未知', () => {
+    const input = legacy({ integration, generation: usedA });
+    const before = structuredClone(input);
+    const snapshot = ready(input);
+    expect(input).toEqual(before);
+    expect(snapshot).toMatchObject({ schemaVersion: 2, external: { project: { hash: hashes.a } }, batch: { project: 'unknown', omitted: ['integration'] } });
+    expect(ready(stored(resumed(snapshot)))).toEqual(snapshot);
+    expect(ready(legacy()).batch).not.toHaveProperty('project');
+    expect(ready(legacy({ generation: undefined }))).not.toHaveProperty('batch');
+  });
+
+  it('批次識別與省略清單不一致，或 v1 夾帶新欄位時視為損壞', () => {
+    const used = stored({ integration, generation: usedA }) as { batch: Record<string, unknown> };
+    for (const damaged of [
+      { ...used, batch: { ...used.batch, project: undefined } }, { ...used, batch: { ...used.batch, omitted: [] } }, { ...used, batch: { ...used.batch, project: { hash: 'x' } } },
+      { ...used, batch: { ...used.batch, project: { hash: hashes.a, path: '/home/me/project.json' } } }, { ...used, schemaVersion: 1 },
+    ]) expect(restoreSnapshot(JSON.parse(JSON.stringify(damaged)))).toEqual({ status: 'damaged' });
+  });
+
   it('文件風格目標視為外部限制；檔名、出處與文件原色都不寫入', () => {
     const styleProfile = { schemaVersion: 1 as const, modes: { dark: { textContrast: 12.3456 } } };
     const attribution = { source: '/home/me/secret/DESIGN.md', license: 'MIT' };
@@ -102,6 +154,19 @@ describe('探索快照', () => {
     expect(captured({ attribution: { source: 'https://example.com/colors', license: 'MIT' } }).settings.attribution?.source).toBe('https://example.com/colors');
   });
 
+  it('相對路徑同樣不保存；恢復舊快照時也遮蔽，一般名稱與公開網址照常保留', () => {
+    const paths = ['assets/private/colors.json', 'client\\personal\\file.ase', ' brand/colors.json ', 'C:/brand.json', '\\\\server\\share\\a.json', 'FILE:brand.json', 'https:\\\\server\\a.json', 'https://example.com/a from assets/b.json', 'https://', 'ftp://example.com/a'];
+    for (const source of paths) {
+      const attribution = { source, license: 'CC0' };
+      expect(captured({ attribution }).settings, source).toMatchObject({ attribution: { source: 'Missing', license: 'CC0' }, anchors: ['#112233'] });
+      const old = legacy() as unknown as { settings: Record<string, unknown> };
+      expect(ready({ ...old, settings: { ...old.settings, attribution } }).settings, source).toMatchObject({ attribution: { source: 'Missing', license: 'CC0' }, anchors: ['#112233'] });
+    }
+    for (const source of ['Local swatches', '品牌色票', 'colors.json', 'Missing', 'https://example.com/colors?a=1#b', 'HTTP://example.com']) {
+      expect(ready(stored({ attribution: { source, license: 'CC0' } })).settings.attribution, source).toEqual({ source, license: 'CC0' });
+    }
+  });
+
   it('尚未補回的外部限制在再次保存時沿用，不會悄悄消失', () => {
     const requirements = { project: { hash: 'a'.repeat(64), modes: ['light' as const] }, design: { hash: 'b'.repeat(64) } };
     expect(captured({ requirements }).external).toEqual(requirements);
@@ -116,7 +181,7 @@ describe('探索快照', () => {
   });
 
   it('未知版本與損壞分開說明', () => {
-    expect(restoreSnapshot({ ...stored(), schemaVersion: 2 })).toEqual({ status: 'version' });
+    for (const schemaVersion of [0, 3, 9, '2', null]) expect(restoreSnapshot({ ...stored(), schemaVersion })).toEqual({ status: 'version' });
     for (const damaged of [undefined, null, 'text', {}, { ...stored(), extra: 1 }, { ...stored(), inspected: 9 }, { ...stored(), compared: [0, 0] },
       { ...stored(), compared: [7] }, { ...stored(), baseline: 1 }]) {
       expect(restoreSnapshot(damaged), JSON.stringify(damaged)?.slice(0, 40)).toEqual({ status: 'damaged' });

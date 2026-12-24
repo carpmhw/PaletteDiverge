@@ -763,6 +763,7 @@ const zh = {
   'Active limits': '生效中的限制',
   'No limits are active.': '目前沒有限制。',
   'Not applied to these palettes yet': '尚未套用到目前色票',
+  'This snapshot does not record which project settings these palettes used, so they may differ from the current ones. Generate again to apply the current settings.': '此快照沒有記錄這些色票使用的專案設定，無法確認是否與目前設定相同。重新生成即可套用目前設定。',
   'Load the project settings used by this snapshot': '請載入快照使用的專案設定',
   'The loaded file is different from the one used by this snapshot.': '目前載入的檔案與快照使用的不同。',
   'Generation is paused so the original limits are not skipped.': '為避免略過原本的限制，生成已暫停。',

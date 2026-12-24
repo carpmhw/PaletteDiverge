@@ -2,6 +2,7 @@ import { canonicalJson } from '@palettediverge/color-engine';
 import type { IntegrationProfile, Mode, ThemeRequest } from '@palettediverge/palette-schema';
 import type { ExternalLimits } from '@palettediverge/palette-schema/workspace';
 import { useExplorerLocale } from './locale.ts';
+import { batchProject, currentProject } from './snapshot.ts';
 import type { Generation } from './snapshot.ts';
 
 const settingLabels = {
@@ -12,8 +13,11 @@ const settingLabels = {
 export type PendingRequest = Partial<Record<keyof typeof settingLabels, unknown>>;
 
 // 比較目前設定與產生這批結果的請求；歷史排除只比較是否啟用。
-// 快照沒有保存的限制無法核對內容：目前也有同類限制時不誤報，目前沒有則確定不同，須列出。仍待使用者補回的限制另有說明，不重複列。
-function pendingChanges(current: PendingRequest, excludeRejected: boolean, { request, omitted = [] }: Generation, requirements: ExternalLimits) {
+// 專案設定以識別比較，待補回的檔案也算目前設定，差異因此不會在補回後才消失或出現。
+// 文件的風格目標沒有保存批次識別：目前也有目標時不誤報，目前沒有則確定不同，須列出；仍待補回時另有說明，不重複列。
+function pendingChanges(current: PendingRequest, excludeRejected: boolean, generation: Generation, requirements: ExternalLimits, project?: ExternalLimits['project']) {
+  const { request, omitted = [] } = generation;
+  const usedProject = batchProject(request, generation.project);
   const used: PendingRequest = request;
   // 請求中的色碼一律小寫；只對鎖色正規化，避免把大小寫當成變更。
   const comparable = (key: keyof typeof settingLabels, value: unknown) => {
@@ -21,8 +25,9 @@ function pendingChanges(current: PendingRequest, excludeRejected: boolean, { req
     return key === 'locks' || key === 'anchors' ? json.toLowerCase() : json;
   };
   return [
-    ...(Object.keys(settingLabels) as (keyof typeof settingLabels)[]).filter((key) => (omitted as string[]).includes(key)
-      ? !current[key] && !(key === 'integration' ? requirements.project : requirements.design)
+    ...(Object.keys(settingLabels) as (keyof typeof settingLabels)[]).filter((key) => key === 'integration'
+      ? usedProject === 'unknown' ? !project : usedProject?.hash !== project?.hash
+      : (omitted as string[]).includes(key) ? !current[key] && !requirements.design
       : comparable(key, current[key]) !== comparable(key, used[key])).map((key) => settingLabels[key]),
     ...(excludeRejected !== (omitted.includes('exclude') || Boolean(request.exclude)) ? ['Exclude rejected history'] : []),
   ];
@@ -47,11 +52,15 @@ export function ActiveLimits({ locks, integration, excludeRejected, request, gen
   ];
   // 還有限制待補時不說「沒有限制」，以免誤以為可以直接生成。
   const limitsMissing = Boolean(requirements.project || requirements.design);
-  const pending = generation ? pendingChanges(request, excludeRejected, generation, requirements) : [];
+  const project = currentProject(requirements, integration);
+  const pending = generation ? pendingChanges(request, excludeRejected, generation, requirements, project) : [];
+  // 還缺檔案時先請使用者補回；補回後才說明無法核對，避免同時要求補檔與重新生成。
+  const projectUnknown = integration && !requirements.project && generation && batchProject(generation.request, generation.project) === 'unknown';
   return <section className="active-limits" aria-labelledby="active-limits-title">
     <h3 id="active-limits-title">{text('Active limits')}</h3>
     {items.length > 0 ? <ul>{items}</ul> : !limitsMissing && <p>{text('No limits are active.')}</p>}
     {pending.length > 0 && <p>{text('Not applied to these palettes yet')}{colon}{pending.map(text).join(separator)}</p>}
+    {projectUnknown && <p>{text('This snapshot does not record which project settings these palettes used, so they may differ from the current ones. Generate again to apply the current settings.')}</p>}
     {limitsMissing && <div id="limit-requirements" className="limit-requirements">
       {requirements.project && <div>
         <p><strong>{text('Load the project settings used by this snapshot')} ({modeNames(requirements.project.modes)})</strong>{locale === 'zh-TW' ? '。' : '. '}

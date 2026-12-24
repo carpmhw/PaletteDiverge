@@ -341,6 +341,140 @@ test('補回專案設定後又讀入無效檔案，摘要仍指出與原批次�
   await expect(limits(page)).toContainText('Not applied to these palettes yet: Project settings');
 });
 
+// 恢復最近一份快照並展開專案設定欄位。
+async function restore(page: Page) {
+  await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
+  await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
+  await page.getByText('Project settings', { exact: true }).click();
+  return page.getByLabel('Project settings JSON');
+}
+const otherProfile = { name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: { maxChroma: { accent: 0.3 } } } })) };
+const pendingProject = 'Not applied to these palettes yet: Project settings';
+const unknownProject = 'This snapshot does not record which project settings these palettes used';
+
+test('用 A 生成、改載 B 後保存：恢復並補回 B 仍提示尚未套用，重存不遺失，改回 A 或重新生成才清除', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  await saveRichSnapshot(page);
+  await page.getByLabel('Project settings JSON').setInputFiles(otherProfile);
+  await expect(limits(page)).toContainText(pendingProject);
+  await page.getByRole('button', { name: 'Save snapshot' }).click();
+  await expect(projectStatus(page)).toHaveText('Snapshot saved in this browser.');
+  const [saved] = (await dump(page)).snapshots;
+  const { external, batch } = saved.data as { external: { project: { hash: string } }; batch: { project: { hash: string } } };
+  expect(batch.project.hash).not.toBe(external.project.hash);
+  await page.reload();
+  const input = await restore(page);
+  const generateButton = page.getByRole('button', { name: 'Generate', exact: true });
+  // 缺檔限制與待套用差異同時存在、分開說明；此時再次保存，兩個識別都不變。
+  await expect(limits(page)).toContainText('Load the project settings used by this snapshot (Dark)');
+  await expect(limits(page)).toContainText(pendingProject);
+  await openTool(page, 'Projects');
+  await page.getByRole('button', { name: 'Save snapshot' }).click();
+  await expect(projectStatus(page)).toHaveText('Snapshot saved in this browser.');
+  expect((await dump(page)).snapshots[0].data).toMatchObject({ external, batch: { project: batch.project } });
+
+  await input.setInputFiles(otherProfile);
+  await expect(generateButton).toBeEnabled();
+  await expect(limits(page)).not.toContainText('used by this snapshot');
+  await expect(limits(page)).toContainText(pendingProject);
+  expect(await page.evaluate(() => window.workerProbe.log.length)).toBe(0);
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.getByRole('region', { name: '生效中的限制' })).toContainText('尚未套用到目前色票：專案設定');
+  await page.getByLabel('介面語言').selectOption('en');
+
+  // 其他欄位的差異各自保留。
+  await page.getByLabel('Seed', { exact: true }).fill('changed');
+  await expect(limits(page)).toContainText('Not applied to these palettes yet: Seed, Project settings');
+  await input.setInputFiles(projectProfile);
+  await expect(limits(page)).toContainText('Not applied to these palettes yet: Seed');
+  await expect(limits(page)).not.toContainText(pendingProject);
+  await expect(limits(page)).not.toContainText('Seed, Project settings');
+  await page.getByLabel('Seed', { exact: true }).fill('snapshot-seed');
+  await expect(limits(page)).not.toContainText('Not applied to these palettes yet');
+  await input.setInputFiles(otherProfile);
+  await expect(limits(page)).toContainText(pendingProject);
+  await generateButton.click();
+  await expect(page.getByText('3 of 3 palettes found.')).toBeVisible();
+  await expect(limits(page)).not.toContainText('Not applied to these palettes yet');
+});
+
+test('舊快照的批次設定未知：說明無法確認並允許生成，重存仍為未知，重新生成後才判定', async ({ page }) => {
+  await page.goto('/');
+  await saveRichSnapshot(page);
+  // 改寫成 v1：批次只記錄曾使用專案設定。
+  await patchSnapshot(page, { schemaVersion: 1, batch: Object.fromEntries(Object.entries(((await dump(page)).snapshots[0].data as { batch: object }).batch).filter(([key]) => key !== 'project')) });
+  const original = (await dump(page)).snapshots;
+  await page.reload();
+  const input = await restore(page);
+  expect((await dump(page)).snapshots).toEqual(original);
+  // 還缺檔案時只說明要補回什麼，不同時建議重新生成。
+  await expect(limits(page)).toContainText('Load the project settings used by this snapshot (Dark)');
+  await expect(limits(page)).not.toContainText(unknownProject);
+  await input.setInputFiles(projectProfile);
+  await expect(limits(page)).toContainText(unknownProject);
+  await expect(limits(page)).not.toContainText('Not applied to these palettes yet');
+  await openTool(page, 'Projects');
+  await page.getByRole('button', { name: 'Save snapshot' }).click();
+  await expect(projectStatus(page)).toHaveText('Snapshot saved in this browser.');
+  expect((await dump(page)).snapshots[0].data).toMatchObject({ schemaVersion: 2, batch: { project: 'unknown' } });
+  await page.getByLabel('Language').selectOption('zh-TW');
+  const summary = page.getByRole('region', { name: '生效中的限制' });
+  await expect(summary).toContainText('此快照沒有記錄這些色票使用的專案設定');
+  expect((await summary.innerText()).match(/[a-z]{3,} [a-z]{3,}/i)).toBeNull();
+  await page.getByLabel('介面語言').selectOption('en');
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(page.getByText('3 of 3 palettes found.')).toBeVisible();
+  await expect(limits(page)).not.toContainText(unknownProject);
+  await input.setInputFiles(otherProfile);
+  await expect(limits(page)).toContainText(pendingProject);
+});
+
+test('資料集的相對路徑不寫入快照；舊快照恢復時遮蔽，手動重存才移除原路徑，歷史不變', async ({ page }) => {
+  await page.goto('/');
+  const source = 'assets/private/colors.json';
+  await openTool(page, 'Dataset tools');
+  await page.getByLabel('Import color dataset').setInputFiles({ name: 'set.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ source, license: 'CC0', colors: ['#112233'] })) });
+  await page.getByRole('button', { name: 'Use dataset anchors' }).click();
+  await generate(page, 1);
+  await page.getByRole('button', { name: 'Accept candidate' }).click();
+  await openTool(page, 'Projects');
+  await page.getByLabel('New project name').fill('Brand');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  const save = async () => {
+    await page.getByRole('button', { name: 'Save snapshot' }).click();
+    await expect(projectStatus(page)).toHaveText('Snapshot saved in this browser.');
+  };
+  await save();
+  const stored = await dump(page);
+  expect(JSON.stringify(stored)).not.toContain('private');
+  const { settings } = stored.snapshots[0].data as { settings: Record<string, unknown> };
+  expect(settings).toMatchObject({ anchors: ['#112233'], attribution: { source: 'Missing', license: 'CC0' } });
+  await openTool(page, 'History tools');
+  const history = async () => {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download history JSON' }).click();
+    return readFile(await (await pending).path(), 'utf8');
+  };
+  const before = await history();
+  expect(JSON.parse(before)).toMatchObject({ schemaVersion: 1 });
+
+  await patchSnapshot(page, { schemaVersion: 1, settings: { ...settings, attribution: { source, license: 'CC0' } } });
+  await page.reload();
+  await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
+  await expect(restoreDialog(page)).not.toContainText('private');
+  await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
+  await expect(page.getByText('Applied dataset: Source: Missing · License: CC0')).toBeAttached();
+  expect(await page.locator('body').innerText()).not.toContain('private');
+  // 讀取與恢復都不改寫；使用者再次保存後才移除。
+  expect(JSON.stringify((await dump(page)).snapshots)).toContain(source);
+  await openTool(page, 'Projects');
+  await save();
+  expect(JSON.stringify(await dump(page))).not.toContain('private');
+  await openTool(page, 'History tools');
+  expect(await history()).toBe(before);
+});
+
 test('清除專案後不再提示它的快照；快照在其他分頁移除時說明已不存在', async ({ page, context }) => {
   await page.goto('/');
   await saveRichSnapshot(page);
@@ -401,7 +535,7 @@ test('未知版本或損壞的快照：說明原因，保留目前工作與原�
   await saveRichSnapshot(page);
   for (const [patch, reason] of [
     [{ schemaVersion: 9 }, 'This snapshot was saved by a newer version of Palette Explorer. Your current work and the snapshot were not changed.'],
-    [{ schemaVersion: 1, inspected: 99 }, 'This snapshot is damaged and cannot be restored. Your current work and the snapshot were not changed.'],
+    [{ schemaVersion: 2, inspected: 99 }, 'This snapshot is damaged and cannot be restored. Your current work and the snapshot were not changed.'],
   ] as const) {
     await patchSnapshot(page, patch);
     const original = (await dump(page)).snapshots;
@@ -421,7 +555,7 @@ test('未知版本或損壞的快照：說明原因，保留目前工作與原�
   await page.getByRole('button', { name: 'Save snapshot' }).click();
   await page.getByRole('dialog', { name: 'Replace the existing snapshot?' }).getByRole('button', { name: 'Replace snapshot' }).click();
   await expect(projectStatus(page)).toHaveText('Snapshot saved in this browser.');
-  expect((await dump(page)).snapshots[0].data).toMatchObject({ schemaVersion: 1, inspected: 1 });
+  expect((await dump(page)).snapshots[0].data).toMatchObject({ schemaVersion: 2, inspected: 1 });
 });
 
 test('快照保留來源風格與文件風格要求，不保存圖片、文件內容或檔名', async ({ page }) => {
