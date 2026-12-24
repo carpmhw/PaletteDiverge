@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "8801f96d3a427a49d4f467ff2fc7f7284476cfea49ee5f5685987f85aa91385b",
+  "bundleSha256": "48fc50912f6162e4a80205c1a0d7fd95a911d33818a86a223c76d6d8f62b3583",
   "resources": [
     {
       "path": "LICENSE",
@@ -40,7 +40,7 @@
     },
     {
       "path": "references/audit.md",
-      "sha256": "e1ca82d646466dac636e7a13766faa58fa37fad9d56d4af944b060150ccbbec8"
+      "sha256": "3f5b745f2a84370317f853130e5d2c06d3155b1dcbb6ec0e0d53ba20f183e812"
     },
     {
       "path": "references/cli-usage.md",
@@ -60,7 +60,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "8801f96d3a427a49d4f467ff2fc7f7284476cfea49ee5f5685987f85aa91385b"
+      "sha256": "48fc50912f6162e4a80205c1a0d7fd95a911d33818a86a223c76d6d8f62b3583"
     }
   ]
 }

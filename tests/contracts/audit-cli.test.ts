@@ -66,6 +66,18 @@ describe('audit 命令', () => {
     expect(text.stdout).not.toMatch(/\bpass(ed)?\b/i);
   }, cliTimeout);
 
+  test('指定底層上看不見的填色回 3，失敗與未驗證分開計數', () => {
+    write('fill.css', '.dark{--background:#ffffff;--surface:#000000;--accent:#ffffff80;--on-accent:#000000}');
+    const { review } = inventoryProjectCss(readFileSync(join(directory, 'fill.css')));
+    write('fill.json', { ...review, entries: review.entries.map((entry) => (entry.role === 'accent' ? { ...entry, over: 'background' } : entry)) });
+    const result = run('audit', 'fill.css', '--map', 'fill.json', '--json');
+    expect(result.status).toBe(3);
+    const report = auditReportSchema.parse(JSON.parse(result.stdout));
+    expect(report.summary).toMatchObject({ outcome: 'failed', failed: 1, unverified: report.sides.dark!.unverified.length });
+    expect(report.summary.unverified).toBeGreaterThan(0);
+    expect(run('audit', 'fill.css', '--map', 'fill.json').stdout).toMatch(/^ {2}dark accent \/ background \(default\) #ffffff80 on #ffffff 1\.00 < 3$/m);
+  }, cliTimeout);
+
   test('沒有已知失敗回 0，未驗證另計', () => {
     write('pass.css', '.dark{--background:#000000;--text:#ffffff}');
     write('pass.json', inventoryProjectCss(readFileSync(join(directory, 'pass.css'))).review);

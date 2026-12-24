@@ -26,7 +26,7 @@ The first command returns `source.sha256`, `entries`, `skipped` and a draft `rev
 
 - `mode` is `dark`, `light`, `both` or `ignore`. Variables under `:root` arrive as `null` because CSS alone does not say which theme uses them; ask instead of guessing. The audit refuses to run while any mode is `null`.
 - `role` is a suggestion from the variable name. Correct it or remove it. Within one mode a role takes one value, so set the others to `ignore` or drop their role.
-- `over` is the surface directly beneath a translucent color. Without it, surfaces and fills use the preview's usual layers. `canvas` is the opaque page color beneath a translucent `background`; no default is assumed.
+- `over` is the surface directly beneath a translucent color. Without it, surfaces and fills use the preview's usual layers. For a translucent `accent`, `accentHover` or `accentActive`, `over` also decides which surface the fill itself is measured against (3:1), and each state keeps its own setting. For example, with `--background:#ffffff; --surface:#000000; --accent:#ffffff80; --on-accent:#000000` and `{ "name": "--accent", "role": "accent", "over": "background", … }`, the report lists `accent / background` as 1:1 (failed) while `onAccent / accent` is 21:1, and the command exits 3. `canvas` is the opaque page color beneath a translucent `background`; no default is assumed.
 - `origin` and `license` are optional and copied to the report; `null` means not stated.
 - Entries you remove are reported as `unreviewed`. If the CSS changes by even one byte, list and review it again.
 

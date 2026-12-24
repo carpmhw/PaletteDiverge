@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import type { AuditReport } from '../../packages/palette-schema/src/project-audit.ts';
 import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -35,6 +36,18 @@ async function openReview(page: Page, file: string | ReturnType<typeof css>) {
 const setUnknown = (dialog: Locator, mode: string) => dialog.getByRole('group', { name: 'Set unknown modes' }).getByRole('button', { name: mode, exact: true }).click();
 const run = (dialog: Locator) => dialog.getByRole('button', { name: 'Run audit' });
 const results = (dialog: Locator) => dialog.getByRole('region', { name: 'Audit results', exact: true });
+
+// 以畫面下載的審閱清單執行 CLI，核對兩邊報告。對比值保留原始精度，瀏覽器與 Node 的末位可能不同；其餘內容與順序須逐字相同。
+async function expectCliReport(page: Page, dialog: Locator, cssPath: string, status: number) {
+  const report = await download(page, dialog.getByRole('button', { name: 'Download report' }));
+  const review = test.info().outputPath('review.json');
+  await writeFile(review, await download(page, dialog.getByRole('button', { name: 'Download review' })));
+  const cli = spawnSync(process.execPath, [`${repo}apps/cli/src/index.ts`, 'audit', cssPath, '--map', review, '--json'], { encoding: 'utf8' });
+  expect(cli.status, cli.stderr).toBe(status);
+  const settle = (json: string) => json.replace(/"ratio":([\d.]+)/g, (_, ratio) => `"ratio":${Number(ratio).toFixed(10)}`);
+  expect(settle(report)).toBe(settle(cli.stdout));
+  return JSON.parse(report) as AuditReport;
+}
 
 // 按下載鈕並取回檔案內容。
 async function download(page: Page, button: Locator) {
@@ -77,14 +90,7 @@ test('審閱後執行，下載的報告與 CLI 相同，全程不連外也不寫
   await expect(light.getByRole('listitem').filter({ hasText: '--brand' }).first()).toContainText('share one definition');
   await dialog.screenshot({ path: test.info().outputPath('audit-results.png') });
 
-  const report = await download(page, dialog.getByRole('button', { name: 'Download report' }));
-  const review = test.info().outputPath('review.json');
-  await writeFile(review, await download(page, dialog.getByRole('button', { name: 'Download review' })));
-  const cli = spawnSync(process.execPath, [`${repo}apps/cli/src/index.ts`, 'audit', siteCss, '--map', review, '--json'], { encoding: 'utf8' });
-  expect(cli.status).toBe(3);
-  // 對比值保留原始精度，瀏覽器與 Node 的末位可能不同；其餘內容與順序須逐字相同。
-  const settle = (json: string) => json.replace(/"ratio":([\d.]+)/g, (_, ratio) => `"ratio":${Number(ratio).toFixed(10)}`);
-  expect(settle(report)).toBe(settle(cli.stdout));
+  await expectCliReport(page, dialog, siteCss, 3);
   expect(external).toEqual([]);
   expect(await page.evaluate(async () => [JSON.stringify(localStorage), JSON.stringify(sessionStorage), (await indexedDB.databases()).length])).toEqual(['{}', '{}', expect.any(Number)]);
 });
@@ -161,6 +167,25 @@ test('半透明色要求底層與畫布，補上後才判定', async ({ page }) 
   await run(dialog).click();
   await expect(results(dialog).getByText(/^0 of 2 checked pairs fail\./)).toBeVisible();
   await expect(results(dialog).getByRole('row').filter({ hasText: 'text / surface' })).toContainText('surface → background → canvas');
+});
+
+test('半透明主色以指定的底層檢查：白底上看不見的填色列為失敗，並與 CLI 相同', async ({ page }) => {
+  const path = test.info().outputPath('fill.css');
+  await writeFile(path, '.dark{--background:#ffffff;--surface:#000000;--accent:#ffffff80;--accent-hover:#ffffff80;--on-accent:#000000}');
+  await page.goto('/');
+  const dialog = await openReview(page, path);
+  await dialog.getByLabel('Layer beneath line 1 --accent in .dark').selectOption('background');
+  await dialog.getByLabel('Layer beneath line 1 --accent-hover in .dark').selectOption('surfaceRaised');
+  await run(dialog).click();
+  const fill = results(dialog).getByRole('row').filter({ hasText: 'accent / background' });
+  await expect(fill).toHaveCount(1);
+  await expect(fill).toContainText('1.00');
+  await expect(fill).toContainText('Fail');
+  await expect(results(dialog).getByRole('row').filter({ hasText: 'onAccent / accent' })).toContainText('21.00');
+  await results(dialog).getByText(/^Unverified pairs \(/).click();
+  await expect(results(dialog).getByText('accentHover / surfaceRaised (hover): missing surfaceRaised')).toBeVisible();
+  const { summary, sides } = await expectCliReport(page, dialog, path, 3);
+  expect(summary).toMatchObject({ failed: 1, unverified: sides.dark!.unverified.length });
 });
 
 test('底層互相疊放與 Worker 載入失敗都顯示原因並保留審閱', async ({ page }) => {

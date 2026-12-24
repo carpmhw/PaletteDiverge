@@ -203,6 +203,40 @@ describe('對比與互動狀態', () => {
     expect(row(direct.checks, 'onAccent/accent/default')).toMatchObject({ layers: ['accent', 'background', 'canvas'] });
   });
 
+  test('半透明填色以審閱指定的底層檢查：白底上的白色主色不能借用黑色表面通過', () => {
+    const css = ':root{--background:#ffffff;--surface:#000000;--accent:#ffffff80;--on-accent:#000000}';
+    const { sides, summary } = audit(css, { '--accent': { over: 'background' } });
+    const { checks, unverified, suggestions } = sides.dark!;
+    expect(checks.filter(({ foreground }) => foreground === 'accent')).toEqual([{
+      foreground: 'accent', background: 'background', state: 'default', usage: 'fill', foregroundHex: '#ffffff80', backgroundHex: '#ffffff', layers: ['background'],
+      ratio: 1, required: 3, pass: false,
+    }]);
+    expect(row(checks, 'onAccent/accent/default')).toMatchObject({ layers: ['accent', 'background'], ratio: 21, pass: true });
+    expect(unverified.filter(({ foreground }) => foreground === 'accent')).toEqual([]);
+    expect(suggestions).toEqual([{ foreground: 'accent', background: 'background', state: 'default', action: 'increase-lightness-separation' }]);
+    expect(summary).toMatchObject({ outcome: 'failed', failed: 1 });
+    // 未指定底層或不透明時，仍以固定預覽的表面檢查。
+    expect(row(audit(css).sides.dark!.checks, 'accent/surface/default')).toMatchObject({ pass: true, ratio: contrastRatio('#ffffff80', '#000000') });
+    expect(row(audit(css.replace('#ffffff80', '#ffffffff'), { '--accent': { over: 'background' } }).sides.dark!.checks, 'accent/surface/default')).toMatchObject({ ratio: 21, pass: true });
+  });
+
+  test('各互動狀態各自使用自己的底層：hover 缺層時未驗證，active 沿用預設表面', () => {
+    const css = ':root{--background:#ffffff;--surface:#000000;--accent:#ffffff80;--accent-hover:#ffffff80;--accent-active:#ffffff80;--on-accent:#000000}';
+    const { checks, unverified } = audit(css, { '--accent': { over: 'background' }, '--accent-hover': { over: 'surfaceRaised' } }).sides.dark!;
+    expect(row(unverified, 'accentHover/surfaceRaised/hover')).toMatchObject({ usage: 'fill', missing: ['surfaceRaised'] });
+    expect(row(unverified, 'onAccent/accentHover/hover')).toMatchObject({ missing: ['surfaceRaised'] });
+    expect(checks.some(({ state }) => state === 'hover')).toBe(false);
+    expect(row(checks, 'accentActive/surface/active')).toMatchObject({ layers: ['surface'], ratio: contrastRatio('#ffffff80', '#000000'), pass: true });
+    expect(row(checks, 'onAccent/accentActive/active')).toMatchObject({ layers: ['accentActive', 'surface'] });
+  });
+
+  test('填色指定的底層本身半透明時，繼續往下合成；循環仍拒絕', () => {
+    const css = ':root{--background:#ffffff;--surface:#00000080;--surface-raised:#00000080;--accent:#ffffff80}';
+    expect(row(audit(css, { '--accent': { over: 'surfaceRaised' } }).sides.dark!.checks, 'accent/surfaceRaised/default')).toMatchObject({
+      layers: ['surfaceRaised', 'surface', 'background'], ratio: contrastRatio('#ffffff80', '#00000080', '#00000080', '#ffffff') });
+    expect(() => audit(css, { '--accent': { over: 'surface' }, '--surface': { over: 'surfaceRaised' } })).toThrow(/layer.*itself/i);
+  });
+
   test('底層互相疊放時拒絕', () => {
     expect(() => audit(':root{--text:#ffffff;--surface:#ffffff20;--background:#00000080}', { '--background': { over: 'surface' } })).toThrow(/layer.*itself/i);
   });

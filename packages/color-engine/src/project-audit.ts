@@ -145,11 +145,14 @@ function auditSide(mode: Mode, colors: Color[], canvas: string | undefined, orig
 
   const checks: AuditSide['checks'] = [];
   const unverified: AuditSide['unverified'] = [];
-  for (const { foreground, background, state, required: threshold } of requiredPairs) {
+  for (const { foreground, background: usual, state, required: threshold } of requiredPairs) {
     const front = roles.get(foreground);
-    if (!front && !roles.has(background)) continue;
+    if (!front && !roles.has(usual)) continue;
     const required = threshold as 3 | 4.5;
-    const usage = contrastUsage({ foreground, background, state, required, ratio: 1, pass: true } satisfies ContrastResult) as 'text' | 'fill' | 'border';
+    const usage = contrastUsage({ foreground, background: usual, state, required, ratio: 1, pass: true } satisfies ContrastResult) as 'text' | 'fill' | 'border';
+    // 半透明填色與審閱指定的底層相鄰，須和那個表面比較；沿用預設表面會漏掉實際看不見的按鈕。
+    // 換掉原本的底色而不另加一項，同一個失敗才不會重複計數。
+    const background = usage === 'fill' && front?.over && !opaque(front.hex) ? front.over : usual;
     const under = backdrops.get(background)!;
     if (!front || 'missing' in under) {
       unverified.push({ foreground, background, state, usage, required, missing: [...(front ? [] : [foreground]), ...('missing' in under ? [under.missing] : [])] });
