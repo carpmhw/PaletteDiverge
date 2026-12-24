@@ -13,7 +13,7 @@ import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
 import { adjustChartHues, checkedProjectDiagnostics, projectCheckColors, projectChecks, projectReport } from './project-integration.ts';
 import type { ChartHueAdjustment } from './project-integration.ts';
-import type { ProjectDiagnostics, StyleReport, StyleTargets } from '@palettediverge/palette-schema';
+import type { ModeIntegration, ProjectCheck, ProjectDiagnostics, StyleReport, StyleTargets } from '@palettediverge/palette-schema';
 import { canonicalHash } from './reproducibility.ts';
 import { compareStyleMatches, matchStyle } from './style-profile.ts';
 import type { StyleMatch } from './style-profile.ts';
@@ -87,6 +87,33 @@ export function explore(input: unknown): ExplorationResult {
   return exploreRequest(parseExplorationRequest(input));
 }
 
+// 逐色對（含狀態）累計未通過的候選數，並留下取樣順序中的第一筆實例；一般生成與局部精修共用。
+export function recordContrastFailures(failures: Map<string, ContrastFailure>, candidate: number, tokens: Palette['tokens'], failed: Palette['contrast']) {
+  for (const { foreground, background, state, ratio, required } of failed) {
+    const key = `${foreground} / ${background} / ${state}`;
+    const known = failures.get(key);
+    if (known) known.count++;
+    else {
+      failures.set(key, { foreground, background, state, count: 1, example: {
+        candidate, foregroundHex: tokens[foreground].hex, backgroundHex: tokens[background].hex, ratio, required: required as 3 | 4.5,
+      } });
+    }
+  }
+}
+
+// 同一規則可能有多列失敗；每個候選每條規則只計一次，並以第一列作為實例。
+export function recordRuleFailures(failures: Map<string, RuleFailure>, candidate: number, tokens: Palette['tokens'], profile: ModeIntegration, failed: ProjectCheck[]) {
+  for (const [id, check] of new Map([...failed].reverse().map((check) => [check.id, check]))) {
+    const known = failures.get(id);
+    if (known) known.count++;
+    else {
+      const { foreground, background, ratio, required, reason } = check;
+      const { foregroundHex, backgroundHex } = projectCheckColors(check, tokens, profile);
+      failures.set(id, { rule: id, count: 1, example: { candidate, foreground, foregroundHex, background, backgroundHex, ratio, required, reason } });
+    }
+  }
+}
+
 // 保留原取樣序號，讓雙主題能配回同一組品牌輸入，而不只靠事後比對色相。
 // 有專案設定時才嘗試移開撞色的圖表色；adjustments 只記錄合格候選的調整，供報告追溯。
 // rejections 逐色對（含狀態）與規則記下候選數及第一筆實例，並分開重複與歷史排除；只供診斷，不影響淘汰與既有計數。
@@ -96,7 +123,6 @@ export function collectCandidates(request: ExplorationRequest) {
   const ids = new Set<string>();
   const failures = new Map<string, number>();
   const adjustments = new Map<string, ChartHueAdjustment[]>();
-  const projectFailures = new Map<string, number>();
   const profile = request.integration?.modes[request.mode];
   let rejectedConstraint = 0;
   let rejectedContrast = 0;
@@ -125,37 +151,18 @@ export function collectCandidates(request: ExplorationRequest) {
     const failed = contrast.filter((pair) => !pair.pass);
     if (failed.length > 0) {
       rejectedContrast++;
-      for (const { foreground, background, state, ratio, required } of failed) {
+      for (const { foreground, background } of failed) {
         const key = `${foreground} / ${background}`;
         failures.set(key, (failures.get(key) ?? 0) + 1);
-        const known = contrastFailures.get(`${key} / ${state}`);
-        if (known) known.count++;
-        else {
-          contrastFailures.set(`${key} / ${state}`, { foreground, background, state, count: 1, example: {
-            candidate: index, foregroundHex: tokens[foreground].hex, backgroundHex: tokens[background].hex, ratio, required: required as 3 | 4.5,
-          } });
-        }
       }
+      recordContrastFailures(contrastFailures, index, tokens, failed);
       continue;
     }
     if (profile) {
-      const checks = projectChecks({ mode: request.mode, tokens }, profile).checks;
-      // 同一規則可能有多列失敗；每個候選每條規則只計一次，並以第一列作為實例。
-      const failedRules = new Map(checks.filter(({ pass }) => !pass).reverse().map((check) => [check.id, check]));
-      if (failedRules.size) {
+      const failedRules = projectChecks({ mode: request.mode, tokens }, profile).checks.filter(({ pass }) => !pass);
+      if (failedRules.length) {
         rejectedConstraint++;
-        for (const [id, check] of failedRules) {
-          projectFailures.set(id, (projectFailures.get(id) ?? 0) + 1);
-          const known = ruleFailures.get(id);
-          if (known) known.count++;
-          else {
-            const { foreground, background, ratio, required, reason } = check;
-            const { foregroundHex, backgroundHex } = projectCheckColors(check, tokens, profile);
-            ruleFailures.set(id, { rule: id, count: 1, example: {
-              candidate: index, foreground, foregroundHex, background, backgroundHex, ratio, required, reason,
-            } });
-          }
-        }
+        recordRuleFailures(ruleFailures, index, tokens, profile, failedRules);
         continue;
       }
     }
@@ -174,7 +181,7 @@ export function collectCandidates(request: ExplorationRequest) {
     eligible.push({ index, palette, samples });
   }
   const project: ProjectDiagnostics = profile
-    ? checkedProjectDiagnostics(projectFailures, rejectedConstraint) : { status: 'not-applicable' };
+    ? checkedProjectDiagnostics(new Map([...ruleFailures].map(([id, { count }]) => [id, count])), rejectedConstraint) : { status: 'not-applicable' };
   return {
     eligible, failures, rejectedContrast, rejectedSimilarity: duplicate + excluded, project, adjustments,
     rejections: { contrast: [...contrastFailures.values()], rules: ruleFailures, duplicate, history: excluded },

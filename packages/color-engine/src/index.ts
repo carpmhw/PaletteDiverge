@@ -25,3 +25,7 @@ export {
 export type { CounterpartMatch, CounterpartOutcome } from './counterpart.ts';
 export { acceptAccentSuggestion, suggestAccents } from './accent-suggestions.ts';
 export type { AccentSuggestionOutcome } from './accent-suggestions.ts';
+export { acceptRefinement, refinePalette } from './refinement.ts';
+export type { RefinementOutcome } from './refinement.ts';
+export { compareThemes } from './role-comparison.ts';
+export type { ComparedSide, RoleDifference, SideComparison } from './role-comparison.ts';

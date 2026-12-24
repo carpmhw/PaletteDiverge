@@ -8,7 +8,8 @@
     "./references": "./src/references.ts",
     "./design-markdown": "./src/design-markdown.ts",
     "./counterpart": "./src/counterpart.ts",
-    "./counterpart-diagnostics": "./src/counterpart-diagnostics.ts"
+    "./counterpart-diagnostics": "./src/counterpart-diagnostics.ts",
+    "./refinement": "./src/refinement.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

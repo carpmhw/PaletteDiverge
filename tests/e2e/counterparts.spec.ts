@@ -13,6 +13,7 @@ import type { History, Palette } from '../../packages/palette-schema/src/index.t
 import { parseCounterpartRequest } from '../../packages/palette-schema/src/counterpart.ts';
 import type { CounterpartRequest } from '../../packages/palette-schema/src/counterpart.ts';
 import type { CounterpartDiagnostics } from '../../packages/palette-schema/src/counterpart-diagnostics.ts';
+import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
 
 const cli = fileURLToPath(new URL('../../apps/cli/src/index.ts', import.meta.url));
 const json = <T,>(value: T): T => JSON.parse(canonicalJson(value));
@@ -20,68 +21,6 @@ const json = <T,>(value: T): T => JSON.parse(canonicalJson(value));
 const dark7 = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205' }).palettes[6]);
 const list = (page: Page) => page.getByRole('list', { name: 'Ranked recommendations' });
 const workspace = (page: Page) => page.getByRole('region', { name: /^Recommend a (light|dark) theme$/ });
-
-type WorkerKind = 'counterpart' | 'explore' | 'accent';
-type Exchange = { kind: WorkerKind; request: unknown; response?: unknown };
-type WorkerProbe = {
-  log: Exchange[]; held: Record<WorkerKind, boolean>; fail: Record<WorkerKind, boolean>;
-  queue: { kind: WorkerKind; deliver: () => void }[]; release: (kind: WorkerKind) => void;
-};
-declare global { interface Window { workerProbe: WorkerProbe } }
-
-// 只在測試頁面包裝真實 Worker：記錄送出的請求與實際回覆，並可暫扣回覆或改成失敗，用來控制時序而不靠固定等待。
-async function instrumentWorkers(page: Page) {
-  await page.addInitScript(() => {
-    const Native = window.Worker;
-    const probe: WorkerProbe = {
-      log: [], held: { counterpart: false, explore: false, accent: false }, fail: { counterpart: false, explore: false, accent: false }, queue: [],
-      release(kind) {
-        probe.held[kind] = false;
-        const ready = probe.queue.filter((item) => item.kind === kind);
-        probe.queue = probe.queue.filter((item) => item.kind !== kind);
-        for (const { deliver } of ready) deliver();
-      },
-    };
-    window.workerProbe = probe;
-    window.Worker = class extends Native {
-      #handler: ((event: MessageEvent) => void) | null = null;
-      #kind: WorkerKind | undefined;
-      #exchange: Exchange | undefined;
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        const name = String(url);
-        this.#kind = name.includes('counterpart.worker') ? 'counterpart' : name.includes('explore.worker') ? 'explore'
-          : name.includes('accent-suggestion.worker') ? 'accent' : undefined;
-        super.addEventListener('message', (event: MessageEvent) => {
-          const kind = this.#kind;
-          if (!kind) return this.#handler?.call(this, event);
-          const data = probe.fail[kind] ? { error: 'Injected failure' } : event.data;
-          const deliver = () => {
-            if (this.#exchange) this.#exchange.response = data;
-            this.#handler?.call(this, new MessageEvent('message', { data }));
-          };
-          if (probe.held[kind]) probe.queue.push({ kind, deliver });
-          else deliver();
-        });
-      }
-      get onmessage() { return this.#handler; }
-      set onmessage(handler) { this.#handler = handler; }
-      postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
-        if (this.#kind) probe.log.push(this.#exchange = { kind: this.#kind, request: message });
-        super.postMessage(message, options as StructuredSerializeOptions);
-      }
-    } as typeof Worker;
-  });
-}
-
-// 操作頁面中的探針：暫扣後續回覆、放行已暫扣者，或把之後的回覆改為失敗，讀取請求與回覆紀錄。
-const hold = (page: Page, kind: WorkerKind) => page.evaluate((kind) => { window.workerProbe.held[kind] = true; }, kind);
-const release = (page: Page, kind: WorkerKind) => page.evaluate((kind) => window.workerProbe.release(kind), kind);
-const failNext = (page: Page, kind: WorkerKind, fail: boolean) => page.evaluate(([kind, fail]) => { window.workerProbe.fail[kind] = fail; }, [kind, fail] as const);
-// 等到 Worker 已算完、回覆被暫扣：代表「晚到的回覆」已就緒，之後才改設定或取消。
-const expectQueued = (page: Page, kind: WorkerKind, count: number) =>
-  expect.poll(() => page.evaluate((kind) => window.workerProbe.queue.filter((item) => item.kind === kind).length, kind)).toBe(count);
-const exchanges = (page: Page) => page.evaluate(() => window.workerProbe.log);
 
 let cliRuns = 0;
 // 取最近一次成功的瀏覽器 Worker 回覆，以它解析後的完整請求（含專案設定與排除資料）執行 CLI，

@@ -73,6 +73,22 @@ function ratioOver(foreground: Rgb, background: Rgb, underlay: Rgb) {
   return (Math.max(lightA, lightB) + 0.05) / (Math.min(lightA, lightB) + 0.05);
 }
 
+// 完全不透明的顏色會遮住下方所有圖層。
+export const opaque = (hex: string) => hex.length === 7 || hex.endsWith('ff');
+
+// 由上到下列出實際看得到的圖層：遇到第一個不透明的就停止。
+export function visibleLayers(tokens: Palette['tokens'], layers: readonly TokenRole[]): readonly TokenRole[] {
+  const end = layers.findIndex((role) => opaque(tokens[role].hex));
+  return end < 0 ? layers : layers.slice(0, end + 1);
+}
+
+// 必要色對的比值取決於哪些角色：前景、底色，以及透過半透明底色看到的各層。
+export function contrastSources(tokens: Palette['tokens'], check: Pick<ContrastResult, 'foreground' | 'background' | 'state'>): readonly TokenRole[] {
+  const { foreground, background, behind, additionalUnderlays = [] } = previewPairs.find((entry) =>
+    entry.foreground === check.foreground && entry.background === check.background && entry.state === check.state)!;
+  return [foreground, ...[behind, ...additionalUnderlays].flatMap((under) => visibleLayers(tokens, [background, ...under]))];
+}
+
 // 專案檢查共用固定預覽的 sRGB 疊色，保留浮點值供對比與 OKLCH 判斷。
 export function projectSurfaceColor(palette: Pick<Palette, 'mode' | 'tokens'>, role: ProjectSurface): Rgb {
   let base = paint(toRgb(palette.tokens.background.hex)!, palette.mode === 'light' ? lightCanvas : canvas);

@@ -51,12 +51,12 @@ export const strictPreflightSchema = z.strictObject({
 export type StrictPreflight = z.infer<typeof strictPreflightSchema>;
 
 // count 是未通過該色對或規則的候選數；同一候選可同時列入多項，因此各項不可相加。example 為取樣順序中的第一筆。
-const contrastFailureSchema = z.strictObject({
+export const contrastFailureSchema = z.strictObject({
   foreground: z.enum(tokenRoles), background: z.enum(tokenRoles), state: stateSchema, count: z.int().positive(),
   example: z.strictObject({ candidate: count, foregroundHex: hexSchema, backgroundHex: hexSchema, ratio, required: z.union([z.literal(3), z.literal(4.5)]) }),
 });
 export type ContrastFailure = z.infer<typeof contrastFailureSchema>;
-const ruleFailureSchema = z.strictObject({
+export const ruleFailureSchema = z.strictObject({
   rule: idSchema, count: z.int().positive(),
   example: z.strictObject({
     candidate: count, foreground: idSchema, foregroundHex: hexSchema.optional(), background: idSchema.optional(), backgroundHex: hexSchema.optional(),

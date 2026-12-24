@@ -74,7 +74,7 @@ button { font-size: .875rem; font-weight: 620; cursor: pointer; }
 button:hover:not(:disabled) { background: #e4e4e1; }
 button:disabled { cursor: default; color: var(--muted); }
 .primary-button, .primary-button:hover:not(:disabled) { background: var(--ink); color: var(--white); border-color: var(--ink); }
-.primary-button:disabled { background: #66666b; }
+.primary-button:disabled, .primary-button[aria-disabled="true"], .primary-button[aria-disabled="true"]:hover:not(:disabled) { background: #66666b; }
 :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--ink); }
 input[type="file"] { font-size: .79rem; }
 dialog:modal { overscroll-behavior: contain; }
@@ -250,3 +250,21 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
   .counterpart-source .ribbon { grid-row: auto; }
   .counterpart-list { max-block-size: none; }
 }
+
+/* 局部精修與基準差異：沿用推薦工作區的版面，只補角色選取與差異摘要。 */
+.refinement-roles .disclosure > summary { font-weight: 400; font-size: .8rem; }
+.refinement-roles ul { display: grid; gap: .2rem; margin: .3rem 0 0; padding: 0; list-style: none; }
+.refinement-roles li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .6rem; }
+.refinement-roles li label { min-block-size: 1.6rem; font-weight: 400; overflow-wrap: anywhere; }
+.refinement-swatch { display: inline-block; inline-size: 1rem; block-size: 1rem; vertical-align: middle; border: 1px solid var(--strong-line); }
+.refinement-changes { display: grid; gap: 2px; }
+.refinement-changes > span { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.refinement-changes span span { block-size: 1.1rem; background: var(--swatch); }
+.difference-summary { margin: 0; padding-inline-start: 1.1rem; font-size: .84rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.difference-vision { display: block; }
+/* 角色名稱與 HEX 不從中間斷行；窄畫面由表格外框橫向捲動。 */
+.difference-summary + .disclosure code { overflow-wrap: normal; white-space: nowrap; }
+.baseline-differences { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-block-start: 1rem; }
+.baseline-differences article { min-inline-size: 0; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--white); }
+.baseline-differences :is(h4, h5) { margin: 0; }
+.baseline-differences h5 { font-size: .84rem; margin-block-start: .35rem; }

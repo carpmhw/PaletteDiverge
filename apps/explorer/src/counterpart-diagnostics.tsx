@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { formatRatio } from '@palettediverge/color-engine';
 import type { AccentSuggestionOutcome } from '@palettediverge/color-engine';
-import type { CounterpartDiagnostics, StrictPreflight } from '@palettediverge/palette-schema/counterpart-diagnostics';
+import type { ContrastFailure, CounterpartDiagnostics, RuleFailure, StrictPreflight } from '@palettediverge/palette-schema/counterpart-diagnostics';
 import { useExplorerLocale } from './locale.ts';
 
 type Reasoned = { rule: string; ratio?: number };
@@ -13,7 +13,7 @@ function ruleReason({ rule, ratio }: Reasoned) {
 }
 
 // 診斷表格共用的外框：可捲動區域以鍵盤聚焦，caption 提供名稱，窄畫面不撐寬版面。
-function EvidenceTable({ caption, columns, children }: { caption: string; columns: readonly string[]; children: ReactNode }) {
+export function EvidenceTable({ caption, columns, children }: { caption: string; columns: readonly string[]; children: ReactNode }) {
   const { text } = useExplorerLocale();
   return <div className="table-scroll" role="region" tabIndex={0} aria-label={text(caption)}><table className="counterpart-evidence">
     <caption>{text(caption)}</caption>
@@ -43,31 +43,38 @@ export function PreflightPanel({ preflight }: { preflight: StrictPreflight }) {
   </div>;
 }
 
+// 未通過的色對與規則，附第一筆實例；推薦與局部精修共用。沒有任何失敗時不顯示表格。
+export function FailedChecks({ contrast, rules }: { contrast: ContrastFailure[]; rules: RuleFailure[] }) {
+  const { text } = useExplorerLocale();
+  if (contrast.length + rules.length === 0) return null;
+  return <>
+    <EvidenceTable caption="Failed checks" columns={['Check', 'Failed candidates', 'First example', 'Required']}>
+      {contrast.map(({ foreground, background, state, count, example }) => <tr key={`${foreground}/${background}/${state}`}>
+        <th scope="row"><code translate="no">{foreground} / {background}</code>{state !== 'default' && ` (${text(state)})`}</th>
+        <td>{count}</td>
+        <td><code translate="no">{example.foregroundHex} / {example.backgroundHex}</code> · {formatRatio(example.ratio)}:1</td>
+        <td>{example.required}:1</td>
+      </tr>)}
+      {rules.map(({ rule, count, example }) => <tr key={rule}>
+        <th scope="row"><code translate="no">{rule}</code></th>
+        <td>{count}</td>
+        <td><code translate="no">{[example.foreground, example.foregroundHex].filter(Boolean).join(' ')}</code>
+          {' · '}{example.ratio === undefined ? text(ruleReason({ rule })) : `${formatRatio(example.ratio)}:1`}</td>
+        <td>{example.required ? `${example.required}:1` : '—'}</td>
+      </tr>)}
+    </EvidenceTable>
+    <p className="field-help">{text('One candidate can fail several checks, so these counts overlap.')}</p>
+  </>;
+}
+
 // 本輪取樣的分項淘汰：次數是候選數且彼此重疊，因此只逐項列出、不顯示合計。
 export function ShortfallDetails({ sampling }: { sampling: CounterpartDiagnostics['sampling'] }) {
-  const { locale, text } = useExplorerLocale();
+  const { locale } = useExplorerLocale();
   const { budget, eligible, returned, contrast, project, similarity } = sampling;
   const rules = project.status === 'checked' ? project.failures : [];
   return <>
     <p>{locale === 'zh-TW' ? `已取樣 ${budget} 個候選 · 合格 ${eligible} · 回傳 ${returned}` : `${budget} candidates sampled · ${eligible} eligible · ${returned} returned`}</p>
-    {contrast.failures.length + rules.length > 0 && <>
-      <EvidenceTable caption="Failed checks" columns={['Check', 'Failed candidates', 'First example', 'Required']}>
-        {contrast.failures.map(({ foreground, background, state, count, example }) => <tr key={`${foreground}/${background}/${state}`}>
-          <th scope="row"><code translate="no">{foreground} / {background}</code>{state !== 'default' && ` (${text(state)})`}</th>
-          <td>{count}</td>
-          <td><code translate="no">{example.foregroundHex} / {example.backgroundHex}</code> · {formatRatio(example.ratio)}:1</td>
-          <td>{example.required}:1</td>
-        </tr>)}
-        {rules.map(({ rule, count, example }) => <tr key={rule}>
-          <th scope="row"><code translate="no">{rule}</code></th>
-          <td>{count}</td>
-          <td><code translate="no">{[example.foreground, example.foregroundHex].filter(Boolean).join(' ')}</code>
-            {' · '}{example.ratio === undefined ? text(ruleReason({ rule })) : `${formatRatio(example.ratio)}:1`}</td>
-          <td>{example.required ? `${example.required}:1` : '—'}</td>
-        </tr>)}
-      </EvidenceTable>
-      <p className="field-help">{text('One candidate can fail several checks, so these counts overlap.')}</p>
-    </>}
+    <FailedChecks contrast={contrast.failures} rules={rules} />
     <p className="metadata">{locale === 'zh-TW'
       ? `相似排除：接近排除歷史 ${similarity.history} · 重複 ${similarity.duplicate} · 與已選結果太近 ${similarity.selection}`
       : `Similarity: ${similarity.history} near excluded history · ${similarity.duplicate} duplicate · ${similarity.selection} too close to a chosen result`}</p>
