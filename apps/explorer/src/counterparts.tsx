@@ -64,6 +64,8 @@ export function CounterpartWorkspace({
   const [run, setRun] = useState<Run>();
   const [failure, setFailure] = useState<Failure>();
   const [busy, setBusy] = useState(false);
+  // 由嚴格結果改試品牌一致的請求進行中；成功前畫面仍屬於嚴格結果，草稿也不改。
+  const [retrying, setRetrying] = useState(false);
   const [message, setMessage] = useState('');
   const [compared, setCompared] = useState<number[]>([]);
   const [segment, setSegment] = useState(0);
@@ -77,6 +79,10 @@ export function CounterpartWorkspace({
   const heading = useRef<HTMLHeadingElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const cancelRetryButton = useRef<HTMLButtonElement>(null);
+  // 重試的回覆到達時要和當下的草稿比對，不能用送出時閉包裡的舊值。
+  const latestDraft = useRef(draft);
   // 以內容而非檔案或物件身分比較：同內容換檔名、調換鍵序或讀檔失敗但設定未變，都不影響既有結果。
   const settings = canonicalJson(integration ?? null);
   const appliedSettings = useRef(settings);
@@ -100,6 +106,10 @@ export function CounterpartWorkspace({
   }, []);
 
   useEffect(() => {
+    latestDraft.current = draft;
+  }, [draft]);
+
+  useEffect(() => {
     // 生效設定改變時撤下舊結果並取消進行中的請求，但保留來源與草稿；不自動重跑，以免覆蓋使用者正在調整的草稿。
     // 舊設定改回原內容也不讓已撤下的結果復活，必須重新推薦。
     if (appliedSettings.current === settings) return;
@@ -118,6 +128,7 @@ export function CounterpartWorkspace({
     active.terminate();
     if (worker.current === active) worker.current = null;
     setBusy(false);
+    setRetrying(false);
   }
 
   // 終止搜尋並清空替代主色；晚到的回覆因 Worker 已被取代而忽略。
@@ -185,15 +196,22 @@ export function CounterpartWorkspace({
 
   // 每次推薦都開新的 Worker；被取代或取消的 Worker 已終止，其回覆不會套到新的草稿上。
   // 請求時的專案設定隨結果保存；之後設定一變，這次結果就不再被視為有效。
-  async function recommend(used: Draft) {
+  // 帶入 retriedFrom（原本的嚴格草稿）代表改試品牌一致：成功且輸入未變才取代嚴格結果，取消或失敗時原狀都還在。
+  async function recommend(used: Draft, retriedFrom?: Draft) {
     const sent = settings;
     worker.current?.terminate();
     const active = new Worker(new URL('./counterpart.worker.ts', import.meta.url), { type: 'module' });
     worker.current = active;
-    clearSuggestions();
+    if (!retriedFrom) clearSuggestions();
     setBusy(true);
+    setRetrying(Boolean(retriedFrom));
     setFailure(undefined);
-    setMessage('Recommending…');
+    setMessage(retriedFrom ? 'Trying brand consistent…' : 'Recommending…');
+    // 取消按鈕會隨請求結束移除；焦點還在上面時先交回重試按鈕。
+    const release = () => {
+      if (retriedFrom && document.activeElement === cancelRetryButton.current) focusRetry();
+      stop(active);
+    };
     let exclude;
     if (used.excludeRejected) {
       try {
@@ -202,7 +220,7 @@ export function CounterpartWorkspace({
         exclude = rejectedFingerprints(history);
       } catch {
         if (worker.current !== active) return;
-        stop(active);
+        release();
         setMessage('');
         setFailure({ kind: 'history', details: '' });
         return;
@@ -210,11 +228,23 @@ export function CounterpartWorkspace({
     }
     active.onmessage = (event: MessageEvent<CounterpartWorkerResult>) => {
       if (worker.current !== active) return;
-      stop(active);
+      release();
       setMessage('');
       if ('error' in event.data) {
         setFailure({ kind: event.data.code === 'VALIDATION_FAILED' ? 'source' : 'run', details: event.data.error });
         return;
+      }
+      if (retriedFrom) {
+        // 使用者在等待時改過輸入，這份結果就不符目前草稿；保留編輯與嚴格結果，不拿它覆寫。
+        const now = canonicalJson(latestDraft.current);
+        if (now !== canonicalJson(retriedFrom) && now !== canonicalJson(used)) {
+          setMessage('Settings changed during the retry, so its results were not used.');
+          return;
+        }
+        // 重試按鈕會隨嚴格結果一起移除，先把焦點交回工作區標題；使用者已移到別處時不搶焦點。
+        if (document.activeElement === retryButton.current) heading.current?.focus();
+        setDraft(used);
+        clearSuggestions();
       }
       setRun({ draft: used, settings: sent, ...event.data });
       setCompared([]);
@@ -222,15 +252,27 @@ export function CounterpartWorkspace({
     };
     active.onerror = () => {
       if (worker.current !== active) return;
-      stop(active);
+      release();
       setMessage('');
       setFailure({ kind: 'run', details: '' });
     };
     active.postMessage(payload(used, exclude));
   }
 
+  // 草稿已改時重試按鈕是停用的，無法接收焦點，改交給工作區標題。
+  function focusRetry() {
+    retryButton.current?.focus();
+    if (document.activeElement !== retryButton.current) heading.current?.focus();
+  }
+
   // 取消保留上一次仍有效的結果，使用者可以繼續比較或調整後重試；沒有有效結果時不宣稱仍可使用。
   function cancel() {
+    if (retrying) {
+      focusRetry();
+      stop(worker.current!);
+      setMessage('Brand consistent retry cancelled. The strict result is unchanged.');
+      return;
+    }
     if (worker.current) stop(worker.current);
     setMessage(current ? 'Cancelled. Previous recommendations are still available.' : 'Cancelled.');
   }
@@ -304,7 +346,7 @@ export function CounterpartWorkspace({
         : `Project settings applied: ${Object.keys(integration.modes).join(', ')}. Uncovered modes are not applicable.`) : text('No project settings loaded.')}</p>
       <div className="actions">
         <button type="submit" className="primary-button" disabled={busy}>{text('Recommend')}</button>
-        {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
+        {busy && <button type="button" ref={cancelRetryButton} onClick={cancel}>{text('Cancel')}</button>}
       </div>
     </form>
     <p className="message" role="status">{message ? text(message) : summary}</p>
@@ -319,14 +361,11 @@ export function CounterpartWorkspace({
         : 'Fewer recommendations than requested. The passing ones are kept.')}</p>
       <ShortfallDetails sampling={current!.diagnostics.sampling} />
       {current!.draft.strategy === 'strict' && <>
-        <p className="field-help">{text('To get more results, let the accent change. The strict result above stays as it is, and nothing is created until you confirm.')}</p>
+        <p className="field-help">{text('To get more results, let the accent change. The strict result above is replaced only if a retry succeeds, and nothing is created until you confirm.')}</p>
         <div className="actions">
-          <button type="button" disabled={busy || searching || stale} onClick={() => {
-            // 按鈕會隨舊結果一起移除，先把焦點交回工作區標題。
-            const next: Draft = { ...draft, strategy: 'brand' };
-            heading.current?.focus();
-            setDraft(next);
-            void recommend(next);
+          {/* 重試中以 aria-disabled 停用而不移除焦點，取消後才能原地再試。 */}
+          <button type="button" ref={retryButton} aria-disabled={retrying} disabled={(busy && !retrying) || searching || stale} onClick={() => {
+            if (!retrying) void recommend({ ...draft, strategy: 'brand' }, draft);
           }}>{text('Try brand consistent')}</button>
           <button type="button" ref={searchButton} aria-disabled={searching} disabled={busy || stale} onClick={() => { if (!searching) searchAccents(current!.request); }}>{text('Search nearby accent lightness')}</button>
           {searching && <button type="button" ref={cancelButton} onClick={cancelSearch}>{text('Cancel search')}</button>}

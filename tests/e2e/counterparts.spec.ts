@@ -767,3 +767,194 @@ test('窄畫面以鍵盤完成嚴格推薦、搜尋與建立；繁中呈現診�
   await page.keyboard.press('Enter');
   await expect(page.getByText('已用調整後的主色建立雙主題，原批次維持不變。')).toBeVisible();
 });
+
+const brandRadio = (page: Page) => page.getByRole('radio', { name: 'Brand consistent' });
+const tryBrand = (page: Page) => page.getByRole('button', { name: 'Try brand consistent' });
+const adjustedCreate = (page: Page) => page.getByRole('button', { name: 'Create theme pair with adjusted accent 1' });
+const staleNotice = 'Settings changed. Recommend again before creating a theme pair.';
+const replied = async (page: Page) => (await exchanges(page)).filter(({ kind, response }) => kind === 'counterpart' && response).length;
+
+test('品牌重試取消或失敗：嚴格策略、診斷與替代建議仍可用，晚到的回覆不生效', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openStrictShortfall(page);
+  await searchAccent(page).click();
+  await expect(adjustedCreate(page)).toBeEnabled();
+  const evidence = await shortfall(page).innerText();
+
+  await hold(page, 'counterpart');
+  await tryBrand(page).click();
+  await expectQueued(page, 'counterpart', 1);
+  // 重試中仍顯示嚴格結果，但不能用它建立配對、重複送出或另外搜尋。
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(page.getByText('Trying brand consistent…')).toBeVisible();
+  await expect(adjustedCreate(page)).toBeDisabled();
+  await expect(searchAccent(page)).toBeDisabled();
+  await expect(tryBrand(page)).toBeFocused();
+  const sent = (await exchanges(page)).length;
+  await page.keyboard.press('Enter');
+  expect((await exchanges(page)).length).toBe(sent);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(tryBrand(page)).toBeFocused();
+  const before = await replied(page);
+  await release(page, 'counterpart');
+  await expect.poll(() => replied(page)).toBe(before + 1);
+  await expect(page.getByText('Brand consistent retry cancelled. The strict result is unchanged.')).toBeVisible();
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(page.getByText(staleNotice)).toHaveCount(0);
+  await expect(list(page)).toHaveCount(0);
+  expect(await shortfall(page).innerText()).toBe(evidence);
+  await expect(adjustedCreate(page)).toBeEnabled();
+
+  // 失敗同樣保留；可再次搜尋與重試。
+  await failNext(page, 'counterpart', true);
+  await tryBrand(page).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Recommendation failed.' })).toBeVisible();
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(page.getByText(staleNotice)).toHaveCount(0);
+  expect(await shortfall(page).innerText()).toBe(evidence);
+  await expect(adjustedCreate(page)).toBeEnabled();
+  await failNext(page, 'counterpart', false);
+  await searchAccent(page).click();
+  await expect(page.getByText('Search finished.')).toBeVisible();
+
+  // 正常完成：切到品牌一致、列出新結果與色差、撤下替代建議，未確認前不建立配對。
+  await tryBrand(page).click();
+  await expectRanking(page, recommendCounterparts({ schemaVersion: 1, source: dark7 }));
+  await expect(brandRadio(page)).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Recommend a light theme' })).toBeFocused();
+  await expect(list(page).locator(':scope > li').first()).toContainText(/Accent change from #008cb5: OKLab difference 0\.\d{3}/);
+  await expect(adjusted(page)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText(staleNotice)).toHaveCount(0);
+  await expectCliMatch(page);
+  await page.getByRole('button', { name: 'Back to batch' }).click();
+  await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
+});
+
+test('品牌重試中修改 seed 或專案設定：以使用者的修改為準，不還原也不套用不符的結果', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openStrictShortfall(page);
+  await searchAccent(page).click();
+  await expect(adjustedCreate(page)).toBeEnabled();
+  const seed = page.getByRole('textbox', { name: 'Seed' }).last();
+
+  // seed 已改：完成的回覆不符目前輸入，不取代嚴格結果，也不能建立；改回原值後原結果仍可用。
+  await hold(page, 'counterpart');
+  await tryBrand(page).click();
+  await expectQueued(page, 'counterpart', 1);
+  await seed.fill('other');
+  await release(page, 'counterpart');
+  await expect(page.getByText('Settings changed during the retry, so its results were not used.')).toBeVisible();
+  await expect(seed).toHaveValue('other');
+  await expect(seed).toBeFocused();
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(list(page)).toHaveCount(0);
+  await expect(page.getByText(staleNotice)).toBeVisible();
+  await expect(adjustedCreate(page)).toBeDisabled();
+  await expect(tryBrand(page)).toBeDisabled();
+  await seed.fill('20261205');
+  await expect(adjustedCreate(page)).toBeEnabled();
+
+  // 等待時自行改選其他策略：以使用者的選擇為準。
+  await hold(page, 'counterpart');
+  await tryBrand(page).click();
+  await expectQueued(page, 'counterpart', 1);
+  await page.getByRole('radio', { name: 'Similar style extension' }).check();
+  await release(page, 'counterpart');
+  await expect(page.getByText('Settings changed during the retry, so its results were not used.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Similar style extension' })).toBeChecked();
+  await expect(list(page)).toHaveCount(0);
+  await strictRadio(page).check();
+  await expect(adjustedCreate(page)).toBeEnabled();
+
+  // 改 seed 後取消：保留編輯與過期提示。
+  await hold(page, 'counterpart');
+  await tryBrand(page).click();
+  await expectQueued(page, 'counterpart', 1);
+  await seed.fill('third');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Recommend a light theme' })).toBeFocused();
+  await release(page, 'counterpart');
+  await expect(seed).toHaveValue('third');
+  await expect(page.getByText(staleNotice)).toBeVisible();
+  await expect(adjustedCreate(page)).toBeDisabled();
+  await seed.fill('20261205');
+
+  // 專案設定改變：舊結果與建議一律撤下，晚到的回覆與移除設定都不讓它們復活。
+  await page.getByText('Project settings', { exact: true }).click();
+  await hold(page, 'counterpart');
+  await tryBrand(page).click();
+  await expectQueued(page, 'counterpart', 1);
+  await loadSettings(page, 'lenient.json', JSON.stringify(lenient));
+  await expect(page.getByText(settingsNotice)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  const before = await replied(page);
+  await release(page, 'counterpart');
+  await expect.poll(() => replied(page)).toBe(before + 1);
+  await page.getByRole('button', { name: 'Remove project settings' }).click();
+  await expect(strictRadio(page)).toBeChecked();
+  for (const gone of [shortfall(page), adjusted(page), list(page)]) await expect(gone).toHaveCount(0);
+});
+
+test('品牌重試前讀不到歷史：說明原因並保留嚴格結果', async ({ page }) => {
+  await instrumentWorkers(page);
+  await openStrictShortfall(page);
+  await page.getByRole('checkbox', { name: /^Exclude rejected history/ }).last().check();
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expect(page.getByText(staleNotice)).toHaveCount(0);
+  await expect(shortfall(page)).toBeVisible();
+  await page.evaluate(() => { indexedDB.open = () => { throw new Error('blocked'); }; });
+  await tryBrand(page).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Local history could not be read.' })).toBeVisible();
+  await expect(strictRadio(page)).toBeChecked();
+  await expect(shortfall(page)).toBeVisible();
+  await expect(page.getByText(staleNotice)).toHaveCount(0);
+  await expect(tryBrand(page)).toBeEnabled();
+});
+
+test('嚴格結果只有部分候選時，取消品牌重試保留候選與比較勾選；一般推薦的取消不變', async ({ page }) => {
+  const feasible = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', locks: { accent: '#3f6fe6' } }).palettes[0]);
+  const partial = recommendCounterparts({ schemaVersion: 1, source: feasible, strategy: 'strict', count: 32 });
+  expect(partial.pairs.length).toBeGreaterThan(1);
+  expect(partial.pairs.length).toBeLessThan(32);
+  await instrumentWorkers(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
+  await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
+  await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
+  await strictRadio(page).check();
+  await page.getByRole('spinbutton', { name: 'Results' }).last().fill('32');
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expectRanking(page, partial);
+  await page.getByRole('checkbox', { name: 'Compare recommendation 2' }).check();
+
+  // 窄畫面、繁中與鍵盤：重試與取消後焦點留在重試按鈕，提示不提過期。
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
+  await hold(page, 'counterpart');
+  const retry = page.getByRole('button', { name: '改試品牌一致' });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expectQueued(page, 'counterpart', 1);
+  await expect(page.getByText('正在改試品牌一致…')).toBeVisible();
+  await expect(page.getByRole('button', { name: '以推薦 1 建立雙主題' })).toBeDisabled();
+  await page.getByRole('button', { name: '取消', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(retry).toBeFocused();
+  await release(page, 'counterpart');
+  await expect(page.getByText('已取消改試品牌一致，嚴格結果不變。')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.getByRole('combobox', { name: '語言' }).selectOption('en');
+  await expectRanking(page, partial);
+  await expect(page.getByRole('checkbox', { name: 'Compare recommendation 2' })).toBeChecked();
+  await expect(createFirst(page).first()).toBeEnabled();
+
+  // 一般推薦取消沿用原本的提示。
+  await hold(page, 'counterpart');
+  await page.getByRole('button', { name: 'Recommend', exact: true }).click();
+  await expectQueued(page, 'counterpart', 1);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await release(page, 'counterpart');
+  await expect(page.getByText('Cancelled. Previous recommendations are still available.')).toBeVisible();
+  await expectRanking(page, partial);
+});
