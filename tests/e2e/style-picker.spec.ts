@@ -393,3 +393,66 @@ test('取消、關閉或按 Escape 後重開，模式切換須重新確認且焦
   await page.keyboard.press('Escape');
   await expect(page.getByText('Style:')).toHaveCount(0);
 });
+
+test('依特徵篩選並與目前色票比較：雙向排序、列出略過理由，未確認前不套用', async ({ page }) => {
+  const external = await isolate(page);
+  await page.goto('/');
+  const entry = page.getByRole('button', { name: 'Browse style references' });
+  const dialog = page.getByRole('dialog', { name: 'Style references' });
+  const list = dialog.getByRole('list', { name: 'Styles' }).getByRole('button');
+  const ids = () => list.locator('[translate="no"]').allTextContents();
+  const sort = dialog.getByRole('combobox', { name: 'Sort by' });
+  await entry.click();
+  await expect(dialog.getByText('30 styles', { exact: true })).toBeVisible();
+  const index = await ids();
+  expect(index).toHaveLength(30);
+  await expect(sort.locator('option:not(:disabled)')).toHaveCount(1);
+  await expect(dialog.getByText('Generate or open a palette to compare styles with it.')).toBeVisible();
+
+  await dialog.getByRole('combobox', { name: 'Temperature' }).selectOption('neutral');
+  expect(await ids()).toEqual(['magazine-mono', 'monochrome'].sort((a, b) => index.indexOf(a) - index.indexOf(b)));
+  await dialog.getByRole('combobox', { name: 'Temperature' }).selectOption('');
+  await dialog.getByRole('combobox', { name: 'Text contrast' }).selectOption('high');
+  // 五組來源沒有文字色：不猜測、不列入，並說明原因。
+  await expect(dialog.getByText('5 styles are left out because their source has no value for this feature.')).toBeVisible();
+  // 已被其他條件排除的風格不算在缺值數量內。
+  await dialog.getByRole('combobox', { name: 'Background lightness' }).selectOption('bright');
+  await expect(dialog.getByText(/left out because/)).toHaveCount(0);
+  await dialog.getByRole('combobox', { name: 'Background lightness' }).selectOption('deep');
+  await dialog.getByRole('combobox', { name: 'Accent intensity' }).selectOption('low');
+  await expect(list).toHaveCount(1);
+  expect(await ids()).toEqual(['monochrome']);
+  await dialog.getByRole('button', { name: 'Clear style filters' }).click();
+  await expect(list).toHaveCount(30);
+  await page.keyboard.press('Escape');
+
+  await page.getByLabel('Results', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('2 of 2 palettes found.')).toBeVisible();
+  await entry.click();
+  const deviations = async () => (await list.locator('.style-deviation-value').allTextContents()).map((text) => Number(/\d\.\d{3}/.exec(text)?.[0] ?? NaN));
+  await sort.selectOption('similar');
+  await expect(dialog.getByRole('status')).toContainText('Most similar to Palette 1 first');
+  const similar = await ids();
+  const ascending = (await deviations()).filter((value) => !Number.isNaN(value));
+  expect(ascending).toHaveLength(10);
+  expect(ascending).toEqual(ascending.toSorted((a, b) => a - b));
+  await sort.selectOption('different');
+  const different = await ids();
+  const descending = (await deviations()).filter((value) => !Number.isNaN(value));
+  expect(descending).toEqual(ascending.toReversed());
+  // 沒有同模式版本的淺色風格在兩個方向都置末，並維持索引順序。
+  expect(different.slice(10)).toEqual(similar.slice(10));
+  expect(similar.slice(10)).toEqual(index.filter((id) => similar.slice(10).includes(id)));
+  await expect(list.last()).toContainText('Not comparable: no Dark version');
+
+  await dialog.getByLabel('Purpose or name').fill('monochrome');
+  await dialog.getByText('Compared features').click();
+  await expect(dialog.getByRole('row', { name: /Border contrast.*Not compared: value unavailable/ })).toBeVisible();
+  await expect(dialog.getByRole('row', { name: /Background hue.*Not compared: near-neutral color has no hue/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Style:')).toHaveCount(0);
+  await expect(page.getByLabel('Seed', { exact: true })).toHaveValue('20261205');
+  await expect(page.locator('.specimen')).toHaveCount(2);
+  expect(external).toEqual([]);
+});

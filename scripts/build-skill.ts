@@ -84,6 +84,10 @@ await emit('LICENSE', (await readFile(join(repo, 'LICENSE'), 'utf8')).replaceAll
 await emit('assets/preview-pairs.json', `${JSON.stringify(previewPairs, null, 2)}\n`);
 const fixture = explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', count: 1 }).palettes;
 await emit('assets/preview-template.html', renderPreview(fixture));
+// 框架映射草稿隨 Skill 發佈，離線時也有可審閱的起點；內容與範例檔同源。
+for (const name of ['tailwind-mapping.json', 'shadcn-mapping.json']) {
+  await emit(`assets/${name}`, (await readFile(join(repo, 'examples', 'explorer', name), 'utf8')).replaceAll('\r\n', '\n'));
+}
 
 const files = (await readdir(skill, { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile() && entry.name !== 'manifest.json')

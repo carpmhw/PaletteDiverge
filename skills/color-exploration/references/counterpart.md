@@ -51,3 +51,27 @@ The ranking evidence is stored separately and never enters palette or pair hashe
 | `borderStrength` | 10 | 10 | Difference of `borderSubtle` on `surface` ratios ÷ 20 (`ratio`) |
 
 Translucent colours are composited on their actual surfaces before comparison (`strict` still locks the original HEX). Deviations are capped at 1. Equal scores keep sampling order; each round drops candidates closer than `minDistance` to a chosen new side. Shortfalls are never filled by relaxing contrast, project rules or the strategy: `strict` may return fewer results, or none, with the leading failures.
+
+## Diagnostics v1 (`--diagnose`)
+
+`--diagnose` writes `counterpart-diagnostics.json` (and adds `counterpartDiagnostics` to `--json`). It explains the same run; pairs, ranking, warnings and exit codes do not change. Without the flag the output is identical to earlier versions.
+
+| Field | Meaning |
+| --- | --- |
+| `input` | Strategy, both modes, the source (`id`, `tokenHash`, `seed`, `harmony`, `accent`), the settings with `profileHash` and `excludeHash`, and a `hash` over all of them. |
+| `preflight` | `strict` only. Checks on colours fixed before sampling. `infeasible` means at least one `conflict` that no seed or budget can fix; `unknown` means no fixed conflict was found, **not** that a result exists. |
+| `preflight.checks[]` | `rule` (`contrast` or the project rule ID), roles with their fixed HEX, `status` and `basis`: `fixed-value`, `luminance-bound` (neither black nor white text passes) or `avoided-hue`. `pending` checks involve a surface that is not sampled yet. |
+| `sampling` | `budget`, `eligible`, `returned`, `unselected`; `contrast` and `project` rejections; `similarity` split into `duplicate`, `history` and `selection`. |
+| `sampling.*.failures[]` | How many candidates failed that pair or rule, with the first failing `example` (HEX, measured `ratio`, `required`). One candidate can fail several checks, so these counts overlap; never add them up. |
+| `results[]` | Each returned pair's new accent and its OKLab `colorDifference` from the kept accent (0 for `strict`). |
+
+## Adjusted accents (`--suggest-accent`)
+
+Use only when the user asks for it. It requires `--strategy strict` (otherwise exit 2) and keeps the accent hue while moving its lightness in both directions, lowering chroma when the colour leaves sRGB; near-neutral accents stay neutral. Every candidate is rechecked against the required pairs, the project profile and the exclusions.
+
+- `accent-suggestions.json` records `original`, the `search` budget and, for each suggestion, `accent`, `colorDifference`, `lightnessChange` and the measured `checks`. Its `strategy` is `accent-lightness`: never present it as a strict result.
+- Complete pairs are written to `suggestions/NNN.json`, separate from `pairs/`. They do not count toward `--count`, so a strict shortfall still exits 4. Pass a chosen file to `preview`, `validate`, `export` or `history`.
+- Suggestions are the nearest **within this search range**, not a global optimum. The search stops at 4,096 trials. With no suggestion, say that the hue has no solution only when `search.infeasible` equals `search.accents` (every lightness conflicts with a fixed condition). Otherwise nothing was found in the sampled candidates and a solution may still exist, whether `search.stopped` is `"limit"` or `"range"`.
+- Suggestions belong to one `input.hash`. If the source, settings, rules or seed change, run the command again.
+
+To keep the brand feel instead, rerun with `--strategy brand`; add `--diagnose` to see each accent's `colorDifference`.

@@ -7,6 +7,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import workspace from '../package.json' with { type: 'json' };
+import { frameworkGaps } from '../tests/fixtures/framework-gaps.ts';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const packageRoot = join(repo, 'node_modules', 'skills');
@@ -145,11 +146,34 @@ function verifyLocal() {
   writeFileSync(join(project, '專案 映射.json'), JSON.stringify({
     schemaVersion: 1, modes: { dark: { variables: [{ name: '--sidebar', role: 'navBackground' }] } },
   }));
+  for (const [from, to] of [['site.css', '既有 網站.css'], ['site-review.json', '網站 審閱.json'], ['theme-pair.json', '範例 配對.json']]) cpSync(join(repo, 'examples', 'explorer', from), join(project, to));
   const projectCommands: [string[], number][] = [
     [['generate', '--integration', '專案 設定.json', '--summary', '--lang', 'zh-TW', '--seed', '20261205', '--count', '1', '--out', '專案 成果'], 0],
     [['validate', '專案 成果/palettes/001.json', '--integration', '專案 設定.json', '--json'], 0],
     [['preview', '專案 成果', '--template', 'admin', '--out', '專案 預覽.html'], 0],
     [['export', '專案 成果/palettes/001.json', '--format', 'css', '--integration', '專案 設定.json', '--map', '專案 映射.json', '--out', '專案.css'], 0],
+    [['audit', '既有 網站.css', '--json'], 0],
+    [['audit', '既有 網站.css', '--map', '網站 審閱.json', '--json'], 3],
+    [['audit', '專案 映射.json'], 2],
+    [['generate', '--mode', 'both', '--seed', '20261205', '--count', '1', '--out', '框架 候選'], 0],
+    ...(['tailwind-v4', 'shadcn'] as const).flatMap((format): [string[], number][] => {
+      const map = join(isolated.path, 'assets', format === 'shadcn' ? 'shadcn-mapping.json' : 'tailwind-mapping.json');
+      const theme = '框架 候選/pairs/001.json';
+      return [
+        [['export', theme, '--format', format, '--map', map, '--baseline', '既有 網站.css', '--dry-run'], 0],
+        [['export', theme, '--format', format, '--map', map, '--out', `${format} 主題.css`], 0],
+        [['compare-css', `${format} 主題.css`, '--theme', theme, '--map', map, '--json'], 0],
+        [['compare-css', '既有 網站.css', '--theme', theme, '--map', map], 3],
+      ];
+    }),
+    // 金樣原樣相符；接上已知會改變畫面顏色的宣告後，離線 bundle 也必須指出。
+    ...([['tailwind-v4', ''], ['shadcn', ''], ...frameworkGaps.map(({ framework, css }) => [framework, css] as const)] as const).map(([framework, css], index): [string[], number] => {
+      const file = `金樣 ${index}.css`;
+      const short = framework === 'shadcn' ? 'shadcn' : 'tailwind';
+      writeFileSync(join(project, file), `${readFileSync(join(repo, 'tests', 'contracts', 'goldens', 'framework', `${short}-pair.css`), 'utf8')}${css}\n`);
+      return [['compare-css', file, '--theme', '範例 配對.json', '--map', join(isolated.path, 'assets', `${short}-mapping.json`)], css ? 3 : 0];
+    }),
+    [['export', '框架 候選/pairs/001.json', '--format', 'shadcn', '--map', '專案 映射.json', '--out', '無效.css'], 2],
   ];
   if (process.argv.includes('--offline')) {
     assert.equal(process.platform, 'linux', 'The verified offline smoke uses Linux network namespaces.');
@@ -185,6 +209,8 @@ function verifyLocal() {
       [['history', 'add', 'dual/pairs/001.json', '--file', '本機 歷史.json', '--status', 'rejected'], 0],
       [['counterpart', '--from', '色彩 成果/palettes/002.json', '--count', '2', '--out', '另一 模式'], 0],
       [['counterpart', '--from', 'dual/pairs/001.json', '--keep', 'light', '--strategy', 'similar', '--count', '2', '--json', '--out', '深色 推薦'], 0],
+      [['counterpart', '--from', '色彩 成果/palettes/002.json', '--strategy', 'strict', '--diagnose', '--suggest-accent', '--count', '2', '--json', '--out', '嚴格 診斷'], 4],
+      [['validate', '嚴格 診斷/suggestions/001.json', '--json'], 0],
       [['validate', '另一 模式/pairs/001.json', '--json'], 0],
       [['preview', '另一 模式', '--out', '另一 模式.html'], 0],
       [['counterpart', '--from', 'dual/pairs/001.json', '--out', 'no-keep'], 2],
@@ -215,6 +241,10 @@ function verifyLocal() {
   }
   assert.match(readFileSync(join(project, '專案 預覽.html'), 'utf8'), /Project checks passed[\s\S]+data-admin-roles style=/);
   assert.match(readFileSync(join(project, '專案.css'), 'utf8'), /--sidebar: #[\da-f]{6};/);
+  assert.match(readFileSync(join(project, 'tailwind-v4 主題.css'), 'utf8'), /\[data-theme="dark"\] \{[\s\S]+@theme inline \{/);
+  assert.match(readFileSync(join(project, 'shadcn 主題.css'), 'utf8'), /:root \{[\s\S]+\.dark \{/);
+  assert.ok(!existsSync(join(project, '無效.css')));
+  assert.equal(readFileSync(join(project, '既有 網站.css'), 'utf8'), readFileSync(join(repo, 'examples', 'explorer', 'site.css'), 'utf8'));
 }
 
 try {

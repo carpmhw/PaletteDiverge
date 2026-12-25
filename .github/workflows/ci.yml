@@ -32,6 +32,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm check:coverage
+      # 已發布報告的唯讀核對，只在這個 Linux 工作執行，不進跨平台矩陣。不得加上 --write：基準變動須在本機重寫並審閱差異。
+      # 本機量測：references 約 130 秒，其餘兩項各約 15–30 秒，故由快到慢排列。
+      - name: check:style-profiles
+        run: pnpm check:style-profiles
+      - name: check:counterparts
+        run: pnpm check:counterparts
+      - name: check:references
+        run: pnpm check:references
   cli-windows:
     runs-on: windows-latest
     steps:

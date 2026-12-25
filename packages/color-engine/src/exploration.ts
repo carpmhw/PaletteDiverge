@@ -6,13 +6,14 @@ import {
 import type {
   ExplorationRequest, ExplorationResult, Palette, PaletteFingerprint, TokenRole,
 } from '@palettediverge/palette-schema';
+import type { ContrastFailure, RuleFailure } from '@palettediverge/palette-schema/counterpart-diagnostics';
 import manifest from '../package.json' with { type: 'json' };
 import { validateTokens } from './contrast.ts';
 import { candidatesFor, tokenFromHex } from './generation.ts';
 import { paletteIdentity } from './reproducibility.ts';
-import { adjustChartHues, checkedProjectDiagnostics, projectChecks, projectReport } from './project-integration.ts';
+import { adjustChartHues, checkedProjectDiagnostics, projectCheckColors, projectChecks, projectReport } from './project-integration.ts';
 import type { ChartHueAdjustment } from './project-integration.ts';
-import type { ProjectDiagnostics, StyleReport, StyleTargets } from '@palettediverge/palette-schema';
+import type { ModeIntegration, ProjectCheck, ProjectDiagnostics, StyleReport, StyleTargets } from '@palettediverge/palette-schema';
 import { canonicalHash } from './reproducibility.ts';
 import { compareStyleMatches, matchStyle } from './style-profile.ts';
 import type { StyleMatch } from './style-profile.ts';
@@ -86,19 +87,49 @@ export function explore(input: unknown): ExplorationResult {
   return exploreRequest(parseExplorationRequest(input));
 }
 
+// 逐色對（含狀態）累計未通過的候選數，並留下取樣順序中的第一筆實例；一般生成與局部精修共用。
+export function recordContrastFailures(failures: Map<string, ContrastFailure>, candidate: number, tokens: Palette['tokens'], failed: Palette['contrast']) {
+  for (const { foreground, background, state, ratio, required } of failed) {
+    const key = `${foreground} / ${background} / ${state}`;
+    const known = failures.get(key);
+    if (known) known.count++;
+    else {
+      failures.set(key, { foreground, background, state, count: 1, example: {
+        candidate, foregroundHex: tokens[foreground].hex, backgroundHex: tokens[background].hex, ratio, required: required as 3 | 4.5,
+      } });
+    }
+  }
+}
+
+// 同一規則可能有多列失敗；每個候選每條規則只計一次，並以第一列作為實例。
+export function recordRuleFailures(failures: Map<string, RuleFailure>, candidate: number, tokens: Palette['tokens'], profile: ModeIntegration, failed: ProjectCheck[]) {
+  for (const [id, check] of new Map([...failed].reverse().map((check) => [check.id, check]))) {
+    const known = failures.get(id);
+    if (known) known.count++;
+    else {
+      const { foreground, background, ratio, required, reason } = check;
+      const { foregroundHex, backgroundHex } = projectCheckColors(check, tokens, profile);
+      failures.set(id, { rule: id, count: 1, example: { candidate, foreground, foregroundHex, background, backgroundHex, ratio, required, reason } });
+    }
+  }
+}
+
 // 保留原取樣序號，讓雙主題能配回同一組品牌輸入，而不只靠事後比對色相。
 // 有專案設定時才嘗試移開撞色的圖表色；adjustments 只記錄合格候選的調整，供報告追溯。
+// rejections 逐色對（含狀態）與規則記下候選數及第一筆實例，並分開重複與歷史排除；只供診斷，不影響淘汰與既有計數。
 export function collectCandidates(request: ExplorationRequest) {
   const history = (request.exclude ?? []).filter(({ mode }) => mode === request.mode).map(vector);
   const eligible: { index: number; palette: Palette; samples: Oklab[] }[] = [];
   const ids = new Set<string>();
   const failures = new Map<string, number>();
   const adjustments = new Map<string, ChartHueAdjustment[]>();
-  const projectFailures = new Map<string, number>();
   const profile = request.integration?.modes[request.mode];
   let rejectedConstraint = 0;
   let rejectedContrast = 0;
-  let rejectedSimilarity = 0;
+  let duplicate = 0;
+  let excluded = 0;
+  const contrastFailures = new Map<string, ContrastFailure>();
+  const ruleFailures = new Map<string, RuleFailure>();
   let index = -1;
   for (const generated of candidatesFor(request)) {
     index++;
@@ -124,21 +155,25 @@ export function collectCandidates(request: ExplorationRequest) {
         const key = `${foreground} / ${background}`;
         failures.set(key, (failures.get(key) ?? 0) + 1);
       }
+      recordContrastFailures(contrastFailures, index, tokens, failed);
       continue;
     }
     if (profile) {
-      const checks = projectChecks({ mode: request.mode, tokens }, profile).checks;
-      const failedRules = new Set(checks.filter(({ pass }) => !pass).map(({ id }) => id));
-      if (failedRules.size) {
+      const failedRules = projectChecks({ mode: request.mode, tokens }, profile).checks.filter(({ pass }) => !pass);
+      if (failedRules.length) {
         rejectedConstraint++;
-        for (const id of failedRules) projectFailures.set(id, (projectFailures.get(id) ?? 0) + 1);
+        recordRuleFailures(ruleFailures, index, tokens, profile, failedRules);
         continue;
       }
     }
     const palette = buildPalette(request, tokens, contrast);
     const samples = vector(palette.fingerprint);
-    if (ids.has(palette.id) || history.some((excluded) => vectorDistance(samples, excluded) < request.minDistance)) {
-      rejectedSimilarity++;
+    if (ids.has(palette.id)) {
+      duplicate++;
+      continue;
+    }
+    if (history.some((entry) => vectorDistance(samples, entry) < request.minDistance)) {
+      excluded++;
       continue;
     }
     ids.add(palette.id);
@@ -146,8 +181,11 @@ export function collectCandidates(request: ExplorationRequest) {
     eligible.push({ index, palette, samples });
   }
   const project: ProjectDiagnostics = profile
-    ? checkedProjectDiagnostics(projectFailures, rejectedConstraint) : { status: 'not-applicable' };
-  return { eligible, failures, rejectedContrast, rejectedSimilarity, project, adjustments };
+    ? checkedProjectDiagnostics(new Map([...ruleFailures].map(([id, { count }]) => [id, count])), rejectedConstraint) : { status: 'not-applicable' };
+  return {
+    eligible, failures, rejectedContrast, rejectedSimilarity: duplicate + excluded, project, adjustments,
+    rejections: { contrast: [...contrastFailures.values()], rules: ruleFailures, duplicate, history: excluded },
+  };
 }
 
 // max-min 比較最接近的同模式距離；雙主題以兩側中更嚴格的距離篩選。

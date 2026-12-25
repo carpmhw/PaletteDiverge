@@ -1,7 +1,7 @@
 import { converter } from 'culori';
 import { chartRoles, inkRoles } from '@palettediverge/palette-schema';
 import type { AdminRole, DerivedRole, IntegrationProfile, IntegrationReport, ModeIntegration, Palette, ProjectCheck, ProjectDiagnostics, ProjectPalette, ProjectSurface, TokenRole } from '@palettediverge/palette-schema';
-import { paint, projectContrast, projectSurfaceColor, validateTokens } from './contrast.ts';
+import { contrastSources, opaque, paint, previewPairs, projectContrast, projectSurfaceColor, validateTokens, visibleLayers } from './contrast.ts';
 import { canonicalHash } from './reproducibility.ts';
 import { adminRolesFor, fitHue } from './admin-roles.ts';
 import { mapToGamut } from './generation.ts';
@@ -123,6 +123,52 @@ export function projectChecks(palette: PaletteColors, profile: ModeIntegration):
     return { checks, derivedTokens: { ...admin.derivedTokens, ...derived } };
   }
   return { checks, ...(Object.keys(derived).length > 0 && { derivedTokens: derived }) };
+}
+
+// 取出一列檢查的實際色碼，供診斷引用。固定色 ID 由使用者命名，可能與角色同名或以 .textOn 結尾，
+// 因此只看列的結構：固定色對表面必帶 hex；固定色列有比值卻不帶 hex，就是印在固定色上的文字，底色為該固定色。
+export function projectCheckColors({ id, foreground, background, ratio, hex }: ProjectCheck, tokens: Palette['tokens'], profile: ModeIntegration) {
+  const fixed = id.startsWith('fixedColors.') && ratio !== undefined && !hex ? profile.fixedColors!.find((entry) => entry.id === background) : undefined;
+  return {
+    onFixed: Boolean(fixed),
+    foregroundHex: hex ?? tokens[foreground as TokenRole]?.hex ?? (fixed && foreground),
+    backgroundHex: fixed?.hex ?? tokens[background as TokenRole]?.hex,
+  };
+}
+
+// 後台衍生角色的推導來源，對應 adminRolesFor 的計算；修改推導時須一併更新，否則局部精修會誤判檢查與選取範圍的關係。
+function adminSources(role: string): readonly TokenRole[] | undefined {
+  if (role === 'navBackground') return ['background'];
+  if (role === 'navTextMuted') return ['textMuted', 'text', 'background'];
+  if (role.startsWith('nav')) return ['text', 'background'];
+  if (role === 'surfaceSunken') return ['background', 'surface', 'text', 'textMuted'];
+  if (role === 'accentSubtle') return ['accent', 'surface', 'text', 'link'];
+  const status = /^(success|warning|danger|info)(Subtle|Text|Border)$/.exec(role)?.[1] as TokenRole | undefined;
+  return status && [status, 'surface', 'text'];
+}
+
+// 一列專案檢查的結果取決於哪些角色，衍生角色會展開為推導來源；用來判斷失敗是否與選取範圍有關。
+// 固定色與其 ID 不是角色；沒有比值的色相、彩度規則只有在前景半透明時才受底色影響。
+export function projectCheckSources(check: ProjectCheck, tokens: Palette['tokens'], profile: ModeIntegration): ReadonlySet<TokenRole> {
+  const { foreground, background, hex, ratio } = check;
+  const isRole = (name: string): name is TokenRole => Object.hasOwn(tokens, name);
+  const expand = (name: string): readonly TokenRole[] => {
+    if (name === 'accentText') return ['accent', ...profile.textUsage!.accent!.flatMap(expand)];
+    if (name.startsWith('inkOn')) {
+      // 所有狀態共用一個文字色，任一填色不足都會整組退回，因此每一列都取決於全部填色。
+      const role = name.replace('inkOn', 'on') as TokenRole;
+      return [...previewPairs.filter((pair) => pair.foreground === role).flatMap((pair) => contrastSources(tokens, pair)),
+        ...(profile.onText === 'tinted' ? ['background' as const] : [])];
+    }
+    const derived = adminSources(name);
+    if (derived) return derived.flatMap(expand);
+    if (name === 'surfaceRaised' || name === 'surfaceHover') return visibleLayers(tokens, [name, 'surface', 'background']);
+    if (name === 'surface') return visibleLayers(tokens, [name, 'background']);
+    return isRole(name) ? [name] : [];
+  };
+  const { onFixed } = projectCheckColors(check, tokens, profile);
+  const ignoresBackground = onFixed || (ratio === undefined && isRole(foreground) && foreground !== background && opaque(tokens[foreground].hex));
+  return new Set([...(hex ? [] : expand(foreground)), ...(background && !ignoresBackground ? expand(background) : [])]);
 }
 
 type ChartRole = typeof chartRoles[number];

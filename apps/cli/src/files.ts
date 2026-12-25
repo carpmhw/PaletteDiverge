@@ -29,12 +29,12 @@ async function expectGenerationDirectory(path: string) {
     throw new Error(`Not a PaletteDiverge output directory: ${path}`);
   }
   const files = ['manifest.json', 'contrast-report.json', 'anchor-report.json', 'integration-report.json', 'style-report.json',
-    'counterpart-report.json', 'candidate-summary.json', 'preview.html'];
-  const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/ };
+    'counterpart-report.json', 'counterpart-diagnostics.json', 'accent-suggestions.json', 'candidate-summary.json', 'preview.html'];
+  const folders = { palettes: /^\d{3}(?:-dark|-light)?\.json$/, tokens: /^\d{3}\.css$/, pairs: /^\d{3}\.json$/, suggestions: /^\d{3}\.json$/ };
   for (const item of await readdir(path, { withFileTypes: true })) {
     if (item.isFile() && files.includes(item.name)) continue;
-    if (item.isDirectory() && (item.name === 'palettes' || item.name === 'tokens' || item.name === 'pairs')) {
-      const pattern = folders[item.name];
+    if (item.isDirectory() && Object.hasOwn(folders, item.name)) {
+      const pattern = folders[item.name as keyof typeof folders];
       const entries = await readdir(join(path, item.name), { withFileTypes: true });
       if (entries.every((entry) => entry.isFile() && pattern.test(entry.name))) continue;
     }
@@ -75,6 +75,12 @@ export async function assertSourceOutside(source: string, destination: string) {
   if (path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith(`..${sep}`))) {
     throw new ContractError('INVALID_INPUT', 'Choose an --out directory that does not contain the --from file.');
   }
+}
+
+// 框架匯出讀取網站的既有 CSS 作為基準；--force 也不得以輸出取代任何來源檔，修改網站須由使用者另行決定。
+export async function assertNotSource(source: string, destination: string) {
+  const [from, target] = await Promise.all([realpath(source), realDestination(resolve(destination))]);
+  if (from === target) throw new ContractError('INVALID_INPUT', `--out would replace the source file ${source}. Choose another path.`);
 }
 
 // 所有輸出必須能在一次發佈前完整暫存；Skill 目錄只提供讀取。

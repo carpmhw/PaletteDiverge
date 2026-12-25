@@ -98,11 +98,19 @@ export const inkRoles = [
 export const derivedRoles = [...adminRoles, 'accentText', ...inkRoles] as const;
 export const derivedRoleSchema = z.enum(derivedRoles);
 export type DerivedRole = z.infer<typeof derivedRoleSchema>;
-const cssVariableSchema = z.strictObject({
-  name: z.string().regex(/^--[A-Za-z0-9_-]+$/),
+// CSS 映射與框架映射共用同一組來源規則：每個變數恰好取自一個角色或一個不透明固定色。
+export const colorSourceShape = {
   role: z.union([tokenRoleSchema, derivedRoleSchema]).optional(),
   hex: hexSchema.refine((hex) => hex.length === 7, { message: 'Fixed colors must use opaque HEX.' }).optional(),
-}).refine(({ role, hex }) => Boolean(role) !== Boolean(hex), { message: 'Provide exactly one source: role or hex.' });
+};
+// 兩種映射的 refine 共用；role 與 hex 都缺或都有時皆不成立。
+export function hasOneColorSource({ role, hex }: { role?: string; hex?: string }): boolean {
+  return Boolean(role) !== Boolean(hex);
+}
+const cssVariableSchema = z.strictObject({
+  name: z.string().regex(/^--[A-Za-z0-9_-]+$/),
+  ...colorSourceShape,
+}).refine(hasOneColorSource, { message: 'Provide exactly one source: role or hex.' });
 const modeMappingSchema = z.strictObject({
   variables: z.array(cssVariableSchema).min(1).refine(
     (variables) => new Set(variables.map(({ name }) => name)).size === variables.length,

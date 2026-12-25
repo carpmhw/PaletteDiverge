@@ -1,0 +1,69 @@
+/* PaletteDiverge · shadcn/ui · framework mapping v1
+   Full HEX values: not compatible with older templates that wrap variables in hsl(). */
+:root {
+  --background: #e1e1e1;
+  --foreground: #1d1c1b;
+  --card: #d2d2d2;
+  --card-foreground: #1d1c1b;
+  --popover: #d8d8d8;
+  --popover-foreground: #1d1c1b;
+  --primary: #4b2bad;
+  --primary-foreground: #ffffff;
+  --secondary: #805f2c;
+  --secondary-foreground: #ffffff;
+  --muted: #d8d8d8;
+  --muted-foreground: #4d4336;
+  --accent: #c6c6c6;
+  --accent-foreground: #1d1c1b;
+  --destructive: #b01d28;
+  --border: #c0c0c0;
+  --input: #705656;
+  --ring: #8e3987;
+  --destructive-foreground: #ffffff;
+  --chart-1: #6152bc;
+  --chart-2: #bc3f51;
+  --chart-3: #686000;
+  --chart-4: #007b7d;
+  --sidebar: #d2d2d2;
+  --sidebar-foreground: #1d1c1b;
+  --sidebar-primary: #4b2bad;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #c6c6c6;
+  --sidebar-accent-foreground: #1d1c1b;
+  --sidebar-border: #c0c0c0;
+  --sidebar-ring: #8e3987;
+}
+
+.dark {
+  --background: #121212;
+  --foreground: #e1dfde;
+  --card: #222222;
+  --card-foreground: #e1dfde;
+  --popover: #282828;
+  --popover-foreground: #e1dfde;
+  --primary: #9585ff;
+  --primary-foreground: #000000;
+  --secondary: #cca874;
+  --secondary-foreground: #000000;
+  --muted: #282828;
+  --muted-foreground: #c9bcad;
+  --accent: #2d2d2d;
+  --accent-foreground: #e1dfde;
+  --destructive: #ff6f6b;
+  --border: #343434;
+  --input: #a18484;
+  --ring: #ffafff;
+  --destructive-foreground: #000000;
+  --chart-1: #a9a1ff;
+  --chart-2: #ff8b96;
+  --chart-3: #b9b000;
+  --chart-4: #00dfe2;
+  --sidebar: #222222;
+  --sidebar-foreground: #e1dfde;
+  --sidebar-primary: #9585ff;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #2d2d2d;
+  --sidebar-accent-foreground: #e1dfde;
+  --sidebar-border: #343434;
+  --sidebar-ring: #ffafff;
+}

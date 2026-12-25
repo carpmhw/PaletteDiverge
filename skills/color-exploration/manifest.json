@@ -4,7 +4,7 @@
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "94821bf36a2833a1ee51c6f73ec08812b55fe5b79234b71d0da1c4d0796531ed",
+  "bundleSha256": "895821aac17a339f5b3325eb3c8136a33a8e2b561f67427deb1de30415f13345",
   "resources": [
     {
       "path": "LICENSE",
@@ -12,7 +12,7 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "ab188b8b4644d105cf41ecedbb415065eca3a1bfddbb1efef5607a055a881a23"
+      "sha256": "d06ce3b1afc708f44f140b5443d63d123d985968ec4fa2b7c2c5fc025eb8caf5"
     },
     {
       "path": "THIRD-PARTY-LICENSES.txt",
@@ -27,28 +27,44 @@
       "sha256": "0803f232e299b37337c0e05ec21414c03cb945c424a6c6ba3536d07b032fa2c4"
     },
     {
+      "path": "assets/shadcn-mapping.json",
+      "sha256": "ee1d8327f1d759357351a8cc7333c6d0ecd6c960a2d777d3882fa18bd0634e4f"
+    },
+    {
+      "path": "assets/tailwind-mapping.json",
+      "sha256": "eeb0cfb08950a5f02fe946187cc744a4cf214fc658aee84357f4f553da4ba081"
+    },
+    {
       "path": "assets/template-example.html",
       "sha256": "ec3099826a39a7ad28bbcd70417caffd78817de48c3357b7ff8d017a9772c470"
     },
     {
       "path": "references/accessibility.md",
-      "sha256": "4e22d05b7fe859536e61de09c7b27f0df346eb26372ee9af80c2359c4d054c93"
+      "sha256": "34d5718fb2576709f58d816407024bb77106c713a4369af4070f512067002cb6"
     },
     {
       "path": "references/algorithm.md",
       "sha256": "741fb42053d9740868afebdf2713fc224e5ca0aa43226c96e0a24dccb60731a3"
     },
     {
+      "path": "references/audit.md",
+      "sha256": "85d274931ea5955dbb35b1d0cbf97c2fc3ba3dba5c0efeb71958f8cedb55ebe0"
+    },
+    {
       "path": "references/cli-usage.md",
-      "sha256": "17a97bfe7d8fff59467dab3a4b5e93ba614d17f94a7ef00dfa4e7a23db021a12"
+      "sha256": "9e9196644bc22d2928ccfeb960ba37be27a9a9b40fc960b5725f14b290948d78"
     },
     {
       "path": "references/counterpart.md",
-      "sha256": "739e8939731c0b50e014e7bf6b34ec3f8142b1c795f1f2209cda075dd38177f2"
+      "sha256": "115ee9fd6e7af8a2379c55e0a2894879e5197ddf5fd0830f41a4d55100dc46d7"
+    },
+    {
+      "path": "references/frameworks.md",
+      "sha256": "2044a449a274428dd73a06777740e09a7f5ba8dfa117e02e983be6dc091fd248"
     },
     {
       "path": "references/integration.md",
-      "sha256": "fa1b42a22386282050a93e26392ca98c7be92f7cfa95b884bfa14b9aa41b38c3"
+      "sha256": "555b18b035d2d7ab0b89000beb023b73ea70eee3bb702adff67d59695921204c"
     },
     {
       "path": "references/token-contract.md",
@@ -56,7 +72,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "94821bf36a2833a1ee51c6f73ec08812b55fe5b79234b71d0da1c4d0796531ed"
+      "sha256": "895821aac17a339f5b3325eb3c8136a33a8e2b561f67427deb1de30415f13345"
     }
   ]
 }

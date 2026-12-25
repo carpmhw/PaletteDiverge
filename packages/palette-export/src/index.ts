@@ -1,6 +1,12 @@
-import { adminRolesFor, canonicalJson, contrastUsage, findProjectOutcome, formatRatio, hasProfileAdminRoles, inspectProjectPalette, previewPairs } from '@palettediverge/color-engine';
-import { ContractError, adminRoles, chartRoles, derivedRoles, projectSurfaces, tokenRoles } from '@palettediverge/palette-schema';
-import type { ContrastResult, CssMapping, DerivedRole, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import { canonicalJson, contrastUsage, findProjectOutcome, formatRatio, previewPairs } from '@palettediverge/color-engine';
+import { ContractError, chartRoles, derivedRoles, projectSurfaces, tokenRoles } from '@palettediverge/palette-schema';
+import type { ContrastResult, CssMapping, IntegrationProfile, Palette, ProjectCheck, ProjectPalette, ThemePair, TokenRole } from '@palettediverge/palette-schema';
+import { resolveVariables } from './roles.ts';
+
+export { compareFrameworkCss, specialAlias } from './framework-compare.ts';
+export type { FrameworkComparison, UnresolvedReason } from './framework-compare.ts';
+export { exportFrameworkCss } from './framework.ts';
+export type { FrameworkExport, FrameworkReview, PairCheck } from './framework.ts';
 
 export const exportFormats = ['css', 'json', 'dtcg'] as const;
 export type ExportFormat = typeof exportFormats[number];
@@ -58,33 +64,9 @@ export function exportMappedCss(theme: Palette | ThemePair, mapping: CssMapping,
     const mode = palette.mode;
     const settings = mapping.modes[mode];
     if (!settings) throw new ContractError('INVALID_INPUT', `CSS mapping does not cover ${mode}.`);
-    const needsAdmin = settings.variables.some(({ role }) => (adminRoles as readonly (string | undefined)[]).includes(role));
-    const project = profile?.modes[mode] ? inspectProjectPalette(palette, profile) : undefined;
-    if (project?.checks.some(({ pass }) => !pass) || (project && palette.contrast.some(({ pass }) => !pass))) {
-      throw new ContractError('VALIDATION_FAILED', `Project checks failed for ${mode}; CSS was not exported.`);
-    }
-    // 映射用到後台角色但設定未提供時即時推導；推導值不寫回色票，檢查未過就不匯出。
-    // accentText 與 inkOn* 只來自專案設定（split、onText），不即時推導。
-    const profiled = hasProfileAdminRoles(project);
-    const derived = needsAdmin && !profiled ? adminRolesFor(palette) : undefined;
-    if (derived?.checks.some(({ pass }) => !pass)) {
-      throw new ContractError('VALIDATION_FAILED', `Admin role checks failed for ${mode}; CSS was not exported.`);
-    }
-    const derivedTokens = { ...derived?.derivedTokens, ...project?.derivedTokens };
-    const adminSource = profiled ? 'profile' as const : derived ? 'derived' as const : undefined;
-    const variables = settings.variables.map(({ name, role, hex }) => {
-      const color = role ? palette.tokens[role as TokenRole]?.hex ?? derivedTokens[role as DerivedRole] : hex;
-      // 色票與後台角色此時必定有值，缺的只可能是需由專案設定啟用的角色。
-      if (!color) {
-        const setting = role === 'accentText' ? 'accentUsage split' : 'onText';
-        throw new ContractError('INVALID_INPUT', `CSS mapping role ${role} requires ${setting} in ${mode}.`);
-      }
-      return { name, role, hex: color };
-    });
-    const used = new Set(variables.map(({ role }) => role));
-    const optional = derivedRoles.filter((role) => !(adminRoles as readonly DerivedRole[]).includes(role) && derivedTokens[role]);
-    const available = [...tokenRoles, ...(adminSource ? adminRoles : []), ...optional];
-    return { mode, variables, adminSource, unmapped: available.filter((role) => !used.has(role)) };
+    // 色對只供框架匯出複驗，不列入既有的審閱輸出。
+    const { variables, adminSource, unmapped } = resolveVariables(palette, settings.variables, profile);
+    return { mode, variables, adminSource, unmapped };
   });
   const css = reviews.map(({ mode, variables, unmapped }) => {
     const prefix = mapping.selector === 'root-data-theme' ? ':root' : '';

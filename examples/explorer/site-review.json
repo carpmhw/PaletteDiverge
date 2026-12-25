@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "sha256": "5f9da740541f2db308f79e318d008093d555bbd13808b54fe6d94e7470d84371",
+    "origin": "examples/explorer/site.css",
+    "license": "MIT"
+  },
+  "entries": [
+    {"line": 3, "column": 3, "scope": ":root", "name": "--background", "mode": "light", "role": "background"},
+    {"line": 4, "column": 3, "scope": ":root", "name": "--surface", "mode": "light", "role": "surface"},
+    {"line": 5, "column": 3, "scope": ":root", "name": "--text", "mode": "light", "role": "text"},
+    {"line": 6, "column": 3, "scope": ":root", "name": "--text-secondary", "mode": "light", "role": "textMuted"},
+    {"line": 7, "column": 3, "scope": ":root", "name": "--primary", "mode": "light", "role": "accent"},
+    {"line": 8, "column": 3, "scope": ":root", "name": "--primary-hover", "mode": "light", "role": "accentHover"},
+    {"line": 9, "column": 3, "scope": ":root", "name": "--on-primary", "mode": "light", "role": "onAccent"},
+    {"line": 10, "column": 3, "scope": ":root", "name": "--brand", "mode": "light", "role": "accent"},
+    {"line": 11, "column": 3, "scope": ":root", "name": "--card-tint", "mode": "light"},
+    {"line": 17, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--background", "mode": "dark", "role": "background"},
+    {"line": 18, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--surface", "mode": "dark", "role": "surface"},
+    {"line": 19, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--text", "mode": "dark", "role": "text"},
+    {"line": 20, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--text-secondary", "mode": "dark", "role": "textMuted"},
+    {"line": 21, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--primary", "mode": "dark", "role": "accent"},
+    {"line": 22, "column": 3, "scope": "[data-theme=\"dark\"]", "name": "--on-primary", "mode": "dark", "role": "onAccent"}
+  ]
+}

@@ -1,0 +1,64 @@
+/* PaletteDiverge · Tailwind CSS v4 · framework mapping v1 */
+[data-theme="dark"] {
+  --pd-background: #121212;
+  --pd-surface: #222222;
+  --pd-surface-raised: #282828;
+  --pd-surface-hover: #2d2d2d;
+  --pd-text: #e1dfde;
+  --pd-text-muted: #c9bcad;
+  --pd-text-disabled: #7f766b;
+  --pd-border-subtle: #343434;
+  --pd-border-interactive: #a18484;
+  --pd-accent: #9585ff;
+  --pd-accent-hover: #a294ff;
+  --pd-accent-active: #8877ef;
+  --pd-on-accent: #000000;
+  --pd-accent-secondary: #cca874;
+  --pd-on-accent-secondary: #000000;
+  --pd-focus-ring: #ffafff;
+  --pd-link: #bab5ff;
+  --pd-success: #6cce76;
+  --pd-warning: #ffb83c;
+  --pd-danger: #ff6f6b;
+  --pd-info: #5fb9ff;
+  --pd-on-success: #000000;
+  --pd-on-warning: #000000;
+  --pd-on-danger: #000000;
+  --pd-on-info: #000000;
+  --pd-chart-1: #a9a1ff;
+  --pd-chart-2: #ff8b96;
+  --pd-chart-3: #b9b000;
+  --pd-chart-4: #00dfe2;
+}
+
+@theme inline {
+  --color-background: var(--pd-background);
+  --color-surface: var(--pd-surface);
+  --color-surface-raised: var(--pd-surface-raised);
+  --color-surface-hover: var(--pd-surface-hover);
+  --color-text: var(--pd-text);
+  --color-text-muted: var(--pd-text-muted);
+  --color-text-disabled: var(--pd-text-disabled);
+  --color-border-subtle: var(--pd-border-subtle);
+  --color-border-interactive: var(--pd-border-interactive);
+  --color-accent: var(--pd-accent);
+  --color-accent-hover: var(--pd-accent-hover);
+  --color-accent-active: var(--pd-accent-active);
+  --color-on-accent: var(--pd-on-accent);
+  --color-accent-secondary: var(--pd-accent-secondary);
+  --color-on-accent-secondary: var(--pd-on-accent-secondary);
+  --color-focus-ring: var(--pd-focus-ring);
+  --color-link: var(--pd-link);
+  --color-success: var(--pd-success);
+  --color-warning: var(--pd-warning);
+  --color-danger: var(--pd-danger);
+  --color-info: var(--pd-info);
+  --color-on-success: var(--pd-on-success);
+  --color-on-warning: var(--pd-on-warning);
+  --color-on-danger: var(--pd-on-danger);
+  --color-on-info: var(--pd-on-info);
+  --color-chart-1: var(--pd-chart-1);
+  --color-chart-2: var(--pd-chart-2);
+  --color-chart-3: var(--pd-chart-3);
+  --color-chart-4: var(--pd-chart-4);
+}
