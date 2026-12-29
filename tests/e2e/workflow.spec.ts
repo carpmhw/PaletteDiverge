@@ -3,6 +3,148 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
+
+test('A1 收合與展開以相同條件生成，種子可用 Enter 重現', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  const seed = page.getByLabel('Seed', { exact: true });
+  const generate = page.getByRole('button', { name: 'Generate', exact: true });
+  await expect(page.getByLabel('Candidates', { exact: true })).toBeHidden();
+  await expect(page.getByLabel('Harmony')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Browse style references' })).toBeVisible();
+  await generate.click();
+  await expect(page.getByRole('button', { name: /Preview palette/ })).toHaveCount(12);
+  await page.getByText('Advanced generation').click();
+  await expect(page.getByLabel('Candidates', { exact: true })).toHaveValue('512');
+  await expect(page.getByLabel('Harmony')).toHaveValue('any');
+  await generate.click();
+  await expect(generate).toBeEnabled();
+  await seed.fill('manual-42');
+  for (let i = 0; i < 2; i++) {
+    await seed.press('Enter');
+    await expect(generate).toBeEnabled();
+  }
+  const runs = await exchanges(page);
+  expect(runs).toHaveLength(4);
+  expect(runs[0].request).toMatchObject({ seed: '20261205', candidates: 512, count: 12, harmony: 'any' });
+  expect(runs[1]).toEqual(runs[0]);
+  expect(runs[2].request).toMatchObject({ seed: 'manual-42' });
+  expect(runs[3]).toEqual(runs[2]);
+  await page.getByLabel('Candidates', { exact: true }).fill('1024');
+  const harmony = page.getByLabel('Harmony');
+  const selected = await harmony.selectOption({ index: 1 });
+  await page.locator('.generation-advanced summary').click();
+  const summary = page.locator('.active-limits summary');
+  await expect(summary).toContainText('Candidates: 1024');
+  await expect(summary).not.toContainText('No limits are active.');
+  await generate.click();
+  await expect(generate).toBeEnabled();
+  expect((await exchanges(page)).at(-1)?.request).toMatchObject({ candidates: 1024, harmony: selected[0] });
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(seed).toHaveValue('20261205');
+  await expect(harmony).toHaveValue('any');
+  await expect(page.getByLabel('Candidates', { exact: true })).toHaveValue('512');
+});
+
+test('A2 收合送出聚焦首錯，修正後接受兩端邊界', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  const advanced = page.locator('.generation-advanced summary');
+  const candidates = page.getByLabel('Candidates', { exact: true });
+  const results = page.getByLabel('Results', { exact: true });
+  const accent = page.getByLabel('Accent HEX');
+  const generate = page.getByRole('button', { name: 'Generate', exact: true });
+  await advanced.click();
+  await accent.fill('#bad');
+  for (const value of ['0', '4097']) {
+    await candidates.fill(value);
+    await advanced.click();
+    await generate.click();
+    await expect(candidates).toBeFocused();
+    await expect(candidates).toHaveAccessibleDescription(/1–4096/);
+  }
+  await candidates.fill('1');
+  await advanced.click();
+  await generate.click();
+  await expect(accent).toBeFocused();
+  await expect(accent).toHaveAccessibleDescription(/#RRGGBB/);
+  await expect(page.locator('#hex-rule')).toBeVisible();
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.locator('#hex-rule')).toContainText('請使用');
+  await page.getByLabel('介面語言').selectOption('en');
+  await accent.fill('#a7b8fa');
+  await page.getByLabel('Import lock JSON').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(page.locator('#lock-file-error')).toBeVisible();
+  await advanced.click();
+  await expect(page.locator('#lock-file-error')).toBeVisible();
+  await advanced.click();
+  await expect(accent).toHaveValue('#a7b8fa');
+  await accent.clear();
+  for (const value of ['0', '33']) {
+    await results.fill(value);
+    await generate.click();
+    await expect(results).toBeFocused();
+    await expect(results).toHaveAccessibleDescription(/1–32/);
+  }
+  expect(await exchanges(page)).toHaveLength(0);
+  for (const [budget, count] of [[1, 1], [4096, 32]]) {
+    await candidates.fill(String(budget));
+    await results.fill(String(count));
+    await generate.click();
+    await expect(generate).toBeEnabled();
+    expect((await exchanges(page)).at(-1)?.request).toMatchObject({ candidates: budget, count });
+  }
+});
+
+test('A3 送出後編輯、取消和失敗保留原批次差異，重試才更新', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const seed = page.getByLabel('Seed', { exact: true });
+  const results = page.getByLabel('Results', { exact: true });
+  const generate = page.locator('#generate-button');
+  const limits = page.locator('.active-limits');
+  await hold(page, 'explore');
+  await generate.click();
+  await expectQueued(page, 'explore', 1);
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+  const position = await cancel.boundingBox();
+  await expect(cancel).toBeInViewport();
+  await seed.fill('second');
+  await results.fill('2');
+  expect(await cancel.boundingBox()).toEqual(position);
+  await release(page, 'explore');
+  await expect(page.locator('.specimen')).toHaveCount(12);
+  await expect(limits.locator('summary')).toContainText('Pending generation');
+  await limits.locator('summary').press('Enter');
+  await expect(limits.getByText('Not applied to these palettes yet: Seed, Results')).toBeVisible();
+  await seed.fill('20261205');
+  await expect(limits).toContainText('Not applied to these palettes yet: Results');
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(limits.locator('summary')).toContainText('待生成');
+  await page.getByLabel('結果數').fill('12');
+  await expect(limits).not.toContainText('待生成');
+  await page.getByLabel('介面語言').selectOption('en');
+  await results.fill('2');
+  await hold(page, 'explore');
+  await generate.click();
+  await expectQueued(page, 'explore', 1);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await release(page, 'explore');
+  await expect(page.locator('.message')).toContainText('Cancelled');
+  await expect(page.locator('.specimen')).toHaveCount(12);
+  await expect(limits.locator('summary')).toContainText('Pending generation');
+  await failNext(page, 'explore', true);
+  await generate.click();
+  await expect(page.getByText(/Generation failed/)).toBeVisible();
+  await expect(page.locator('.specimen')).toHaveCount(12);
+  await expect(limits.locator('summary')).toContainText('Pending generation');
+  await failNext(page, 'explore', false);
+  await generate.click();
+  await expect(page.locator('.specimen')).toHaveCount(2);
+  await expect(limits).not.toContainText('Pending generation');
+});
 
 test('桌面探索表單的欄位與操作按鈕等高對齊', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -14,9 +156,7 @@ test('桌面探索表單的欄位與操作按鈕等高對齊', async ({ page }) 
     page.getByRole('combobox', { name: 'Pairing' }),
     page.getByRole('textbox', { name: 'Seed' }),
     page.getByRole('button', { name: 'Randomize' }),
-    page.getByRole('spinbutton', { name: 'Candidates' }),
     page.getByRole('spinbutton', { name: 'Results' }),
-    page.getByRole('combobox', { name: 'Harmony' }),
     page.getByRole('button', { name: 'Generate' }),
     page.getByRole('button', { name: 'Reset' }),
   ]) {
@@ -100,6 +240,7 @@ test('繁中說明與語言偏好不會重設現有色票', async ({ page }) => 
   await page.getByLabel('Token HEX').fill('#ABCDEF');
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-TW');
+  await page.getByText('生成說明', { exact: true }).press('Enter');
   await expect(page.getByText('結果數是最多顯示幾組色票。', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: '預覽色票 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('checkbox', { name: '比較候選 3', exact: true })).toBeChecked();
@@ -219,13 +360,21 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 }
 
 test('取消生成時不移動頁面位置與焦點', async ({ page }) => {
+  await instrumentWorkers(page);
   await page.goto('/');
+  await hold(page, 'explore');
+  await page.getByText('Advanced generation').click();
   await page.getByLabel('Candidates').fill('4096');
   await page.getByLabel('Results').fill('32');
+  await page.getByText('Advanced generation').click();
+  const before = await page.locator('#generate-button').boundingBox();
   await page.getByRole('button', { name: 'Generate' }).click();
+  await expectQueued(page, 'explore', 1);
+  await expect(page.locator('.generation-actions')).toContainText('Generating palettes…');
+  expect(await page.locator('#generate-button').boundingBox()).toEqual(before);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.locator('.message')).toContainText('Cancelled.');
-  await page.waitForTimeout(500);
+  await release(page, 'explore');
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toHaveCount(0);
 });

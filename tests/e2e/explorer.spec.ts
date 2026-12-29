@@ -75,6 +75,7 @@ test('頁首顯示固定淺色的 logo，不受系統深色模式影響', async 
 test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.getByText('Advanced generation').click();
   await page.getByLabel('Candidates', { exact: true }).fill('4096');
   await page.getByRole('button', { name: 'Generate' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();

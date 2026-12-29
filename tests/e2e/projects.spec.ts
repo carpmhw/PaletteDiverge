@@ -314,8 +314,9 @@ test('重開後只提示恢復；確認才還原，缺少的專案設定須重�
   expect(await page.evaluate(() => window.workerProbe.log.length)).toBe(0);
   await expect(page.getByRole('button', { name: 'Refine colors' })).toBeDisabled();
 
-  await page.getByText('Project settings', { exact: true }).click();
+  await limits(page).getByRole('button', { name: 'Choose project settings' }).click();
   const input = page.getByLabel('Project settings JSON');
+  await expect(input).toBeFocused();
   await input.setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: { maxChroma: { accent: 0.3 } } } })) });
   await expect(limits(page)).toContainText('The loaded file is different from the one used by this snapshot.');
   await expect(generateButton).toBeDisabled();
@@ -600,6 +601,8 @@ test('快照保留來源風格與文件風格要求，不保存圖片、文件�
   await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
   await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
   await expect(limits(page)).toContainText('Import the DESIGN.md used by this snapshot again');
+  await limits(page).getByRole('button', { name: 'Choose DESIGN.md' }).click();
+  await expect(page.getByLabel('Import DESIGN.md')).toBeFocused();
   await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
   await importDesign();
   await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeEnabled();

@@ -47,7 +47,7 @@ function candidateKey(theme: Candidate) {
   return 'pairId' in theme ? `${theme.pairId}:${theme.dark.tokenHash}:${theme.light.tokenHash}` : `${theme.id}:${theme.tokenHash}`;
 }
 
-// 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
+// 主列與進階區共用原生表單驗證，收合時仍送出完整設定。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
   const [locks, setLocks] = useState<Locks>({});
@@ -216,7 +216,7 @@ export function App() {
     event.preventDefault();
     if (task || limitsMissing) return;
     setBusy(true);
-    setMessage('Generating palettes…');
+    setMessage('');
     setError('');
     setErrorDetails('');
     worker.current?.terminate();
@@ -806,38 +806,38 @@ export function App() {
         <div className="workbench">
           <section className="explore" aria-labelledby="explore-title">
             <h2 id="explore-title" tabIndex={-1}>{text('Explore')}</h2>
-            <form onSubmit={generate}>
+            <form onSubmit={generate} aria-labelledby="explore-title" autoComplete="off">
               <div className="generation-fields">
                <label>{text('Theme mode')}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as ThemeRequest['mode'])}>
                  <option value="dark">{text('Dark')}</option><option value="light">{text('Light')}</option><option value="both">{text('Both')}</option>
               </select></label>
                {mode === 'both' && <div><label>{text('Pairing')}<select aria-describedby="pairing-help" value={pairing} onChange={(event) => setPairing(event.currentTarget.value as ThemePair['strategy'])}>
                  <option value="paired">{text('Brand paired')}</option><option value="independent">{text('Independent')}</option>
-               </select></label><p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p></div>}
+                </select></label></div>}
                <div>
                  <label htmlFor="seed">{text('Seed')}</label>
                  <div className="seed-row">
-                   <input id="seed" aria-describedby="seed-help" value={settings.seed} required onChange={(event) => setSettings({ ...settings, seed: event.currentTarget.value })} />
+                   <input id="seed" name="seed" spellCheck={false} aria-describedby="seed-help" value={settings.seed} required onChange={(event) => setSettings({ ...settings, seed: event.currentTarget.value })} />
                    <button type="button" onClick={() => setSettings({ ...settings, seed: crypto.getRandomValues(new Uint32Array(1))[0].toString(16) })}>{text('Randomize')}</button>
                  </div>
-                 <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
-               </div>
-               <div>
-                 <div className="numeric">
-                   <label>{text('Candidates')}<input aria-describedby="budget-help" type="number" min="1" max="4096" value={settings.candidates || ''} required onChange={(event) => setSettings({ ...settings, candidates: event.currentTarget.valueAsNumber })} /></label>
-                   <label>{text('Results')}<input aria-describedby="budget-help" type="number" min="1" max="32" value={settings.count || ''} required onChange={(event) => setSettings({ ...settings, count: event.currentTarget.valueAsNumber })} /></label>
-                 </div>
-                 <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
-               </div>
-               <div><label>{text('Harmony')}<select aria-describedby="harmony-help" value={settings.harmony} onChange={(event) => setSettings({ ...settings, harmony: event.currentTarget.value })}>
-                 {harmonySchema.options.map((harmony) => <option key={harmony} value={harmony}>{text(harmony)}</option>)}
-               </select></label><p id="harmony-help" className="field-help">{text('Changes the hue relationship between accent colors.')}</p></div>
+                </div>
+                <div>
+                  <label>{text('Results')}<input name="count" aria-describedby="budget-help results-range" type="number" min="1" max="32" value={Number.isNaN(settings.count) ? '' : settings.count} required onChange={(event) => setSettings({ ...settings, count: event.currentTarget.valueAsNumber })} /></label>
+                  <p className="input-rule" id="results-range">{text('Enter an integer from 1–32.')}</p>
+                </div>
                 <div className="actions generation-actions">
                   <button type="submit" id="generate-button" className="primary-button" disabled={busy || Boolean(task) || limitsMissing} aria-describedby={limitsMissing ? 'limit-requirements' : undefined}>{text('Generate')}</button>
-                  {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <button type="button" onClick={reset}>{text('Reset')}</button>
+                  {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
+                  <span role="status">{busy && text('Generating palettes…')}</span>
                 </div>
                 <div className="style-entry">
+                  <details className="disclosure generation-help">
+                    <summary>{text('Generation help')}</summary>
+                    <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
+                    <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
+                    {mode === 'both' && <p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p>}
+                  </details>
                   <StylePicker busy={busy} onApply={applyStyle} reference={activeCandidate && { label: activeCaption, sides: activePair ? { dark: activePair.dark, light: activePair.light } : { [activePalette!.mode]: activePalette } }} current={{
                     mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
                     project: integration,
@@ -854,22 +854,42 @@ export function App() {
                   </div>}
                 </div>
               </div>
+              <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
+                defaults={defaultSettings} attribution={anchors.length && !currentRequest.anchors ? undefined : attribution}
+                onRemoveAnchors={() => setInspiration({ colors: [] })}
+                requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
+                onChoose={(key) => {
+                  const input = document.getElementById(key === 'project' ? 'project-settings' : designImportInput);
+                  const panel = input?.closest('details');
+                  if (panel) panel.open = true;
+                  input?.focus();
+                }}
+                onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
-                 <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
+                  <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected || settings.candidates !== defaultSettings.candidates || settings.harmony !== defaultSettings.harmony) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
+                  <div className="numeric">
+                    <div>
+                      <label>{text('Candidates')}<input name="candidates" aria-describedby="budget-help candidates-range" type="number" min="1" max="4096" value={Number.isNaN(settings.candidates) ? '' : settings.candidates} required onChange={(event) => setSettings({ ...settings, candidates: event.currentTarget.valueAsNumber })} /></label>
+                      <p className="input-rule" id="candidates-range">{text('Enter an integer from 1–4096.')}</p>
+                    </div>
+                    <div><label>{text('Harmony')}<select name="harmony" aria-describedby="harmony-help" value={settings.harmony} onChange={(event) => setSettings({ ...settings, harmony: event.currentTarget.value })}>
+                      {harmonySchema.options.map((harmony) => <option key={harmony} value={harmony}>{text(harmony)}</option>)}
+                    </select></label><p id="harmony-help" className="field-help">{text('Changes the hue relationship between accent colors.')}</p></div>
+                  </div>
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
                    <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818"
-                     aria-describedby={lockModeHint ? 'lock-mode-hint' : undefined} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
+                      aria-describedby={lockModeHint ? 'hex-rule lock-mode-hint' : 'hex-rule'} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
                    <p id="lock-mode-hint" role="status" className="lock-mode-hint" hidden={!lockModeHint}>{text(lockModeHint)}</p>
-                   <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
+                    <label>{text('Accent HEX')}<input aria-describedby="hex-rule" value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
+                    <p className="input-rule" id="hex-rule">{text('Use #RRGGBB or #RRGGBBAA.')}</p>
                    <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
                      aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {
                        const file = event.currentTarget.files?.[0];
                        event.currentTarget.value = '';
                        if (file) void importLocks(file);
                      }} /></label>
-                   <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
                    {otherLocks.length > 0 && <ul aria-label={text('Other locked roles')} className="anchor-swatches">
                      {otherLocks.map(([role, hex]) => <li key={role}>
                        <span aria-hidden="true" style={{ backgroundColor: hex }} />{role} {hex}
@@ -881,17 +901,10 @@ export function App() {
                    </ul>}
                  </fieldset>
                  <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> {text('Exclude rejected history')}</label>
-                 <p className="field-help">{text('Uses the decisions in History. Project favorites have no effect.')}</p>
-               </details>
-              {anchors.length > 0 && (mode !== 'both' || pairing === 'paired') && <div className="actions">
-                 <span>{anchors.length} {text('inspiration anchors')}</span>
-                 <button type="button" onClick={() => setInspiration({ colors: [] })}>{text('Remove anchors')}</button>
-              </div>}
-               {attribution && <p className="metadata">{text('Applied dataset:')} {text('Source:')} {attribution.source} · {text('License:')} {attribution.license}</p>}
+                  <p className="field-help">{text('Uses the decisions in History. Project favorites have no effect.')}</p>
+                </details>
+              <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
             </form>
-            <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
-              requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
-              onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
             {/* 其餘工具按需展開；內容保持掛載，收合或切換語言時輸入與草稿都還在。 */}
             <div className="tool-groups">
               <section aria-labelledby="tools-projects">
@@ -915,12 +928,12 @@ export function App() {
               <section aria-labelledby="tools-colors">
                 <h3 id="tools-colors">{text('Color sources')}</h3>
                 <details className="disclosure">
-                  <summary>{text('Image tools')}{anchors.length > 0 && !attribution && ` · ${text('Active')}`}</summary>
+                  <summary>{text('Image tools')}{currentRequest.anchors && !attribution && ` · ${text('Active')}`}</summary>
                   <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
                     onUse={(colors) => setInspiration({ colors })} />
                 </details>
                 <details className="disclosure">
-                  <summary>{text('Dataset tools')}{attribution && ` · ${text('Active')}`}</summary>
+                  <summary>{text('Dataset tools')}{currentRequest.anchors && attribution && ` · ${text('Active')}`}</summary>
                   <ColorDataset available={mode !== 'both' || pairing === 'paired'}
                     onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
                 </details>
@@ -957,7 +970,7 @@ export function App() {
                 <button type="button" aria-pressed={view === 'inspect'} onClick={() => setView('inspect')}>{text('Inspect')}</button>
               </div>}
             </div>
-            <p className="message" role="status">{status}</p>
+            <p className="message" role="status">{!busy && status}</p>
             {error && <p className="error" role="alert">{text(error)} {locale === 'en' && errorDetails}</p>}
             {locale === 'zh-TW' && (errorDetails || (!message && !error && Boolean(generation?.warnings.length))) &&
               <details className="disclosure"><summary>{text('Technical details')}</summary>

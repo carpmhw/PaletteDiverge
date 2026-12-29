@@ -3,6 +3,41 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+test('提取五色只改草稿，套用才顯示色塊，獨立配對不列生效', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Image tools').click();
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d')!;
+    for (const [i, color] of ['red', 'blue', 'lime', 'yellow', 'black'].entries()) {
+      ctx.fillStyle = color;
+      ctx.fillRect(i * 60, 0, 60, 150);
+    }
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.getByLabel('Inspiration image').setInputFiles({ name: 'five.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') });
+  await expect(page.getByText('Extracted 5 colors')).toBeVisible();
+  const summary = page.locator('.active-limits summary');
+  await expect(summary).not.toContainText('Reference colors');
+  await page.getByText('Use anchors', { exact: true }).click();
+  await expect(summary).toContainText('Reference colors: 5');
+  await expect(summary.locator('[data-swatch]')).toHaveCount(5);
+  await expect(summary).not.toContainText('Pending generation');
+  await page.locator('#generate-button').click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.getByLabel('Color groups').fill('2');
+  await page.getByText('Extract colors', { exact: true }).click();
+  await expect(page.getByText('Extracted 2 colors')).toBeVisible();
+  await expect(summary).toContainText('Reference colors: 5');
+  await page.getByText('Use anchors', { exact: true }).click();
+  await expect(summary).toContainText('Pending generation');
+  await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByLabel('Pairing').selectOption('independent');
+  await expect(summary).not.toContainText('Reference colors');
+  await expect(summary.locator('[data-swatch]')).toHaveCount(0);
+  await expect(page.locator('summary', { hasText: 'Image tools' })).toHaveText('Image tools');
+});
+
 test('色彩資料只在選檔後讀取，保留已套用的歸屬並明示缺項和格式錯誤', async ({ context, page }) => {
   const external: string[] = [];
   page.on('request', (request) => {
@@ -24,6 +59,12 @@ test('色彩資料只在選檔後讀取，保留已套用的歸屬並明示缺�
   await use.click();
   const applied = page.getByText('Applied dataset:', { exact: false });
   await expect(applied).toContainText('https://example.invalid/colors');
+  await expect(applied).toContainText('CC0-1.0');
+  await page.getByLabel('Theme mode').selectOption('both');
+  await page.getByLabel('Pairing').selectOption('independent');
+  await expect(page.locator('summary', { hasText: 'Dataset tools' })).toHaveText('Dataset tools');
+  await expect(applied).toHaveCount(0);
+  await page.getByLabel('Theme mode').selectOption('dark');
   await expect(applied).toContainText('CC0-1.0');
 
   await file.setInputFiles({

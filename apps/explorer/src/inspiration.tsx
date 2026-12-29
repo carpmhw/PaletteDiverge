@@ -3,7 +3,7 @@ import { IMAGE_MAX_COLORS } from '@palettediverge/color-engine/image';
 import { extractImagePaletteBlob } from './image.ts';
 import { useExplorerLocale } from './locale.ts';
 
-// 圖片只交給本機解碼器；取色與套用分開，讓使用者先確認 anchors。
+// 提取數量屬於本機草稿，明確套用後才會影響生成摘要。
 export function Inspiration({ seed, onUse, available }: {
   seed: string;
   available: boolean;
@@ -47,6 +47,7 @@ export function Inspiration({ seed, onUse, available }: {
     {busy && <p role="status">{text('Extracting colors…')}</p>}
     {error && <p role="alert" className="error">{locale === 'zh-TW' && `${text('Could not extract colors.')} `}<span lang="en">{error}</span></p>}
     {!available && <p>{text('Switch to a single mode or Brand paired to use shared anchors.')}</p>}
+    {anchors.length > 0 && <p role="status">{text('Extracted {count} colors').replace('{count}', String(anchors.length))}</p>}
     {anchors.length > 0 && <ul aria-label={text('Extracted anchors')} className="anchor-swatches">
       {anchors.map((anchor) => <li key={anchor}><span aria-hidden="true" style={{ backgroundColor: anchor }} />{anchor}</li>)}
     </ul>}

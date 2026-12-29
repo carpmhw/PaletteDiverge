@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useExplorerLocale } from './locale.ts';
 
-// 檔案只在選取時讀取；讀取失敗時清除先前設定以免意外沿用。
+// 讓缺檔提示能聚焦原選檔欄位；讀取失敗時清除先前設定以免意外沿用。
 export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
   id: string; label: string; disabled?: boolean; parse: (input: unknown) => T; onChange: (data?: T) => void;
 }) {
@@ -24,7 +24,7 @@ export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
   }
 
   return <>
-    <label>{label}<input type="file" accept=".json,application/json" disabled={disabled || reading}
+    <label>{label}<input id={id} type="file" accept=".json,application/json" disabled={disabled || reading}
       aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
       onChange={(event) => {
         const file = event.currentTarget.files?.[0];

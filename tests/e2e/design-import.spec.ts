@@ -101,6 +101,7 @@ test('草稿標出未知模式與衝突並列出略過原因，取消保留原�
   await expect(page.getByText('Design: front-matter.md · Keep document colors')).toBeVisible();
   await expect(page.getByLabel('Background HEX')).toHaveValue('#050506');
   await expect(page.getByLabel('Accent HEX')).toHaveValue('#6b5bd6');
+  await page.locator('.active-limits summary').click();
   await expect(page.getByText('Applied dataset: Source: Night Ledger brand guide · License: CC-BY-4.0')).toBeVisible();
   // 套用後不自動生成：舊候選與比較勾選都還在。
   await expect(previewButtons(page)).toHaveCount(before);
@@ -141,7 +142,7 @@ test('參考色以 32 個為上限，超過時不能套用', async ({ page }) =>
   await dialog.getByLabel('Reference color, line 35').uncheck();
   await expect(dialog.getByText('Document colors · 32 reference colors selected')).toBeVisible();
   await dialog.getByRole('button', { name: 'Apply design settings' }).click();
-  await expect(page.getByText('32 inspiration anchors')).toBeVisible();
+  await expect(page.locator('.active-limits summary')).toContainText('Reference colors: 32');
   await expect(page.getByText('Design: tones.md · Allow adjustments')).toBeVisible();
 });
 

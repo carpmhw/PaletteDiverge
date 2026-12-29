@@ -43,6 +43,12 @@ button, input, select { font: inherit; color: inherit; }
 .generation-fields .seed-row { margin-block-start: .25rem; }
 /* 讓沒有標籤的操作按鈕與同列輸入欄位對齊。 */
 .generation-actions { font-size: .88rem; padding-block-start: calc(1lh + .25rem); }
+.generation-actions [role="status"]:empty { display: none; }
+.generation-help[open] { flex-basis: 100%; }
+.explore .input-rule { display: none; color: var(--negative); font-size: .84rem; }
+.explore label:has(input:user-invalid) + .input-rule,
+.generation-advanced fieldset:has(input:user-invalid) #hex-rule { display: block; }
+.explore input:user-invalid { border-color: var(--negative); }
 .disclosure { min-inline-size: 0; padding: .35rem 0; }
 .disclosure > summary { cursor: pointer; color: var(--ink); font-size: .88rem; font-weight: 650; }
 .explore h2 { margin-block-end: .65rem; }
@@ -181,7 +187,7 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
 @media (max-width: 38rem) {
   .generation-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .generation-fields > :has(.seed-row) { grid-column: 1 / -1; }
-  .generation-actions { padding-block-start: 0; }
+  .generation-actions { padding-block-start: 0; grid-column: 1 / -1; }
   .token-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .token-editor button { justify-self: start; }
 }
@@ -277,9 +283,13 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .baseline-differences h5 { font-size: .84rem; margin-block-start: .35rem; }
 
 /* 限制摘要與工具分組：收合的工具並排，展開的工具獨占整列，DOM 與視覺順序一致。 */
-.active-limits { margin-block: .65rem; padding: .55rem .7rem; border-inline-start: .25rem solid var(--strong-line); background: var(--white); font-size: .88rem; overflow-wrap: anywhere; }
+.active-limits { min-inline-size: 0; padding: .55rem .7rem; border-inline-start: .25rem solid var(--strong-line); background: var(--white); font-size: .88rem; overflow-wrap: anywhere; }
+.active-limits summary { cursor: pointer; min-block-size: 1.5em; }
+.active-limits details[open] summary { margin-block-end: .4rem; }
+.limit-colors { display: inline-flex; vertical-align: middle; inline-size: 6rem; block-size: .85rem; border: 1px solid var(--line); }
+.limit-colors > span { flex: 1; }
 .active-limits ul { display: flex; flex-wrap: wrap; gap: .15rem 1.2rem; margin: .2rem 0 0; padding: 0; list-style: none; }
-.active-limits h3, .tool-groups h3 { font-size: .88rem; }
+.tool-groups h3 { font-size: .88rem; }
 .limit-requirements { display: grid; gap: .5rem; margin-block-start: .45rem; padding-block-start: .45rem; border-block-start: 1px solid var(--line); }
 .limit-requirements button { margin-block-start: .3rem; }
 .tool-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem 1rem; }
