@@ -1,3 +1,5 @@
+import { openTool } from './explorer-tools.ts';
+import { exchanges, instrumentWorkers } from './worker-probe.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +42,7 @@ test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ co
   await page.getByLabel('Token HEX').fill(browserPalette.tokens.accent.hex);
   await page.getByRole('button', { name: 'Apply HEX' }).click();
   await expect(page.getByText('Required contrast failed', { exact: true })).toBeVisible();
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({
     name: 'source.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(browserPalette)),
   });
@@ -90,6 +93,7 @@ test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page 
 });
 
 test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bundle', async ({ page }) => {
+  await instrumentWorkers(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   const frameColor = await page.locator('.shell').evaluate((shell) => getComputedStyle(shell).backgroundColor);
@@ -138,6 +142,8 @@ test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bu
       const generated = spawnSync(process.execPath, [entry, 'generate', '--mode', 'both', '--pairing', pairing,
         '--seed', '20261205', '--count', '2', '--out', test.info().outputPath(`${name}-${pairing}`), '--json'], { encoding: 'utf8' });
       expect(generated.status, generated.stderr).toBe(0);
+      const batch = (await exchanges(page)).at(-1)!.response as { result: { pairs: unknown[] } };
+      expect(canonicalJson(batch.result.pairs)).toBe(canonicalJson(JSON.parse(generated.stdout).pairs));
       expect(browserPair.trim()).toBe(canonicalJson(JSON.parse(generated.stdout).pairs[0]));
       if (output) expect(generated.stdout).toBe(output);
       output = generated.stdout;

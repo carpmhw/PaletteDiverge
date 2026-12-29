@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -200,9 +201,9 @@ test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
   await page.getByRole('button', { name: 'Preview palette 2', exact: true }).click();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true })).toBeChecked();
-  const card = await page.getByRole('button', { name: 'Preview palette 2', exact: true }).boundingBox();
-  const preview = await page.locator('iframe').boundingBox();
-  expect(preview!.x).toBeGreaterThan(card!.x + card!.width);
+  const list = (await page.locator('.candidate-list').boundingBox())!;
+  const panel = (await page.locator('.workspace-panel').boundingBox())!;
+  expect(list.y + list.height).toBeLessThanOrEqual(panel.y + 1);
   await page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Compare selected (0)', exact: true }).click();
   await expect(page.getByText('Check palettes in the list to add them to the comparison.')).toBeVisible();
@@ -304,6 +305,7 @@ test('慢速匯入會附加到新一批色票，不使比較勾選失效', async
       return read.call(this);
     };
   });
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'slow-palette.json', mimeType: 'application/json', buffer: palette });
   await page.getByLabel('Results').fill('12');
   await page.getByRole('button', { name: 'Generate' }).click();
@@ -337,6 +339,7 @@ test('操作單張預覽不會重設先前的雙主題偏好', async ({ page }) 
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Theme pair 1 fixed preview');
   const preview = page.frameLocator('iframe');
   await preview.getByLabel('Preview mode').selectOption('dark');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'single.json', mimeType: 'application/json', buffer: palette });
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
   await preview.getByLabel('Filter tasks').fill('Interface');
@@ -395,6 +398,16 @@ test('桌面比較四組時最多兩欄，不需橫向捲動', async ({ page }) 
   expect(second!.y).toBe(first!.y);
   expect(third!.y).toBeGreaterThan(first!.y);
   await expect(page.getByText('Scroll sideways to see every compared palette.')).toHaveCount(0);
+  const fifth = page.getByLabel('Compare candidate 5', { exact: true });
+  await expect(fifth).toBeDisabled();
+  const baseline = page.getByRole('combobox', { name: 'Baseline', exact: true });
+  await baseline.selectOption({ label: 'Palette 3' });
+  await openTool(page, 'History');
+  await expect(baseline.locator('option:checked')).toHaveText('Palette 3');
+  await expect(page.getByRole('heading', { name: 'Differences from baseline' })).toBeVisible();
+  await page.getByLabel('Compare candidate 2', { exact: true }).uncheck();
+  await fifth.check();
+  await expect(fifth).toBeChecked();
 });
 
 // 沙箱 iframe 的回報是非同步的；斷言「沒有提示」前先讓版面觀察與訊息走完。
@@ -651,7 +664,7 @@ test('匯入鎖色檔取代全部鎖色，生成結果保留檔中角色', async
   const others = page.getByRole('list', { name: 'Other locked roles' });
   await expect(page.getByLabel('Background HEX')).toHaveValue('#08090a');
   await expect(others.getByRole('listitem')).toHaveText([/^surface #141517/, /^borderSubtle #26272b/]);
-  await page.getByText('Dataset tools', { exact: true }).click();
+  await openTool(page, 'Dataset');
   await page.getByLabel('Import color dataset').setInputFiles(join(references, 'precise-dark', 'anchors.json'));
   await page.getByRole('button', { name: 'Use dataset anchors' }).click();
   await expect(page.getByText('Applied dataset:', { exact: false })).toContainText('社群整理的科技產品設計語言圖鑑（強調色）');

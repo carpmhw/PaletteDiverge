@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -160,7 +161,7 @@ test('第七組推薦對應淺色：與 CLI 逐欄一致，三種策略、seed �
 
   // 未確認建立前，歷史沒有任何新紀錄。
   await page.getByRole('button', { name: 'Back to batch' }).click();
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByText('No matching history entries.')).toBeVisible();
 });
 
@@ -170,7 +171,7 @@ test('專案設定與歷史排除只作用於新側；來源不合格、取消�
   await writeFile(profile, JSON.stringify(integration));
   await instrumentWorkers(page);
   await openSeventh(page);
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true }).check();
   await page.getByRole('checkbox', { name: 'Compare candidate 5', exact: true }).check();
@@ -243,7 +244,7 @@ async function loadSettings(page: Page, name: string, content: string) {
 test('推薦後改變生效的專案設定：撤下舊結果與檢查結論，重新推薦才可建立；內容相同或讀檔失敗不影響', async ({ page }) => {
   await instrumentWorkers(page);
   await openSeventh(page);
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Compare recommendation 1' }).check();
@@ -314,11 +315,14 @@ test('推薦途中改設定：舊回覆晚到、新請求取消或失敗都不�
   await openSeventh(page);
   await page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true }).check();
   await page.getByRole('button', { name: 'Preview palette 7', exact: true }).click();
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await loadSettings(page, 'lenient.json', JSON.stringify(lenient));
   await hold(page, 'counterpart');
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expectQueued(page, 'counterpart', 1);
+  await openTool(page, 'Dataset');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await openTool(page, 'Projects');
 
   // 舊設定的回覆在換設定後才到：忽略，不顯示通過結論。
   await loadSettings(page, 'strict.json', JSON.stringify(strict));
@@ -352,7 +356,7 @@ test('推薦途中改設定：舊回覆晚到、新請求取消或失敗都不�
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 7 fixed preview');
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByText('No matching history entries.')).toBeVisible();
 });
 
@@ -367,8 +371,10 @@ test('一般生成與推薦互斥：生成中停用所有推薦入口，完成�
   await hold(page, 'explore');
   await page.getByRole('button', { name: 'Generate' }).click();
   await expectQueued(page, 'explore', 1);
+  await openTool(page, 'Import');
   await expect(entry).toBeDisabled();
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await openTool(page, 'Dataset');
   await expect(entry).toBeDisabled();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await release(page, 'explore');
@@ -434,7 +440,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
   await page.getByRole('button', { name: 'Accept candidate' }).click();
   await page.getByRole('button', { name: 'Preview palette 3', exact: true }).click();
   await page.getByRole('button', { name: 'Save candidate' }).click();
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   const dark3 = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205' }).palettes[2]);
   for (const [status, source, number] of [['accepted', dark7, 13], ['saved', dark3, 14]] as const) {
     await page.getByRole('listitem').filter({ hasText: new RegExp(`dark · 20261205 · ${status}`) }).getByRole('button', { name: 'Open' }).click();
@@ -447,6 +453,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
   }
 
   // 匯入 JSON 後再編輯主色：推薦使用畫面當下的色值，不沿用檔案中的舊 ID。
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'seventh.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(dark7)) });
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 15 fixed preview');
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
@@ -476,6 +483,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
     await expect(page.getByRole('button', { name: status })).toHaveAttribute('aria-pressed', 'false');
   }
   await page.getByRole('button', { name: 'Save candidate' }).click();
+  await openTool(page, 'History');
   await expect(page.getByRole('listitem').filter({ hasText: /Theme pair · 20261205 \/ 20261205 · saved/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(page.getByText('Recommendation 3 · Similarity')).toBeVisible();
@@ -514,6 +522,7 @@ test('近中性主色標示改比彩度；窄畫面以鍵盤切換、語言切�
   await instrumentWorkers(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'neutral.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(neutral)) });
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   const outcome = recommendCounterparts({ schemaVersion: 1, source: neutral });
@@ -638,6 +647,7 @@ test('可行主色只提示待取樣，不預告結果；品牌一致重試走�
 
   const feasible = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205', locks: { accent: '#3f6fe6' } }).palettes[0]);
   await page.getByRole('button', { name: 'Back to batch' }).click();
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await strictRadio(page).check();
@@ -691,7 +701,7 @@ test('搜尋可取消且不變更策略與結果；設定、seed 或專案限制
   await strictRadio(page).check();
 
   // 專案限制變更：預檢立即反映新規則，舊建議撤下；進行中的搜尋也不得在變更後才出現。
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await loadSettings(page, 'lenient.json', JSON.stringify(lenient));
   await expect(page.getByText(settingsNotice)).toBeVisible();
   await expect(adjusted(page)).toHaveCount(0);
@@ -713,7 +723,7 @@ test('搜尋可取消且不變更策略與結果；設定、seed 或專案限制
 
 test('搜尋不到替代色時，只有每個明度都與固定條件衝突才說無解', async ({ page }) => {
   await openStrictShortfall(page);
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   const logo = { id: 'logo', on: ['surface'], minContrast: 3 };
   for (const [name, color, message] of [
     ['sampled.json', { ...logo, hex: '#ffffff' }, 'No accent found in this search; a solution may still exist.'],
@@ -881,7 +891,7 @@ test('品牌重試中修改 seed 或專案設定：以使用者的修改為準�
   await seed.fill('20261205');
 
   // 專案設定改變：舊結果與建議一律撤下，晚到的回覆與移除設定都不讓它們復活。
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await hold(page, 'counterpart');
   await tryBrand(page).click();
   await expectQueued(page, 'counterpart', 1);
@@ -920,6 +930,7 @@ test('嚴格結果只有部分候選時，取消品牌重試保留候選與比�
   await instrumentWorkers(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();

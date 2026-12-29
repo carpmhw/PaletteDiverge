@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { IMAGE_MAX_COLORS } from '@palettediverge/color-engine/image';
 import { extractImagePaletteBlob } from './image.ts';
 import { useExplorerLocale } from './locale.ts';
@@ -11,6 +11,11 @@ export function Inspiration({ seed, onUse, available }: {
 }) {
   const { locale, text } = useExplorerLocale();
   const [file, setFile] = useState<File>();
+  const [thumbnail, setThumbnail] = useState('');
+  // 工具隱藏時保留本機網址，僅在撤下草稿或離開頁面時釋放。
+  useEffect(() => () => {
+    if (thumbnail) URL.revokeObjectURL(thumbnail);
+  }, [thumbnail]);
   const [count, setCount] = useState(5);
   const [anchors, setAnchors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -19,13 +24,16 @@ export function Inspiration({ seed, onUse, available }: {
   // 解碼失敗時不保留上一張圖的結果，避免誤用舊 anchors。
   async function extract(source?: File) {
     if (!source) return;
+    if (source !== file) setThumbnail('');
     setAnchors([]);
     setError('');
     setBusy(true);
     try {
       const result = await extractImagePaletteBlob(source, { count, seed });
+      if (source !== file || !thumbnail) setThumbnail(URL.createObjectURL(source));
       setAnchors(result.anchors);
     } catch (failure) {
+      setThumbnail('');
       setError(failure instanceof Error ? failure.message : 'Could not extract colors.');
     } finally {
       setBusy(false);
@@ -34,6 +42,9 @@ export function Inspiration({ seed, onUse, available }: {
 
   return <section className="inspector" aria-labelledby="inspiration-title">
     <div className="section-heading"><h2 id="inspiration-title">{text('Inspiration')}</h2><p>{text('PNG, JPEG or WebP. The image stays on this device.')}</p></div>
+    <div className="image-draft">
+      {thumbnail && <img src={thumbnail} width="300" height="200" alt={text('Local image preview')} />}
+    </div>
     <div className="actions">
       <label>{text('Color groups')}<input type="number" min="1" max={IMAGE_MAX_COLORS} value={count || ''} disabled={busy} onChange={(event) => setCount(event.currentTarget.valueAsNumber)} /></label>
       <label>{text('Inspiration image')}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => {

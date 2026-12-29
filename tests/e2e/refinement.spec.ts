@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
@@ -70,7 +71,7 @@ test('局部重生：草稿與引擎一致，確認後新增候選，撤銷只�
   await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
   for (const index of [2, 5]) await expect(page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true })).toBeChecked();
   await expect(page.getByRole('button', { name: /^Undo refinement/ })).toHaveCount(0);
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByText('No matching history entries.')).toHaveCount(0);
 
   // 再次精修會得到同樣的編號 13；不得沿用已撤銷候選的決策訊息。
@@ -153,7 +154,7 @@ test('互斥、取消、失敗與晚到回覆：過期草稿不可確認，返�
   await hold(page, 'refinement');
   await preview(page).click();
   await expectQueued(page, 'refinement', 1);
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles({ name: 'rules.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: { fixedColors: [{ id: 'logo', hex: '#101010', on: ['background'], minContrast: 3 }] } } })) });
   await expect(page.getByText('Project settings changed. Preview the changes again to check them.')).toBeVisible();
@@ -170,7 +171,7 @@ test('互斥、取消、失敗與晚到回覆：過期草稿不可確認，返�
   await expect(page.getByRole('button', { name: 'Refine colors' })).toBeFocused();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 3 fixed preview');
   await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByText('No matching history entries.')).toBeVisible();
 });
 
@@ -205,6 +206,7 @@ test('雙主題只修正指定側的文字，另一側原樣保留；未涉及�
   const pair = { ...source, dark: paint(source.dark, 'link', '#dddddd'), light: paint(source.light, 'text', '#999999') };
   // 深側連結改成淺灰仍合格；淺側文字改灰後不足。另把深側文字改成不足，確認另一側的失敗也會列出。
   pair.dark = paint(pair.dark, 'text', '#555555');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'pair.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pair)) });
   await page.getByRole('button', { name: 'Refine colors' }).click();
   // 自訂的種子在切換主題時保留。
@@ -309,6 +311,7 @@ test('單一主題與雙主題比較：缺少的一側標為不可比較，不�
   // 生成完成會取代整份清單；先等到結果再匯入，否則匯入的配對會被新批次蓋掉。
   await page.getByRole('checkbox', { name: 'Compare candidate 12', exact: true }).waitFor();
   const [pair] = (json(exploreThemes({ schemaVersion: 1, mode: 'both', seed: 'other', count: 1 })) as { pairs: ThemePair[] }).pairs;
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'pair.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pair)) });
   for (const index of [1, 13]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
   await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();

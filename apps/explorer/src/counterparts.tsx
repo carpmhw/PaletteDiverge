@@ -281,13 +281,16 @@ export function CounterpartWorkspace({
   const project: readonly ProjectPalette[] | undefined = outcome?.integration?.palettes;
   const results = outcome ? outcome.report.results.map((result, index) => ({ result, pair: outcome.pairs[index] })) : [];
   // 設定剛變更、勾選尚未清除的那次繪製裡，結果已撤下，勾選也不能再指向舊候選。
-  const targetsShown = (current ? compared : []).map((index) => ({ index, palette: results[index].pair[target] }));
   const sourceTitle = `${text('Kept')} · ${modeName(source.keep)}`;
   const recommendationTitle = (index: number) => `${text('Recommendation')} ${index + 1}`;
   // 桌面固定來源在最前並列勾選的目標；窄畫面一次一組，以分段按鈕切換。
-  const panels = [{ palette: source.palette, title: sourceTitle }, ...targetsShown.map(({ index, palette }) => ({ palette, title: recommendationTitle(index) }))];
-  const shown = narrow ? [panels[Math.min(segment, panels.length - 1)]] : panels;
-  const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, { template, vision, enhanced, project, titles: shown.map(({ title }) => title) });
+  const panels = useMemo(() => [{ palette: source.palette, title: sourceTitle },
+    ...(outcome ? compared.map(index => ({ palette: outcome.pairs[index][target], title: recommendationTitle(index) })) : [])],
+  [source.palette, sourceTitle, outcome, compared, target, locale]);
+  const previewDocument = useMemo(() => {
+    const shown = narrow ? [panels[Math.min(segment, panels.length - 1)]] : panels;
+    return renderPreview(shown.map(({ palette }) => palette), true, undefined, { template, vision, enhanced, project, titles: shown.map(({ title }) => title) });
+  }, [panels, narrow, segment, template, vision, enhanced, project]);
   const returned = outcome?.pairs.length ?? 0;
   const requested = current?.request.count ?? draft.count;
   const summary = !outcome ? '' : locale === 'zh-TW'

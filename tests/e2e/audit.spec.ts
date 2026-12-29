@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +26,7 @@ async function isolate(page: Page) {
 
 // 展開健檢區並選檔，回傳審閱對話框。
 async function openReview(page: Page, file: string | ReturnType<typeof css>) {
-  if (!await page.getByLabel('Audit project CSS').isVisible()) await page.getByText('CSS audit', { exact: true }).click();
+  if (!await page.getByLabel('Audit project CSS').isVisible()) await openTool(page, 'CSS audit');
   // 真實操作時選檔欄位已有焦點；setInputFiles 不會聚焦，先補上才能核對關閉後的焦點。
   await page.getByLabel('Audit project CSS').focus();
   await page.getByLabel('Audit project CSS').setInputFiles(file);
@@ -286,7 +287,7 @@ test('繁中介面在 360px 寬以鍵盤完成健檢，頁面與對話框不橫�
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/');
   await page.getByLabel('Language').selectOption('zh-TW');
-  await page.getByText('CSS 配色健檢', { exact: true }).focus();
+  await page.getByRole('toolbar').getByRole('button', { name: 'CSS 健檢' }).focus();
   await page.keyboard.press('Enter');
   await page.getByLabel('健檢專案 CSS').focus();
   await page.getByLabel('健檢專案 CSS').setInputFiles(siteCss);

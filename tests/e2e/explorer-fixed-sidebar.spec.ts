@@ -1,0 +1,286 @@
+import { expect, test } from '@playwright/test';
+import { openTool } from './explorer-tools.ts';
+import { exchanges, instrumentWorkers } from './worker-probe.ts';
+import { fileURLToPath } from 'node:url';
+
+const blocks = fileURLToPath(new URL('../fixtures/image/blocks.png', import.meta.url));
+
+test('跨斷點讓候選和清單按鈕交還焦點', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#generate-button').click();
+  const card = page.locator('.specimen button').first();
+  await card.focus();
+  await page.setViewportSize({ width: 768, height: 720 });
+  const list = page.locator('.show-palettes');
+  await expect(list).toBeFocused();
+  await page.setViewportSize({ width: 769, height: 720 });
+  await expect(card).toBeFocused();
+});
+
+test('手機捲回頁首關閉底部面板仍看得到入口', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/');
+  await page.getByText('Advanced generation').click();
+  await openTool(page, 'History');
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.keyboard.press('Escape');
+  const entry = page.locator('#tool-history');
+  await expect(entry).toBeFocused();
+  await expect(entry).toBeInViewport();
+});
+
+test('獨立捲動及專案表單不觸發生成', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await openTool(page, 'Projects');
+  await page.getByLabel('New project name').fill('Studio');
+  await page.getByLabel('New project name').press('Enter');
+  await expect(page.getByLabel('Current project')).toContainText('Studio');
+  const visible = page.locator('.tool-panel:visible');
+  for (const [tool, offset] of [['Projects', 90], ['Image colors', 54]] as const) {
+    await openTool(page, tool);
+    await expect(visible).toHaveCount(1);
+    await visible.evaluate((el, y) => { el.scrollTop = y; }, offset);
+    await expect(visible).toHaveJSProperty('scrollTop', offset);
+  }
+  for (const [tool, offset] of [['Projects', 90], ['Image colors', 54]] as const) {
+    await openTool(page, tool);
+    await expect(visible).toHaveJSProperty('scrollTop', offset);
+    await page.getByText('Close tool').click();
+    await openTool(page, tool);
+    await expect(visible).toHaveJSProperty('scrollTop', offset);
+  }
+  await page.getByLabel('Color groups').fill('3');
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.getByLabel('色群數量')).toHaveValue('3');
+  expect(await exchanges(page)).toHaveLength(0);
+});
+
+for (const width of [390, 320, 768]) {
+  test(`底部工具與跨斷點 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 720 : 844 });
+    await page.goto('/');
+    const bar = page.getByRole('toolbar');
+    await expect(page.locator('.tool-sidebar')).toBeHidden();
+    await page.locator('#generate-button').click();
+    await page.getByRole('button', { name: 'Palettes', exact: true }).click();
+    const checks = page.locator('.specimen input');
+    await checks.first().check();
+    await checks.nth(2).check();
+    await page.getByText('Compare selected (2)').click();
+    const baseline = page.getByRole('combobox', { name: 'Baseline', exact: true });
+    await baseline.selectOption({ label: 'Palette 3' });
+    await openTool(page, 'Image colors');
+    await page.getByLabel('Inspiration image').setInputFiles(blocks);
+    const thumb = page.locator('#panel-image img');
+    await expect(thumb).toBeVisible();
+    const url = await thumb.getAttribute('src');
+    const inputs = await page.locator('.tool-sidebar input[type=file]').elementHandles();
+    expect(inputs.length).toBeGreaterThanOrEqual(6);
+    for (const w of [width, 769, width]) {
+      await page.setViewportSize({ width: w, height: width === 320 ? 720 : 844 });
+      await expect(page.locator('.tool-sidebar')).toHaveCSS('position', w === 769 ? 'sticky' : 'fixed');
+      await expect(thumb).toHaveAttribute('src', url!);
+      await expect(page.locator('#panel-image li')).toHaveCount(2);
+      await expect(page.locator('.tool-sidebar input[type=file]')).toHaveCount(inputs.length);
+      for (const input of inputs) expect(await input.evaluate(el => el.isConnected)).toBe(true);
+      await expect(baseline.locator('option:checked')).toHaveText('Palette 3');
+      await expect(page.locator('.specimen input:checked')).toHaveCount(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    }
+    await openTool(page, 'CSS audit');
+    await page.locator('#audit-css-input').focus();
+    await page.locator('#audit-css-input').setInputFiles({ name: 'site.css', mimeType: 'text/css', buffer: Buffer.from(':root{--bg:#101418;--text:#f4f7fa}') });
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#audit-css-input')).toBeFocused();
+    await expect(page.locator('.tool-sidebar')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tool-sidebar')).toBeHidden();
+    const audit = bar.getByRole('button', { name: 'CSS audit' });
+    await expect(audit).toBeFocused();
+    await expect(audit).toBeInViewport();
+    await page.evaluate(() => { document.documentElement.style.zoom = '1.25'; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.evaluate(() => { document.documentElement.style.zoom = ''; });
+    await openTool(page, 'Projects');
+    await page.locator('.workspace-controls button').first().focus();
+    await expect.poll(() => page.evaluate(() => {
+      const rect = document.activeElement!.getBoundingClientRect();
+      return rect.top >= document.querySelector('.tool-bar')!.getBoundingClientRect().bottom &&
+        rect.bottom <= document.querySelector('.tool-sidebar')!.getBoundingClientRect().top;
+    })).toBe(true);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 769, height: 844 });
+    await expect(bar.locator('[aria-expanded=true]')).toHaveCount(0);
+  });
+}
+
+test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  await page.locator('#generate-button').click();
+  const cards = page.locator('.specimen button');
+  await cards.nth(2).click();
+  const checks = page.locator('.specimen input');
+  await checks.nth(1).check();
+  await checks.nth(3).check();
+  await page.getByText('Compare selected (2)').click();
+  const baseline = page.getByRole('combobox', { name: 'Baseline', exact: true });
+  await baseline.selectOption({ label: 'Palette 4' });
+  await cards.nth(2).click();
+  await page.getByLabel('Color groups').fill('2');
+  await page.getByLabel('Inspiration image').setInputFiles(blocks);
+  const thumb = page.locator('#panel-image img');
+  await expect(thumb).toBeVisible();
+  const url = await thumb.getAttribute('src');
+  const colors = page.locator('#panel-image li');
+  await expect(colors).toHaveCount(2);
+  const order = await colors.allTextContents();
+  await openTool(page, 'History');
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await openTool(page, '圖片取色');
+  await expect(thumb).toHaveAttribute('src', url!);
+  await expect(page.getByLabel('色群數量')).toHaveValue('2');
+  await page.getByText('提取顏色', { exact: true }).click();
+  await expect(colors).toHaveText(order);
+  await expect(page.locator('.active-limits summary')).not.toContainText('參考色');
+  await page.getByText('使用參考色', { exact: true }).click();
+  await expect(page.locator('.active-limits summary')).toContainText(/參考色：2.*待生成/);
+  await expect(cards.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(checks.nth(1)).toBeChecked();
+  await expect(checks.nth(3)).toBeChecked();
+  await page.getByLabel('介面語言').selectOption('en');
+  await page.getByText('Compare selected (2)').click();
+  await expect(baseline.locator('option:checked')).toHaveText('Palette 4');
+  expect(await exchanges(page)).toHaveLength(1);
+  await page.locator('#generate-button').click();
+  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+  const runs = await exchanges(page);
+  expect(runs).toHaveLength(2);
+  expect(runs[1].request).toMatchObject({ anchors: order });
+  await page.getByText('Use anchors', { exact: true }).click();
+  await expect(page.locator('.active-limits summary')).not.toContainText('Pending generation');
+});
+
+for (const [width, height] of [[1363, 936], [1280, 800], [1920, 1080]]) {
+  test(`工作區穩定 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.locator('#generate-button').click();
+    await page.getByLabel('Preview template').selectOption('admin');
+    const filter = page.frameLocator('iframe').getByLabel('Filter items');
+    await filter.fill('Item 104');
+    const frame = await page.locator('iframe').elementHandle();
+    let loads = 0;
+    await page.exposeFunction('extraLoad', () => loads++);
+    await frame!.evaluate(el => el.addEventListener('load', () => Reflect.get(window, 'extraLoad')()));
+    // 連續兩幀一致才取樣，所有差值都對照同一初始畫面。
+    const measure = () => page.evaluate(async () => {
+      await document.fonts.ready;
+      const elements = [...document.querySelectorAll('.tool-bar button, #compare-title, .previews iframe')];
+      const read = () => elements.flatMap(el => {
+        const { x, y, width } = el.getBoundingClientRect();
+        return el.matches('iframe') ? [x, y, width] : [x, y];
+      });
+      let values = read();
+      for (;;) {
+        await new Promise(requestAnimationFrame);
+        const next = read();
+        if (next.every((v, i) => v === values[i])) break;
+        values = next;
+      }
+      return { values, y: scrollY, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    const initial = await measure();
+    expect(initial.values).toHaveLength(17);
+    let max = 0;
+    for (const name of ['History', 'Projects', 'Dataset', 'Import', 'CSS audit', '', 'Image colors']) {
+      if (name) await openTool(page, name);
+      else await page.getByRole('button', { name: 'Close tool' }).click();
+      const result = await measure();
+      max = Math.max(max, ...result.values.map((v, i) => Math.abs(v - initial.values[i])));
+      expect(max, name).toBeLessThanOrEqual(1);
+      expect(result.y).toBe(initial.y);
+      expect(result.overflow).toBeLessThanOrEqual(0);
+      expect(await frame!.evaluate(el => el.isConnected && el === document.querySelector('iframe'))).toBe(true);
+      await expect(filter).toHaveValue('Item 104');
+      expect(loads).toBe(0);
+    }
+    console.log({ width, max, scrollY: initial.y, loads });
+  });
+}
+
+test('工具列鍵盤、固定欄寬與目前角色', async ({ page }) => {
+  await instrumentWorkers(page);
+  await page.goto('/');
+  const bar = page.getByRole('toolbar', { name: 'Explorer tools' });
+  const buttons = bar.getByRole('button');
+  await expect(buttons).toHaveText(['Image colors', 'Dataset', 'Import', 'Projects', 'History', 'CSS audit']);
+  await expect(page.getByLabel('Inspiration image')).toBeVisible();
+  const aside = page.locator('.tool-sidebar');
+  const width = (await aside.boundingBox())!.width;
+  await buttons.first().focus();
+  for (const [key, index] of [['End', 5], ['Home', 0], ['ArrowLeft', 5], ['ArrowRight', 0], ['ArrowRight', 1]] as const) {
+    await page.keyboard.press(key);
+    await expect(buttons.nth(index)).toBeFocused();
+  }
+  await page.keyboard.press('Space');
+  await expect(page.getByLabel('Import color dataset')).toBeVisible();
+  await page.keyboard.press('Tab');
+  const close = page.getByRole('button', { name: 'Close tool' });
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(buttons.nth(1)).toBeFocused();
+  await expect(aside).toContainText('Generate or import');
+  expect((await aside.boundingBox())!.width).toBe(width);
+  expect(await exchanges(page)).toHaveLength(0);
+  for (const mode of ['dark', 'both']) {
+    await page.getByLabel('Theme mode').selectOption(mode);
+    await page.locator('#generate-button').click();
+    await expect(page.locator('#generate-button')).toBeEnabled();
+    await expect(aside).toContainText(/background.*#[a-f0-9]{6}/);
+    if (mode === 'both') await expect(aside).toContainText('Light');
+  }
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.getByText('No palettes to compare')).toBeVisible();
+  await openTool(page, 'Projects');
+});
+
+for (const mode of ['dark', 'both']) for (const count of [12, 32]) {
+  test(`鍵盤走到第 ${count} 組並返回原批次 ${mode}`, async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Theme mode').selectOption(mode);
+    if (count === 32) {
+      await page.getByText('Advanced generation').click();
+      await page.getByLabel('Candidates', { exact: true }).fill('4096');
+      await page.getByLabel('Results').fill('32');
+    }
+    await page.locator('#generate-button').click();
+    const list = page.locator('.specimens');
+    const cards = list.locator('button');
+    await expect(cards).toHaveCount(count);
+    await cards.first().focus();
+    const y = await page.evaluate(() => scrollY);
+    for (let i = 1; i < count; i++) {
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+    }
+    await expect(cards.last()).toBeFocused();
+    await expect(cards.last()).toBeInViewport();
+    expect(await page.evaluate(() => scrollY)).toBe(y);
+    const left = await list.evaluate(el => el.scrollLeft);
+    expect(left).toBeGreaterThan(0);
+    await cards.last().press('Enter');
+    await expect(cards.last()).toHaveAttribute('aria-pressed', 'true');
+    await list.locator('input').last().check();
+    const refine = page.getByRole('button', { name: 'Refine colors' });
+    await refine.click();
+    await page.getByRole('button', { name: 'Back to batch' }).click();
+    await expect(refine).toBeFocused();
+    await expect(cards.last()).toHaveAttribute('aria-pressed', 'true');
+    await expect(list.locator('input').last()).toBeChecked();
+    expect(await list.evaluate(el => el.scrollLeft)).toBe(left);
+  });
+}

@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ test('本機整合設定可生成，編輯後即重算專案文字用途', async
   await page.goto('/');
   const requested: string[] = [];
   page.on('request', (request) => requested.push(request.url()));
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   const input = page.getByLabel('Project settings JSON');
   const profile = fileURLToPath(new URL('../fixtures/project-integration.json', import.meta.url));
   await expect(page.getByText('No project settings loaded.')).toBeVisible();
@@ -44,7 +45,7 @@ test('本機整合設定可生成，編輯後即重算專案文字用途', async
 
 test('Admin 離線預覽使用衍生角色，CSS 先審閱再下載', async ({ page, context }) => {
   await page.goto('/');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles({
     name: 'admin.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: {

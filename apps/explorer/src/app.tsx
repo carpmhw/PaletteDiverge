@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ExplorerTools, type ToolAccess } from './tools.tsx';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { buildPalette, canonicalHash, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, findCounterpartEvidence, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
@@ -47,7 +48,7 @@ function candidateKey(theme: Candidate) {
   return 'pairId' in theme ? `${theme.pairId}:${theme.dark.tokenHash}:${theme.light.tokenHash}` : `${theme.id}:${theme.tokenHash}`;
 }
 
-// 主列與進階區共用原生表單驗證，收合時仍送出完整設定。
+// 工具切換由子元件管理，生成表單、候選與任務只因實際操作更新。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
   const [locks, setLocks] = useState<Locks>({});
@@ -89,6 +90,7 @@ export function App() {
     previous: { mode: ThemeRequest['mode']; pairing: ThemePair['strategy']; settings: typeof defaultSettings };
   }>();
   // 重設後要交回焦點的入口 id；空字串表示不需移動焦點。
+  const tools = useRef<ToolAccess>(null);
   const focusStyleEntry = useRef('');
   // 快照需要、但內容沒有保存的外部限制。補上同一份檔案或由使用者明確放棄之前，不以缺少限制的條件生成。
   const [requirements, setRequirements] = useState<ExternalLimits>({});
@@ -105,7 +107,7 @@ export function App() {
   // 推薦另一模式與局部精修共用同一個位置，因此不會同時開啟。source 是進入時的快照；
   // origin 記下原批次的選取、比較勾選、檢視、捲動與入口，返回時原樣復原。
   const [task, setTask] = useState<({ kind: 'counterpart'; source: CounterpartSource } | { kind: 'refinement'; source: RefinementSource }) & {
-    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: number; entry: string };
+    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: { left: number; top: number }; entry: string };
   }>();
   // 只保留最近一次精修的復原點；換批或重設時清除。
   const [refined, setRefined] = useState<{ index: number; inspected: number; compared: number[]; baseline?: number }>();
@@ -119,7 +121,7 @@ export function App() {
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const specimens = useRef<HTMLDivElement>(null);
   const previewsArea = useRef<HTMLDivElement>(null);
-  const listOffset = useRef(0);
+  const listOffset = useRef({ left: 0, top: 0 });
   const focusPreview = useRef(false);
   const revealResults = useRef(false);
   const focusExport = useRef(false);
@@ -152,7 +154,7 @@ export function App() {
     // 新一批結果渲染後才捲動，讓工作區頂端對齊視窗；不收合表單，反覆調整 seed 時仍可直接回去修改。
     if (!revealResults.current) return;
     revealResults.current = false;
-    workspace.current?.scrollIntoView({ block: 'start' });
+    (narrow && previewHeading.current ? previewHeading.current : workspace.current)?.scrollIntoView({ block: 'start' });
     (previewHeading.current ?? document.getElementById('compare-title'))?.focus({ preventScroll: true });
   }, [runNumber, revealed]);
 
@@ -164,10 +166,10 @@ export function App() {
     }
   }, [view]);
 
-  useEffect(() => {
-    // CSS 隱藏清單後，回到同一批色票再還原原先的位置。
-    if (view === 'palettes' && specimens.current) specimens.current.scrollTop = listOffset.current;
-  }, [view]);
+  // 桌面橫列和手機網格各自保留位置，任務結束後在繪製前復位。
+  useLayoutEffect(() => {
+    if (!task && (!narrow || view === 'palettes')) specimens.current?.scrollTo(listOffset.current);
+  }, [view, narrow, task, runNumber, revealed]);
 
   // 色票選取只改變操作對象，不改動使用者已勾選的比較集合。
   function openPreview(index: number) {
@@ -183,13 +185,27 @@ export function App() {
     setView('preview');
   }
 
+  const listFocus = useRef(false);
   useEffect(() => {
-    // 與 CSS 斷點一致：窄畫面的比較改為一次一組，旋轉或縮放視窗時即時切換。
+    // 由同一個斷點狀態決定顯隱，讓瀏覽器隱藏原入口前能先記下焦點。
     const query = matchMedia('(max-width: 48rem)');
-    const update = () => setNarrow(query.matches);
+    const update = () => {
+      const focused = document.activeElement;
+      listFocus.current = Boolean(query.matches
+        ? focused?.closest('.candidate-workspace:not([data-view="palettes"]) .candidate-list')
+        : focused?.matches('.show-palettes'));
+      setNarrow(query.matches);
+    };
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+
+  // 跨尺寸時只替換即將消失的焦點，不改使用者正在看的候選或檢視。
+  useLayoutEffect(() => {
+    if (!listFocus.current) return;
+    listFocus.current = false;
+    document.querySelector<HTMLElement>(narrow ? '.show-palettes' : '.specimens button[aria-pressed="true"]')?.focus();
+  }, [narrow]);
 
   useEffect(() => {
     // 離開頁面時終止計算，已取消的回覆無法覆蓋新的結果。
@@ -242,8 +258,7 @@ export function App() {
       setRemovedBaseline(undefined);
       setRecommended([]);
       setRefined(undefined);
-      listOffset.current = 0;
-      if (specimens.current) specimens.current.scrollTop = 0;
+      listOffset.current = { left: 0, top: 0 };
       setView('preview');
       revealResults.current = candidates.length > 0;
       setRunNumber((number) => number + 1);
@@ -320,7 +335,7 @@ export function App() {
     setRecommended([]);
     setRefined(undefined);
     setTask(undefined);
-    listOffset.current = 0;
+    listOffset.current = { left: 0, top: 0 };
     setView('preview');
     setGeneration(undefined);
     previewState.current = defaultPreviewState;
@@ -371,7 +386,8 @@ export function App() {
   useEffect(() => {
     // 重設風格後按鈕會消失，焦點交回風格入口，鍵盤使用者不會掉到頁首。
     if (!appliedStyle && focusStyleEntry.current) {
-      document.getElementById(focusStyleEntry.current)?.focus();
+      if (focusStyleEntry.current === designImportInput) tools.current?.focusInput('import', designImportInput);
+      else document.getElementById(focusStyleEntry.current)?.focus();
       focusStyleEntry.current = '';
     }
   }, [appliedStyle]);
@@ -420,7 +436,7 @@ export function App() {
     setRecommended([]);
     setRefined(undefined);
     setGeneration(batch && { ...batch, warnings: [] });
-    listOffset.current = 0;
+    listOffset.current = { left: 0, top: 0 };
     setView('preview');
     setError('');
     setErrorDetails('');
@@ -537,9 +553,11 @@ export function App() {
     ? Object.entries(generation.originals[activePalette.mode] ?? {}) as [TokenRole, string][] : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
   const shownSegment = Math.min(segment, Math.max(compared.length - 1, 0));
-  const visibleNumbers = view !== 'compare' ? (activeCandidate ? [inspected] : [])
-    : narrow ? compared.slice(shownSegment, shownSegment + 1) : compared;
-  const visiblePalettes = visibleNumbers.map((index) => palettes[index]);
+  // 勾選變動只影響比較檢視，單組預覽沿用目前候選。
+  const comparison = view === 'compare' ? compared : undefined;
+  const visibleNumbers = useMemo(() => !comparison ? (activeCandidate ? [inspected] : [])
+    : narrow ? comparison.slice(shownSegment, shownSegment + 1) : comparison, [activeCandidate, inspected, comparison, narrow, shownSegment]);
+  const visiblePalettes = useMemo(() => visibleNumbers.map(index => palettes[index]), [visibleNumbers, palettes]);
   const previewIncludesPair = visiblePalettes.some((candidate) => 'pairId' in candidate);
   const summaries = useMemo(() => summarizeCandidates(palettes.slice(0, generation?.count ?? 0)
     .flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), locale), [palettes, generation?.count, locale]);
@@ -555,10 +573,11 @@ export function App() {
     return current;
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
-  const previewOptions = { template, vision, enhanced, project };
+  const previewOptions = useMemo(() => ({ template, vision, enhanced, project }), [template, vision, enhanced, project]);
   // 名稱的位置依檢視決定：比較時放進 iframe 各欄，單組預覽只寫在上方，避免重複。
-  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
-    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
+  const previewDocument = useMemo(() => visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
+    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(comparison && { summaries }) }) : '',
+  [visiblePalettes, visibleNumbers, previewOptions, comparison, summaries]);
   // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
   const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
   // 檢查頁期間不顯示狀態，回到預覽時才寫入播報區。
@@ -622,7 +641,7 @@ export function App() {
   // 兩種工作區共用的進入流程：先記下原批次的狀態與入口按鈕。
   function openTask(next: { kind: 'counterpart'; source: CounterpartSource } | { kind: 'refinement'; source: RefinementSource }, entry: string) {
     setMessage('');
-    setTask({ ...next, origin: { inspected, compared, view, scroll: listOffset.current, entry } });
+    setTask({ ...next, origin: { inspected, compared, view, scroll: { ...listOffset.current }, entry } });
   }
 
   // 返回不改動清單內容，只還原進入前的選取、比較勾選、檢視與捲動，焦點交回原入口。
@@ -687,7 +706,6 @@ export function App() {
   useEffect(() => {
     // 工作區切回清單後才有入口按鈕可聚焦；捲動位置一併還原。
     if (task || !focusTaskEntry.current) return;
-    if (specimens.current) specimens.current.scrollTop = listOffset.current;
     document.getElementById(focusTaskEntry.current)?.focus();
     focusTaskEntry.current = '';
   }, [task]);
@@ -842,7 +860,6 @@ export function App() {
                     mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
                     project: integration,
                   }} />
-                  <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
                   {appliedStyle && <div className="actions">
                     <p className="metadata" role="status">{'fileName' in appliedStyle.plan
                       ? <>{text('Design:')} <span translate="no">{appliedStyle.plan.fileName}</span>{' · '}{text(designStrategyLabels[appliedStyle.plan.strategy])}</>
@@ -858,12 +875,7 @@ export function App() {
                 defaults={defaultSettings} attribution={anchors.length && !currentRequest.anchors ? undefined : attribution}
                 onRemoveAnchors={() => setInspiration({ colors: [] })}
                 requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
-                onChoose={(key) => {
-                  const input = document.getElementById(key === 'project' ? 'project-settings' : designImportInput);
-                  const panel = input?.closest('details');
-                  if (panel) panel.open = true;
-                  input?.focus();
-                }}
+                onChoose={key => key === 'project' ? tools.current?.focusInput('projects', 'project-settings') : tools.current?.focusInput('import', designImportInput)}
                 onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
                   <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected || settings.candidates !== defaultSettings.candidates || settings.harmony !== defaultSettings.harmony) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
@@ -905,62 +917,46 @@ export function App() {
                 </details>
               <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
             </form>
-            {/* 其餘工具按需展開；內容保持掛載，收合或切換語言時輸入與草稿都還在。 */}
-            <div className="tool-groups">
-              <section aria-labelledby="tools-projects">
-                <h3 id="tools-projects">{text('Projects and history')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Projects')}</summary>
-                  <ProjectPanel workspace={projects} busy={busy || Boolean(task)} onDraft={setVersionDraft} onReview={setSnapshotReview} onCompare={compareVersions}
-                    capture={() => captureSnapshot({ settings, mode, pairing, locks, anchors, attribution, excludeRejected, style: appliedStyle?.plan, integration, requirements,
-                      palettes, inspected, compared, baseline, generation })}
-                    onOpen={(theme, name) => {
-                      versionNames.current.set(theme, name);
-                      appendCandidate(theme);
-                    }} />
-                </details>
-                <details className="disclosure">
-                  <summary>{text('History tools')}</summary>
-                  <HistoryPanel history={history} busy={busy || Boolean(task)} onHistory={setHistory} onOpen={(theme) => appendCandidate(restoreTheme(theme))}
-                    onSave={(theme, label) => setVersionDraft({ kind: 'new', theme: restoreTheme(theme), label })} />
-                </details>
-              </section>
-              <section aria-labelledby="tools-colors">
-                <h3 id="tools-colors">{text('Color sources')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Image tools')}{currentRequest.anchors && !attribution && ` · ${text('Active')}`}</summary>
-                  <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
-                    onUse={(colors) => setInspiration({ colors })} />
-                </details>
-                <details className="disclosure">
-                  <summary>{text('Dataset tools')}{currentRequest.anchors && attribution && ` · ${text('Active')}`}</summary>
-                  <ColorDataset available={mode !== 'both' || pairing === 'paired'}
-                    onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
-                </details>
-              </section>
-              <section aria-labelledby="tools-integration">
-                <h3 id="tools-integration">{text('Integration and audit')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Project settings')}{integration && ` · ${text('Active')}`}</summary>
-                  <p className="field-help">{text('A local profile adds project contrast or color rules to generation and validation.')}</p>
-                  <LocalJson id="project-settings" label={text('Project settings JSON')} disabled={busy} parse={parseIntegrationProfile} onChange={loadIntegration} />
-                  <p className="metadata" role="status">{integration ? (locale === 'zh-TW'
-                    ? `已載入專案設定：${modes.filter((side) => integration.modes[side]).map((side) => text(side === 'dark' ? 'Dark' : 'Light')).join('、')}。`
-                    : `Project settings loaded: ${Object.keys(integration.modes).join(', ')}.`) : text('No project settings loaded.')}</p>
-                  {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>{text('Remove project settings')}</button>}
-                </details>
-                <details className="disclosure">
-                  <summary>{text('CSS audit')}</summary>
-                  <ProjectAudit />
-                </details>
-                <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)} onChange={(event) => {
-                  void importPalette(event.currentTarget.files?.[0]);
-                  event.currentTarget.value = '';
-                }} /></label>
-              </section>
-            </div>
           </section>
-          <section className="compare-section" aria-labelledby="compare-title" ref={workspace}>
+          <ExplorerTools ref={tools} narrow={narrow} candidate={activeCandidate} panels={{
+            image:
+              <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
+                onUse={(colors) => setInspiration({ colors })} />,
+            dataset:
+              <ColorDataset available={mode !== 'both' || pairing === 'paired'}
+                onUse={(colors, attribution) => setInspiration({ colors, attribution })} />,
+            import:
+            <>
+              <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)} onChange={(event) => {
+                void importPalette(event.currentTarget.files?.[0]);
+                event.currentTarget.value = '';
+              }} /></label>
+              <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
+            </>,
+            projects:
+            <>
+              <ProjectPanel workspace={projects} busy={busy || Boolean(task)} onDraft={setVersionDraft} onReview={setSnapshotReview} onCompare={compareVersions}
+                capture={() => captureSnapshot({ settings, mode, pairing, locks, anchors, attribution, excludeRejected, style: appliedStyle?.plan, integration, requirements,
+                  palettes, inspected, compared, baseline, generation })}
+                onOpen={(theme, name) => {
+                  versionNames.current.set(theme, name);
+                  appendCandidate(theme);
+                }} />
+              <h3>{text('Project settings')}</h3>
+              <p className="field-help">{text('A local profile adds project contrast or color rules to generation and validation.')}</p>
+              <LocalJson id="project-settings" label={text('Project settings JSON')} disabled={busy} parse={parseIntegrationProfile} onChange={loadIntegration} />
+              <p className="metadata" role="status">{integration ? (locale === 'zh-TW'
+                ? `已載入專案設定：${modes.filter((side) => integration.modes[side]).map((side) => text(side === 'dark' ? 'Dark' : 'Light')).join('、')}。`
+                : `Project settings loaded: ${Object.keys(integration.modes).join(', ')}.`) : text('No project settings loaded.')}</p>
+              {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>{text('Remove project settings')}</button>}
+            </>,
+            history:
+              <HistoryPanel history={history} busy={busy || Boolean(task)} onHistory={setHistory} onOpen={(theme) => appendCandidate(restoreTheme(theme))}
+                onSave={(theme, label) => setVersionDraft({ kind: 'new', theme: restoreTheme(theme), label })} />,
+            audit:
+              <ProjectAudit />,
+          }}>
+          <section className="compare-section" data-narrow={narrow} aria-labelledby="compare-title" ref={workspace}>
             <div className="section-heading">
               <h2 id="compare-title" tabIndex={-1}>{text('Workspace')}</h2>
               {palettes.length > 0 && !task && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
@@ -992,7 +988,11 @@ export function App() {
                   <p className="metadata" role="status">{removedBaseline !== undefined && palettes[removedBaseline] && (compared.length > 1 && baseline !== undefined
                     ? (locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}，改以${captionOf(baseline)} 為比較基準。` : `${captionOf(removedBaseline)} was removed. ${captionOf(baseline)} is now the baseline.`)
                     : locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}。請至少勾選兩組才能比較差異。` : `${captionOf(removedBaseline)} was removed. Check at least two palettes to compare differences.`)}</p>
-                  <div className="specimens" ref={specimens} onScroll={(event) => { listOffset.current = event.currentTarget.scrollTop; }}>
+                  <div className="specimens" ref={specimens} onScroll={({ currentTarget: row }) => {
+                    if (!row.clientWidth) return;
+                    if (narrow) listOffset.current.top = row.scrollTop;
+                    else listOffset.current.left = row.scrollLeft;
+                  }}>
                   {palettes.map((candidate, index) => {
                     const pair = 'pairId' in candidate;
                     const samples = pair ? [candidate.dark, candidate.light] : [candidate];
@@ -1162,6 +1162,7 @@ export function App() {
               </div>
             )}
           </section>
+          </ExplorerTools>
         </div>
       </main>
       {versionDraft && <VersionDialog draft={versionDraft} workspace={projects} onClose={() => setVersionDraft(undefined)}

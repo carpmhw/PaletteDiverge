@@ -166,12 +166,16 @@ export function RefinementWorkspace({ source, integration, template, vision, enh
   const side = report?.input.target ?? draft.side;
   const original = sideOf(source.theme, side);
   const changes = useMemo(() => outcome?.drafts.map((theme) => compareThemes(original, sideOf(theme, side))[0] as ComparedSide) ?? [], [outcome]);
-  const panels = [{ palette: original, title: text('Current') },
-    ...(outcome?.drafts[selected] ? [{ palette: sideOf(outcome.drafts[selected], side), title: `${text('Draft')} ${selected + 1}` }] : [])];
-  const shown = narrow ? [panels[showCurrent ? 0 : panels.length - 1]] : panels;
-  const previewDocument = renderPreview(shown.map(({ palette }) => palette), true, undefined, {
-    template, vision, enhanced, project: integration && shown.map(({ palette }) => inspectProjectPalette(palette, integration)), titles: shown.map(({ title }) => title),
-  });
+  // 精修表單尚未產生新草稿時，不為每次輸入重建預覽。
+  const panels = useMemo(() => [{ palette: original, title: text('Current') },
+    ...(outcome?.drafts[selected] ? [{ palette: sideOf(outcome.drafts[selected], side), title: `${text('Draft')} ${selected + 1}` }] : [])],
+  [original, outcome, selected, side, locale]);
+  const previewDocument = useMemo(() => {
+    const shown = narrow ? [panels[showCurrent ? 0 : panels.length - 1]] : panels;
+    return renderPreview(shown.map(({ palette }) => palette), true, undefined, {
+      template, vision, enhanced, project: integration && shown.map(({ palette }) => inspectProjectPalette(palette, integration)), titles: shown.map(({ title }) => title),
+    });
+  }, [panels, narrow, showCurrent, template, vision, enhanced, integration]);
   const returned = outcome?.drafts.length ?? 0;
   const requested = report?.input.action.kind === 'regenerate' ? report.input.settings.count : 1;
   const summary = !report ? '' : report.outcome !== 'ready' ? text(emptyResults[report.outcome])

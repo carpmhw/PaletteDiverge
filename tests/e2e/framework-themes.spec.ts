@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -128,6 +129,7 @@ test('跳脫的變數名稱在瀏覽器中與一般覆寫同效；字串、註�
 // 載入範例配對並開啟框架主題審閱。
 async function openReview(page: Page) {
   await page.goto('/');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles(example('theme-pair.json'));
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await page.getByRole('button', { name: 'Prepare framework theme' }).click();
@@ -235,6 +237,7 @@ test('三個覆寫樣本：差異區分側列出檔案中未驗證的色對，JS
 test('審閱期間背景生成換掉色票時，原本的確認自動失效', async ({ page }) => {
   await instrumentWorkers(page);
   await page.goto('/');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles(example('theme-pair.json'));
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await hold(page, 'explore');

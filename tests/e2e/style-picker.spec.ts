@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -215,7 +216,7 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
   });
   await expect(status).not.toContainText('Customized');
 
-  await page.locator('summary', { hasText: 'Dataset tools' }).click();
+  await openTool(page, 'Dataset');
   await page.getByLabel('Import color dataset').setInputFiles({
     name: 'dataset.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ colors: ['#123456'], source: 'Local swatches', license: 'CC0-1.0' })),
   });
@@ -238,7 +239,7 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
     ctx.fillRect(0, 0, 4, 4);
     return canvas.toDataURL().split(',')[1];
   });
-  await page.locator('summary', { hasText: 'Image tools' }).click();
+  await openTool(page, 'Image colors');
   await page.getByLabel('Inspiration image').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.getByRole('list', { name: 'Extracted anchors' }).getByRole('listitem')).toHaveText(['#ff0000']);
   await page.getByRole('button', { name: 'Use anchors', exact: true }).click();
@@ -321,7 +322,7 @@ test('重新取材的原十組：三種套用方式都與 CLI 一致，跨文件
 test('已載入的專案設定不涵蓋目標模式時阻擋套用，合法單側與雙主題不受影響', async ({ page }) => {
   await isolate(page);
   await page.goto('/');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(fileURLToPath(new URL('../fixtures/project-integration.json', import.meta.url)));
   await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
 
