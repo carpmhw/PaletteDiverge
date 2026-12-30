@@ -307,6 +307,7 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .tool-panel { padding: .75rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .tool-panel .inspector { padding-block: .35rem 1rem; border: none; }
 .tool-panel .import { display: block; padding-block: .35rem; }
+#panel-import .design-entry { margin-block-start: 1rem; padding-block-start: .75rem; border-block-start: 1px solid var(--line); }
 .tool-panel :is(label, form, .actions > *, .project-bar > *) { min-inline-size: 0; max-inline-size: 100%; }
 .tool-panel .audit-fields { grid-template-columns: minmax(0, 1fr); }
 .image-draft { margin-block: .5rem; aspect-ratio: 3 / 2; background: var(--paper); }

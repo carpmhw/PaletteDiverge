@@ -1,10 +1,84 @@
 import { openTool } from './explorer-tools.ts';
+import { holdRead, releaseRead } from './file-read.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } from './worker-probe.ts';
+
+for (const [tool, label, file, method] of [
+  ['', 'Import lock JSON', { name: 'locks.json', mimeType: 'application/json', buffer: Buffer.from('{"accent":"#abcdef"}') }, 'text'],
+  ['Projects', 'Project settings JSON', 'examples/explorer/project.json', 'text'],
+  ['Dataset', 'Import color dataset', 'examples/explorer/color-dataset.json', 'text'],
+  ['Image colors', 'Inspiration image', 'examples/explorer/inspiration.png', 'arrayBuffer'],
+  ['CSS audit', 'Audit project CSS', 'examples/explorer/site.css', 'arrayBuffer'],
+] as const) {
+  test(`重設後忽略過期讀檔：${label}`, async ({ page }) => {
+    await page.goto('/');
+    if (tool) await openTool(page, tool);
+    else await page.getByText('Advanced generation').click();
+    const input = page.getByLabel(label);
+    for (const fail of [false, true]) {
+      await expect(input).toBeVisible();
+      await holdRead(page, method);
+      await input.setInputFiles(file);
+      await expect(page.locator('body')).toHaveAttribute('data-held', 'yes');
+      await page.getByRole('button', { name: 'Reset', exact: true }).click();
+      await expect(input).toBeEnabled();
+      await releaseRead(page, fail);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(page.getByLabel('Accent HEX')).toHaveValue('');
+      await expect(page.getByText('Project settings loaded:', { exact: false })).toHaveCount(0);
+      await expect(page.locator('#panel-dataset li, #panel-image img')).toHaveCount(0);
+    }
+  });
+}
+
+for (const restore of [false, true]) {
+  for (const fail of [false, true]) {
+    test(`B3 ${restore ? '恢復快照' : '重設'}後忽略舊色票及文件的${fail ? '錯誤' : '成功'}回覆`, async ({ page }) => {
+      await page.goto('/');
+      if (restore) {
+        await openTool(page, 'Projects');
+        await page.locator('#seed').fill('saved');
+        await page.getByLabel('New project name').fill('Saved');
+        await page.getByRole('button', { name: 'Create project' }).click();
+        await page.getByRole('button', { name: 'Save snapshot' }).click();
+        await expect(page.getByText('Snapshot saved in this browser.')).toBeVisible();
+        await page.reload();
+      }
+      const json = page.getByLabel('Import palette JSON');
+      const design = page.getByLabel('Import DESIGN.md');
+      for (const input of [json, design]) {
+        await openTool(page, 'Import');
+        await holdRead(page, input === json ? 'text' : 'arrayBuffer');
+        await input.setInputFiles(input === json ? 'examples/explorer/palette.json' :
+          { name: 'old.md', mimeType: 'text/plain', buffer: Buffer.from('## Colors\n\n- Ink (`#101010`)\n') });
+        await expect(page.locator('body')).toHaveAttribute('data-held', 'yes');
+        if (restore) {
+          await page.getByRole('button', { name: 'Review snapshot' }).click();
+          await page.getByRole('button', { name: 'Restore this snapshot' }).click();
+          await expect(page.locator('#seed')).toHaveValue('saved');
+        } else await page.getByRole('button', { name: 'Reset', exact: true }).click();
+        await expect(design).toHaveAttribute('aria-busy', 'false');
+        await input.setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from('bad') });
+        await expect(input).toHaveAttribute('aria-invalid', 'true');
+        const alert = page.locator('#panel-import [role=alert]:visible');
+        const message = await alert.innerText();
+        await page.locator('#seed').fill('new-work');
+        await releaseRead(page, fail);
+        await expect(page.locator('#seed')).toBeFocused();
+        await expect(page.locator('#seed')).toHaveValue('new-work');
+        await expect(alert).toHaveText(message);
+        await expect(page.locator('.specimen')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        if (restore && input === json) await page.reload();
+      }
+    });
+  }
+}
 
 test('A1 收合與展開以相同條件生成，種子可用 Enter 重現', async ({ page }) => {
   await instrumentWorkers(page);
@@ -286,6 +360,63 @@ test('瀏覽器拒絕本機儲存時仍可切換語言', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.getByRole('combobox', { name: 'Language' }).selectOption('zh-TW');
   await expect(page.getByRole('heading', { name: '配色探索器' })).toBeVisible();
+});
+
+test('錯類 JSON 指向專用入口，取消與同檔重試只更新自己的回饋', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'Import');
+  const input = page.getByLabel('Import palette JSON');
+  const design = page.getByLabel('Import DESIGN.md');
+  await design.setInputFiles({ name: 'empty.md', mimeType: 'text/plain', buffer: Buffer.from('# Empty') });
+  await expect(design).toHaveAttribute('aria-invalid', 'true');
+  for (const [data, hint] of [
+    [{ accent: '#123456' }, 'Advanced generation'], [{ colors: ['#abcdef'] }, 'Dataset'],
+    [{ schemaVersion: 1, entries: [] }, 'History'], [{ schemaVersion: 1, modes: { dark: {} } }, 'Projects'],
+  ] as const) {
+    await input.setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+    await expect(input).toHaveAccessibleDescription(new RegExp(hint));
+    await input.setInputFiles([]);
+    await expect(input).toHaveAccessibleDescription(new RegExp(hint));
+  }
+  await expect(page.locator('.specimen')).toHaveCount(0);
+  for (const count of [1, 2]) {
+    await input.setInputFiles('examples/explorer/theme-pair.json');
+    await expect(page.locator('.specimen')).toHaveCount(count);
+    await expect(input).toHaveAttribute('aria-invalid', 'false');
+    await expect(design).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveValue('');
+  }
+});
+
+for (const [tool, label, file, method] of [
+  ['Import', 'Import palette JSON', 'examples/explorer/palette.json', 'text'],
+  ['Import', 'Import DESIGN.md', 'tests/fixtures/design-markdown/front-matter.md', 'arrayBuffer'],
+  ['CSS audit', 'Audit project CSS', 'examples/explorer/site.css', 'arrayBuffer'],
+] as const) {
+  test(`面板仍開啟時 ${label} 不打斷種子輸入`, async ({ page }) => {
+    await page.goto('/');
+    await openTool(page, tool);
+    await holdRead(page, method);
+    await page.getByLabel(label).focus();
+    await page.getByLabel(label).setInputFiles(file);
+    await page.locator('#seed').fill('typing');
+    await releaseRead(page);
+    if (method === 'text') await expect(page.locator('.specimen')).toHaveCount(1);
+    else await expect(page.getByRole('button', { name: 'Continue review' })).toBeVisible();
+    await expect(page.locator('#seed')).toBeFocused();
+  });
+}
+
+test('暫離時色票照常附加但不移走搜尋焦點', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'Import');
+  await holdRead(page, 'text');
+  await page.getByLabel('Import palette JSON').setInputFiles('examples/explorer/palette.json');
+  await openTool(page, 'History');
+  await page.getByLabel('Search seed').fill('keep');
+  await releaseRead(page);
+  await expect(page.locator('.specimen')).toHaveCount(1);
+  await expect(page.getByLabel('Search seed')).toBeFocused();
 });
 
 test('慢速匯入會附加到新一批色票，不使比較勾選失效', async ({ page }) => {

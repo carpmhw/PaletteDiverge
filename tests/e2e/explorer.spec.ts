@@ -6,6 +6,22 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { canonicalJson, formatRatio } from '../../packages/color-engine/src/index.ts';
 
+test('匯入面板只有兩個具名入口，鍵盤可依序讀到選檔後果', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'Import');
+  const palette = page.getByLabel('Import palette JSON');
+  const design = page.getByLabel('Import DESIGN.md');
+  await expect(page.locator('#panel-import input[type=file]')).toHaveCount(2);
+  await expect(palette).toHaveAccessibleDescription(/append.*candidate/i);
+  await palette.focus();
+  await page.keyboard.press('Tab');
+  await expect(design).toBeFocused();
+  await expect(design).toHaveAccessibleDescription(/confirm.*settings.*generate/i);
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.getByLabel('匯入色票 JSON')).toHaveAccessibleDescription(/新增.*候選/);
+  await expect(page.getByLabel('匯入 DESIGN.md')).toHaveAccessibleDescription(/確認.*設定.*生成/);
+});
+
 test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ context, page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Palette Explorer' })).toBeVisible();

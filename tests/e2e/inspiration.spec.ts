@@ -34,7 +34,9 @@ test('本機縮圖、換圖失敗及復原', async ({ page, context }) => {
   await expect(preview).toHaveAttribute('src', url);
   await image.setInputFiles({ ...file, buffer: bytes.subarray(0, 33) });
   await expect(page.locator('#panel-image [role=alert]')).toBeVisible();
+  await expect(page.locator('#panel-image [role=alert]')).toContainText('Choose another image or try again.');
   await expect(preview).toHaveCount(0);
+  await expect(image).toHaveValue('');
   await expect(page.locator('#panel-image li')).toHaveCount(0);
   await expect(use).toBeDisabled();
   await expect(summary).toContainText('Reference colors: 2');

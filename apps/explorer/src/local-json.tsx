@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useFileRead } from './file-read.ts';
 import { useExplorerLocale } from './locale.ts';
 
 // 讓缺檔提示能聚焦原選檔欄位；讀取失敗時清除先前設定以免意外沿用。
@@ -7,20 +8,27 @@ export function LocalJson<T>({ id, label, disabled, parse, onChange }: {
 }) {
   const { locale, text } = useExplorerLocale();
   const [error, setError] = useState('');
-  const [reading, setReading] = useState(false);
+  const { signal, reading, start, finish } = useFileRead();
+  useEffect(() => setError(''), [signal]);
 
   // JSON 解析和檔案 I/O 都是在這個使用者輸入邊界處理。
   async function read(file: File) {
-    setReading(true);
+    start();
     setError('');
+    let data: T;
     try {
-      onChange(parse(JSON.parse(await file.text())));
+      const source = await file.text();
+      if (signal.aborted) return;
+      data = parse(JSON.parse(source));
     } catch (failure) {
+      if (signal.aborted) return;
       onChange();
       setError(failure instanceof Error ? failure.message : 'Unable to read JSON.');
+      return;
     } finally {
-      setReading(false);
+      finish();
     }
+    onChange(data);
   }
 
   return <>

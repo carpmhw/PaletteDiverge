@@ -1,4 +1,5 @@
 import { openTool } from './explorer-tools.ts';
+import { holdRead, releaseRead } from './file-read.ts';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -10,7 +11,62 @@ import type { ThemePair } from '../../packages/palette-schema/src/index.ts';
 
 const fixtures = fileURLToPath(new URL('../fixtures/design-markdown/', import.meta.url));
 const frontMatter = `${fixtures}front-matter.md`;
+
+test('文件暫離後以繁中接續，取消回入口並捨棄映射', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'Import');
+  await holdRead(page, 'arrayBuffer');
+  await page.getByLabel('Import DESIGN.md').setInputFiles(frontMatter);
+  await openTool(page, 'History');
+  await page.getByLabel('Language').selectOption('zh-TW');
+  const search = page.getByLabel('搜尋種子');
+  await search.fill('keep');
+  await releaseRead(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await openTool(page, '匯入');
+  const resume = page.getByRole('button', { name: '繼續審閱' });
+  await resume.click();
+  await expect(page.getByRole('dialog', { name: '審閱文件色彩' })).toContainText('front-matter.md');
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByLabel('匯入 DESIGN.md')).toBeFocused();
+  await expect(resume).toHaveCount(0);
+});
 const markdown = (name: string, text: string) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) });
+
+for (const file of ['palette.json', 'theme-pair.json']) {
+  test(`B1 ${file} 附加後選錯 JSON 與取消映射保留比較基準及設定`, async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#seed').fill('keep');
+    await page.locator('#generate-button').click();
+    const checks = page.locator('.specimen input');
+    await checks.nth(1).check();
+    await checks.nth(3).check();
+    const compare = page.getByText('Compare selected (2)');
+    await compare.click();
+    const baseline = page.getByRole('combobox', { name: 'Baseline', exact: true });
+    await baseline.selectOption({ label: 'Palette 4' });
+    const limits = page.locator('.active-limits summary');
+    const before = await limits.textContent();
+    await openTool(page, 'Import');
+    const input = page.getByLabel('Import palette JSON');
+    await input.setInputFiles(`examples/explorer/${file}`);
+    await expect(page.locator('iframe')).toHaveAttribute('title', /13 fixed preview/);
+    await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+    await expect(input).toHaveAccessibleDescription(/Invalid JSON/);
+    const dialog = await openDraft(page, frontMatter);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByLabel('Import DESIGN.md')).toBeFocused();
+    await expect(input).toHaveAccessibleDescription(/Invalid JSON/);
+    await expect(checks).toHaveCount(13);
+    await expect(checks.nth(1)).toBeChecked();
+    await expect(checks.nth(3)).toBeChecked();
+    await expect(limits).toHaveText(before!);
+    await expect(page.locator('#seed')).toHaveValue('keep');
+    await compare.click();
+    await expect(baseline.locator('option:checked')).toHaveText('Palette 4');
+  });
+}
 
 // 記錄所有非同源請求並直接中止；匯入流程必須完全不連外。
 async function isolate(page: Page) {
@@ -124,6 +180,10 @@ test('讀取失敗只顯示原因，不開啟草稿也不改動設定', async ({
   await openTool(page, 'Import');
   await page.getByLabel('Import DESIGN.md').setInputFiles(markdown('large.md', `## Colors\n\n- Ink (\`#101010\`)\n${'x'.repeat(256 * 1024)}`));
   await expect(page.getByRole('alert').filter({ hasText: 'The document exceeds 256 KiB.' })).toBeVisible();
+  await page.getByLabel('Import DESIGN.md').setInputFiles([]);
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.locator('#design-import-error')).toContainText(/[\u4e00-\u9fff].*256/);
+  await page.getByLabel('介面語言').selectOption('en');
   await openTool(page, 'Import');
   await page.getByLabel('Import DESIGN.md').setInputFiles(markdown('broken.md', '---\ncolors:\n  dark:\n    canvas: "#111111"\n---\n'));
   await expect(page.getByRole('alert').filter({ hasText: 'Nested colors are not supported. Line 3' })).toBeVisible();

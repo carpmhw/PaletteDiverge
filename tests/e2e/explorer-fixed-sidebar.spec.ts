@@ -117,7 +117,7 @@ for (const width of [390, 320, 768]) {
   });
 }
 
-test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => {
+test('B2 圖片草稿、語言、比較基準及明確套用', async ({ page }) => {
   await instrumentWorkers(page);
   await page.goto('/');
   await page.locator('#generate-button').click();
@@ -130,6 +130,7 @@ test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => 
   const baseline = page.getByRole('combobox', { name: 'Baseline', exact: true });
   await baseline.selectOption({ label: 'Palette 4' });
   await cards.nth(2).click();
+  await page.getByLabel('Preview template').selectOption('admin');
   await page.getByLabel('Color groups').fill('2');
   await page.getByLabel('Inspiration image').setInputFiles(blocks);
   const thumb = page.locator('#panel-image img');
@@ -140,7 +141,11 @@ test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => 
   const order = await colors.allTextContents();
   await openTool(page, 'History');
   await page.getByLabel('Language').selectOption('zh-TW');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.tool-sidebar')).toHaveCSS('position', 'fixed');
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openTool(page, '圖片取色');
+  expect(await page.getByLabel('參考圖片').evaluate(el => (el as HTMLInputElement).files?.[0].name)).toBe('blocks.png');
   await expect(thumb).toHaveAttribute('src', url!);
   await expect(page.getByLabel('色群數量')).toHaveValue('2');
   await page.getByText('提取顏色', { exact: true }).click();
@@ -152,6 +157,7 @@ test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => 
   await expect(checks.nth(1)).toBeChecked();
   await expect(checks.nth(3)).toBeChecked();
   await page.getByLabel('介面語言').selectOption('en');
+  await expect(page.getByLabel('Preview template')).toHaveValue('admin');
   await page.getByText('Compare selected (2)').click();
   await expect(baseline.locator('option:checked')).toHaveText('Palette 4');
   expect(await exchanges(page)).toHaveLength(1);
@@ -162,6 +168,10 @@ test('圖片草稿、語言、比較基準及明確套用', async ({ page }) => 
   expect(runs[1].request).toMatchObject({ anchors: order });
   await page.getByText('Use anchors', { exact: true }).click();
   await expect(page.locator('.active-limits summary')).not.toContainText('Pending generation');
+  await page.reload();
+  await expect(page.getByLabel('Inspiration image')).toHaveValue('');
+  await expect(thumb).toHaveCount(0);
+  await expect(colors).toHaveCount(0);
 });
 
 for (const [width, height] of [[1363, 936], [1280, 800], [1920, 1080]]) {

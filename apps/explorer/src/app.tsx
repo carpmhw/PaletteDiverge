@@ -1,4 +1,5 @@
-import { ExplorerTools, type ToolAccess } from './tools.tsx';
+import { canFocusTool, ExplorerTools, type ToolAccess } from './tools.tsx';
+import { FileReadScope } from './file-read.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { buildPalette, canonicalHash, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, findCounterpartEvidence, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
@@ -127,7 +128,9 @@ export function App() {
   const focusExport = useRef(false);
   const focusGenerate = useRef(false);
   const workspace = useRef<HTMLElement>(null);
-  const importEpoch = useRef(0);
+  const [importEpoch, setImportEpoch] = useState(() => new AbortController());
+  const [paletteFeedback, setPaletteFeedback] = useState('');
+  const paletteError = paletteFeedback !== '' && paletteFeedback !== 'Palette imported.';
   // 帶入結果的次數；批次未變但換了比較內容時，也要捲動並聚焦工作區。
   const [revealed, setRevealed] = useState(0);
   // 讀取本機版本是非同步的，完成時以最新清單判斷是否已有相同色票。
@@ -179,8 +182,8 @@ export function App() {
   }
 
   // 讀檔可能晚於生成回覆，要和目前清單一起更新索引，不能使用讀檔前的清單。
-  function appendCandidate(candidate: Candidate) {
-    focusPreview.current = true;
+  function appendCandidate(candidate: Candidate, focus = true) {
+    focusPreview.current = focus;
     setCandidates((current) => ({ palettes: [...current.palettes, candidate], inspected: current.palettes.length }));
     setView('preview');
   }
@@ -311,6 +314,13 @@ export function App() {
     setMessage('Cancelled. Previous palettes are still available.');
   }
 
+  // 同步作廢尚未回覆的讀取，避免新工作接收舊候選或錯誤。
+  function invalidateImports() {
+    importEpoch.abort();
+    setImportEpoch(new AbortController());
+    setPaletteFeedback('');
+  }
+
   // 還原探索設定和呈現狀態；新結果須由使用者再次生成。
   function reset() {
     if (worker.current) cancel();
@@ -328,7 +338,7 @@ export function App() {
     setLocks({});
     setLockError('');
     setAppliedStyle(undefined);
-    importEpoch.current += 1;
+    invalidateImports();
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
     setRemovedBaseline(undefined);
@@ -416,7 +426,7 @@ export function App() {
     const { mode, pairing, locks, anchors, attribution, excludeRejected, ...generationSettings } = snapshot.settings;
     const { style, external, batch } = snapshot;
     const keepsProject = Boolean(integration && external.project && canonicalHash(integration) === external.project.hash);
-    importEpoch.current += 1;
+    invalidateImports();
     setMode(mode);
     setPairing(pairing);
     setSettings(generationSettings);
@@ -466,24 +476,30 @@ export function App() {
     setRevealed((number) => number + 1);
   }
 
-  // 匯入只讀本機檔，以實際 token 重算驗證，原檔與匯入方案的來源版本仍可辨識。
+  // 只提示其他檔案的入口，不代替使用者把資料套用到其他工具。
   async function importPalette(file?: File) {
     if (!file) return;
-    const epoch = importEpoch.current;
+    const origin = document.activeElement;
+    setPaletteFeedback('');
+    let palette: Candidate;
     try {
       const source = await file.text();
-      if (epoch !== importEpoch.current) return;
+      if (importEpoch.signal.aborted) return;
       const value: unknown = JSON.parse(source);
-      const palette = value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : parsePaletteFile(value);
-      appendCandidate(palette);
-      setError('');
-      setErrorDetails('');
-      setMessage('Palette imported.');
+      if (value && typeof value === 'object' && !('tokens' in value || 'pairId' in value)) {
+        if ('entries' in value) return setPaletteFeedback('Import history JSON in History.');
+        if ('modes' in value) return setPaletteFeedback('Load project settings in Projects.');
+        if ('colors' in value) return setPaletteFeedback('Import color datasets in Dataset.');
+        if (Object.keys(value).length && locksSchema.safeParse(value).success) return setPaletteFeedback('Load lock files in Advanced generation.');
+      }
+      palette = value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : parsePaletteFile(value);
     } catch (failure) {
-      if (epoch !== importEpoch.current) return;
-      setError('Could not read that palette file.');
-      setErrorDetails(failure instanceof Error ? failure.message : '');
+      if (importEpoch.signal.aborted) return;
+      setPaletteFeedback(failure instanceof SyntaxError ? 'Invalid JSON. Check the file and try again.' : 'Choose a valid palette or theme pair JSON file.');
+      return;
     }
+    appendCandidate(palette, canFocusTool('import', origin));
+    setPaletteFeedback('Palette imported.');
   }
 
   // 鎖色檔代表一整組設定，成功時取代全部鎖色；任何失敗都保留原鎖色，避免半套用。
@@ -495,8 +511,11 @@ export function App() {
     }
     let value: unknown;
     try {
-      value = JSON.parse(await file.text());
+      const source = await file.text();
+      if (importEpoch.signal.aborted) return;
+      value = JSON.parse(source);
     } catch {
+      if (importEpoch.signal.aborted) return;
       setLockError('Lock file is not valid JSON.');
       return;
     }
@@ -918,6 +937,7 @@ export function App() {
               <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
             </form>
           </section>
+          <FileReadScope.Provider value={importEpoch.signal}>
           <ExplorerTools ref={tools} narrow={narrow} candidate={activeCandidate} panels={{
             image:
               <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
@@ -927,10 +947,14 @@ export function App() {
                 onUse={(colors, attribution) => setInspiration({ colors, attribution })} />,
             import:
             <>
-              <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)} onChange={(event) => {
+              <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)}
+                aria-invalid={paletteError} aria-describedby={paletteError ? 'palette-import-help palette-import-error' : 'palette-import-help'} onChange={(event) => {
                 void importPalette(event.currentTarget.files?.[0]);
                 event.currentTarget.value = '';
               }} /></label>
+              <p id="palette-import-help" className="field-help">{text('Append one palette or theme pair as a new candidate and preview it.')}</p>
+              <p id="palette-import-error" role="alert" className="error" hidden={!paletteError}>{paletteError && text(paletteFeedback)}</p>
+              <p role="status" hidden={paletteError || !paletteFeedback}>{!paletteError && text(paletteFeedback)}</p>
               <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
             </>,
             projects:
@@ -1163,6 +1187,7 @@ export function App() {
             )}
           </section>
           </ExplorerTools>
+          </FileReadScope.Provider>
         </div>
       </main>
       {versionDraft && <VersionDialog draft={versionDraft} workspace={projects} onClose={() => setVersionDraft(undefined)}

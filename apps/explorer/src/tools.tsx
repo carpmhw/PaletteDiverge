@@ -4,6 +4,12 @@ import { useExplorerLocale } from './locale.ts';
 
 const names = { image: 'Image colors', dataset: 'Dataset', import: 'Import', projects: 'Projects', history: 'History', audit: 'CSS audit' };
 type Tool = keyof typeof names;
+
+// 面板仍開著也可能已轉往生成表單；只有焦點未轉移才自動預覽或開窗。
+export function canFocusTool(tool: Tool, origin: Element | null) {
+  return origin === document.activeElement && document.getElementById(`panel-${tool}`)?.hidden === false
+    && !document.querySelector('dialog[open]');
+}
 const tools = Object.keys(names) as Tool[];
 const nativeGroup = 'focusGroup' in HTMLElement.prototype;
 export type ToolAccess = { focusInput: (tool: Tool, id: string) => void };
