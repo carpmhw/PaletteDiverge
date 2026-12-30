@@ -1,8 +1,26 @@
+import { openTool } from './explorer-tools.ts';
+import { exchanges, instrumentWorkers } from './worker-probe.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { canonicalJson, formatRatio } from '../../packages/color-engine/src/index.ts';
+
+test('匯入面板只有兩個具名入口，鍵盤可依序讀到選檔後果', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'Import');
+  const palette = page.getByLabel('Import palette JSON');
+  const design = page.getByLabel('Import DESIGN.md');
+  await expect(page.locator('#panel-import input[type=file]')).toHaveCount(2);
+  await expect(palette).toHaveAccessibleDescription(/append.*candidate/i);
+  await palette.focus();
+  await page.keyboard.press('Tab');
+  await expect(design).toBeFocused();
+  await expect(design).toHaveAccessibleDescription(/confirm.*settings.*generate/i);
+  await page.getByLabel('Language').selectOption('zh-TW');
+  await expect(page.getByLabel('匯入色票 JSON')).toHaveAccessibleDescription(/新增.*候選/);
+  await expect(page.getByLabel('匯入 DESIGN.md')).toHaveAccessibleDescription(/確認.*設定.*生成/);
+});
 
 test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ context, page }) => {
   await page.goto('/');
@@ -40,6 +58,7 @@ test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ co
   await page.getByLabel('Token HEX').fill(browserPalette.tokens.accent.hex);
   await page.getByRole('button', { name: 'Apply HEX' }).click();
   await expect(page.getByText('Required contrast failed', { exact: true })).toBeVisible();
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({
     name: 'source.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(browserPalette)),
   });
@@ -75,6 +94,7 @@ test('頁首顯示固定淺色的 logo，不受系統深色模式影響', async 
 test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await page.getByText('Advanced generation').click();
   await page.getByLabel('Candidates', { exact: true }).fill('4096');
   await page.getByRole('button', { name: 'Generate' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -89,6 +109,7 @@ test('窄螢幕不水平溢出，生成可取消後重新執行', async ({ page 
 });
 
 test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bundle', async ({ page }) => {
+  await instrumentWorkers(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   const frameColor = await page.locator('.shell').evaluate((shell) => getComputedStyle(shell).backgroundColor);
@@ -137,6 +158,8 @@ test('雙主題共用固定布局，手動選項優先，匯出符合 CLI 與 bu
       const generated = spawnSync(process.execPath, [entry, 'generate', '--mode', 'both', '--pairing', pairing,
         '--seed', '20261205', '--count', '2', '--out', test.info().outputPath(`${name}-${pairing}`), '--json'], { encoding: 'utf8' });
       expect(generated.status, generated.stderr).toBe(0);
+      const batch = (await exchanges(page)).at(-1)!.response as { result: { pairs: unknown[] } };
+      expect(canonicalJson(batch.result.pairs)).toBe(canonicalJson(JSON.parse(generated.stdout).pairs));
       expect(browserPair.trim()).toBe(canonicalJson(JSON.parse(generated.stdout).pairs[0]));
       if (output) expect(generated.stdout).toBe(output);
       output = generated.stdout;

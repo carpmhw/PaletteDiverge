@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { canonicalJson, formatRatio, inventoryProjectCss } from '@palettediverge/color-engine';
@@ -10,6 +10,8 @@ import { ProjectCssError, projectCssLimit } from '@palettediverge/palette-schema
 import type { ProjectCssEntry, ProjectCssSkip, ProjectCssSkipReason } from '@palettediverge/palette-schema/project-css';
 import type { AuditWorkerRequest, AuditWorkerResult } from './audit.worker.ts';
 import { useExplorerLocale } from './locale.ts';
+import { FileReadScope } from './file-read.ts';
+import { canFocusTool } from './tools.tsx';
 
 type Choice = AuditReview['entries'][number]['mode'];
 type Row = Omit<ProjectCssEntry, 'mode' | 'role'> & { key: string; mode?: Choice; role?: TokenRole; over?: ProjectSurface };
@@ -127,6 +129,8 @@ function AuditResults({ report, review }: { report: AuditReport; review: unknown
 // 健檢只使用自己的草稿，不改動生成設定、候選或歷史。關閉對話框保留草稿，讀檔失敗也不影響既有草稿；
 // CSS 內容只留在這個分頁的記憶體，捨棄或重新整理後即消失。
 export function ProjectAudit() {
+  const signal = useContext(FileReadScope);
+  const readOrigin = useRef<Element | null>(null);
   const { locale, text } = useExplorerLocale();
   const colon = locale === 'zh-TW' ? '：' : ': ';
   const dialog = useRef<HTMLDialogElement>(null);
@@ -141,10 +145,12 @@ export function ProjectAudit() {
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState<string>();
   const [report, setReport] = useState<AuditReport>();
+  // 已完成的健檢可獨立於生成設定繼續編輯，只有未完成的讀取失效。
+  useEffect(() => setError(undefined), [signal]);
 
   useEffect(() => {
     // 新草稿渲染完成後才開啟，原生對話框才能把焦點放進已存在的內容；關閉時由瀏覽器交還焦點。
-    if (draft && !dialog.current?.open) dialog.current?.showModal();
+    if (draft && !signal.aborted && canFocusTool('audit', readOrigin.current)) dialog.current?.showModal();
   }, [draft?.id]);
 
   useEffect(() => () => worker.current?.terminate(), []);
@@ -165,6 +171,7 @@ export function ProjectAudit() {
 
   // 讀檔與不受信任內容的解析都在這個選檔邊界處理；晚完成的舊讀取不得覆蓋較新的選擇。
   async function read(file: File) {
+    readOrigin.current = document.activeElement;
     epoch.current += 1;
     const current = epoch.current;
     setError(undefined);
@@ -173,10 +180,10 @@ export function ProjectAudit() {
     try {
       // 多讀一個位元組即可判定超限，不必載入整個大檔。
       css = new Uint8Array(await file.slice(0, projectCssLimit + 1).arrayBuffer());
-      if (current !== epoch.current) return;
+      if (signal.aborted || current !== epoch.current) return;
       inventory = inventoryProjectCss(css);
     } catch (failure) {
-      if (current === epoch.current) setError(failure instanceof ProjectCssError ? failure : true);
+      if (!signal.aborted && current === epoch.current) setError(failure instanceof ProjectCssError ? failure : true);
       return;
     }
     clearResult();

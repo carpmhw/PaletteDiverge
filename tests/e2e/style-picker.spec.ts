@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -141,7 +142,8 @@ test('風格庫無效、取消或未確認模式切換時都不改動目前設�
   await expect(page.getByLabel('Results', { exact: true })).toHaveValue('3');
   await expect(page.getByLabel('Accent HEX')).toHaveValue('');
   await expect(page.getByLabel('Background HEX')).toHaveValue('#ffffff');
-  await expect(page.getByText('1 inspiration anchors')).toBeVisible();
+  await expect(page.locator('.active-limits summary')).toContainText('Reference colors: 1');
+  await page.locator('.active-limits summary').click();
   await expect(page.getByText(/Applied dataset: Source: VoltAgent\/awesome-design-md@f263c87 design-md\/supabase/)).toBeVisible();
   await expect(page.getByText('Style: 翡翠平台 · Keep source colors')).toBeVisible();
   await expect(page.getByRole('button', { name: /Preview palette/ })).toHaveCount(0);
@@ -193,7 +195,7 @@ test('保留原色的全鎖與參考色配方、自由延伸都與 CLI 結果一
   await expect(page.getByRole('button', { name: 'Browse style references' })).toBeFocused();
   await expect(page.getByRole('combobox', { name: 'Theme mode' })).toHaveValue('light');
   await expect(page.getByLabel('Results', { exact: true })).toHaveValue('3');
-  await expect(page.getByText('inspiration anchors')).toHaveCount(0);
+  await expect(page.locator('.active-limits summary')).not.toContainText('Reference colors');
   await expect(page.getByText('Style:')).toHaveCount(0);
   await expect(page.getByText('Style settings cleared.')).toBeVisible();
 });
@@ -214,11 +216,12 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
   });
   await expect(status).not.toContainText('Customized');
 
-  await page.locator('summary', { hasText: 'Dataset tools' }).click();
+  await openTool(page, 'Dataset');
   await page.getByLabel('Import color dataset').setInputFiles({
     name: 'dataset.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ colors: ['#123456'], source: 'Local swatches', license: 'CC0-1.0' })),
   });
   await page.getByRole('button', { name: 'Use dataset anchors' }).click();
+  await page.locator('.active-limits summary').click();
   await expect(page.getByText('Applied dataset: Source: Local swatches · License: CC0-1.0')).toBeVisible();
   await expect(status).toContainText('Customized');
 
@@ -236,7 +239,7 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
     ctx.fillRect(0, 0, 4, 4);
     return canvas.toDataURL().split(',')[1];
   });
-  await page.locator('summary', { hasText: 'Image tools' }).click();
+  await openTool(page, 'Image colors');
   await page.getByLabel('Inspiration image').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expect(page.getByRole('list', { name: 'Extracted anchors' }).getByRole('listitem')).toHaveText(['#ff0000']);
   await page.getByRole('button', { name: 'Use anchors', exact: true }).click();
@@ -251,7 +254,7 @@ test('套用後改色、匯入鎖色或資料集會標示自訂並更新出處�
   await expect(dialog.getByLabel(/Switch the theme mode/)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Apply style' }).click();
   await expect(page.getByRole('combobox', { name: 'Theme mode' })).toHaveValue('both');
-  await expect(page.getByText('1 inspiration anchors')).toBeVisible();
+  await expect(page.locator('.active-limits summary')).toContainText('Reference colors: 1');
   await page.getByLabel('Pairing').selectOption('independent');
   await page.getByLabel('Pairing').selectOption('paired');
 
@@ -319,7 +322,7 @@ test('重新取材的原十組：三種套用方式都與 CLI 一致，跨文件
 test('已載入的專案設定不涵蓋目標模式時阻擋套用，合法單側與雙主題不受影響', async ({ page }) => {
   await isolate(page);
   await page.goto('/');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(fileURLToPath(new URL('../fixtures/project-integration.json', import.meta.url)));
   await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
 

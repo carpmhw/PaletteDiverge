@@ -1,3 +1,5 @@
+import { openTool } from './explorer-tools.ts';
+import { holdRead, releaseRead } from './file-read.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +11,29 @@ import { exchanges, expectQueued, failNext, hold, instrumentWorkers, release } f
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const siteCss = `${repo}examples/explorer/site.css`;
+
+test('健檢暫離後不搶焦點，返回才接續審閱', async ({ page }) => {
+  await page.goto('/');
+  await openTool(page, 'CSS audit');
+  await holdRead(page, 'arrayBuffer');
+  await page.getByLabel('Audit project CSS').setInputFiles(siteCss);
+  await openTool(page, 'History');
+  await page.getByLabel('Search seed').fill('keep');
+  await releaseRead(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Search seed')).toBeFocused();
+  await openTool(page, 'CSS audit');
+  await page.getByRole('button', { name: 'Continue review' }).click();
+  await expect(page.getByRole('dialog', { name: 'Review project colors' })).toContainText('site.css');
+  const source = page.getByLabel('Source (optional)');
+  await source.fill('review in progress');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  const resume = page.getByRole('button', { name: 'Continue review' });
+  await expect(resume).toBeVisible();
+  await resume.click();
+  await expect(source).toHaveValue('review in progress');
+});
 const css = (name: string, buffer: string | Buffer) => ({ name, mimeType: 'text/css', buffer: Buffer.from(buffer) });
 
 // 記錄所有非同源請求並直接中止；健檢流程必須完全不連外。
@@ -25,7 +50,7 @@ async function isolate(page: Page) {
 
 // 展開健檢區並選檔，回傳審閱對話框。
 async function openReview(page: Page, file: string | ReturnType<typeof css>) {
-  if (!await page.getByLabel('Audit project CSS').isVisible()) await page.getByText('CSS audit', { exact: true }).click();
+  if (!await page.getByLabel('Audit project CSS').isVisible()) await openTool(page, 'CSS audit');
   // 真實操作時選檔欄位已有焦點；setInputFiles 不會聚焦，先補上才能核對關閉後的焦點。
   await page.getByLabel('Audit project CSS').focus();
   await page.getByLabel('Audit project CSS').setInputFiles(file);
@@ -286,7 +311,7 @@ test('繁中介面在 360px 寬以鍵盤完成健檢，頁面與對話框不橫�
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/');
   await page.getByLabel('Language').selectOption('zh-TW');
-  await page.getByText('CSS 配色健檢', { exact: true }).focus();
+  await page.getByRole('toolbar').getByRole('button', { name: 'CSS 健檢' }).focus();
   await page.keyboard.press('Enter');
   await page.getByLabel('健檢專案 CSS').focus();
   await page.getByLabel('健檢專案 CSS').setInputFiles(siteCss);

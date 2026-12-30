@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,6 @@ async function generate(page: Page, count = 2) {
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(page.getByText(new RegExp(`^${count} of ${count} (palettes|theme pairs) found`))).toBeVisible();
 }
-const openTool = (page: Page, name: string) => page.locator('summary', { hasText: name }).click();
 const saveDialog = (page: Page) => page.getByRole('dialog', { name: 'Save to project' });
 const versions = (page: Page) => page.getByRole('list', { name: 'Project versions' }).getByRole('listitem');
 const versionItem = (page: Page, name: string) => versions(page).filter({ hasText: name });
@@ -115,7 +115,7 @@ test('同一色票存進兩個專案：整理資料互不影響，歷史與 CLI 
   await openTool(page, 'Projects');
   await page.getByLabel('Current project').selectOption({ label: 'Admin' });
   await expect(versionItem(page, 'Console')).toContainText('Admin reason');
-  await openTool(page, 'History tools');
+  await openTool(page, 'History');
   await expect(page.getByRole('listitem').filter({ hasText: /dark · 20261205 · saved/ })).toHaveCount(1);
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download history JSON' }).click();
@@ -134,7 +134,7 @@ test('從歷史或既有版本另存都建立新版本，不改動來源', async
   await page.goto('/');
   await generate(page, 1);
   await page.getByRole('button', { name: 'Accept candidate' }).click();
-  await openTool(page, 'History tools');
+  await openTool(page, 'History');
   const entry = page.getByRole('listitem').filter({ hasText: /dark · 20261205 · accepted/ });
   await entry.getByRole('button', { name: 'Add to project' }).click();
   await fillVersion(page, { newProject: 'Brand', name: 'From history', tags: 'v1' });
@@ -177,7 +177,7 @@ test('清除專案只移除該專案的版本與快照；寫入失敗時原紀�
   await clear.click();
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await expect(dialog).toContainText('1 version');
-  await expect(dialog).toContainText('History is kept. Clear it separately under History tools.');
+  await expect(dialog).toContainText('History is kept. Clear it separately under History.');
   await page.keyboard.press('Escape');
   await expect(versions(page)).toHaveCount(1);
   const before = await dump(page);
@@ -206,7 +206,7 @@ test('清除專案只移除該專案的版本與快照；寫入失敗時原紀�
   const after = await dump(page);
   expect(after.projects.map(({ name }) => name)).toEqual(['Keep']);
   expect([after.versions.length, after.themes.length, after.snapshots.length]).toEqual([1, 1, 0]);
-  await openTool(page, 'History tools');
+  await openTool(page, 'History');
   await expect(page.getByRole('listitem').filter({ hasText: /dark · 20261205 · rejected/ })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -248,7 +248,7 @@ async function saveRichSnapshot(page: Page) {
   await page.getByLabel('Seed', { exact: true }).fill('snapshot-seed');
   await page.getByText('Advanced generation', { exact: true }).click();
   await page.getByLabel('Accent HEX').fill('#a7b8fa');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(projectProfile);
   await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
   await generate(page, 3);
@@ -314,8 +314,12 @@ test('重開後只提示恢復；確認才還原，缺少的專案設定須重�
   expect(await page.evaluate(() => window.workerProbe.log.length)).toBe(0);
   await expect(page.getByRole('button', { name: 'Refine colors' })).toBeDisabled();
 
-  await page.getByText('Project settings', { exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 440 });
+  await limits(page).getByRole('button', { name: 'Choose project settings' }).click();
   const input = page.getByLabel('Project settings JSON');
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await input.setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: { maxChroma: { accent: 0.3 } } } })) });
   await expect(limits(page)).toContainText('The loaded file is different from the one used by this snapshot.');
   await expect(generateButton).toBeDisabled();
@@ -333,7 +337,7 @@ test('補回專案設定後又讀入無效檔案，摘要仍指出與原批次�
   await page.reload();
   await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
   await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   const input = page.getByLabel('Project settings JSON');
   await input.setInputFiles(projectProfile);
   await expect(limits(page)).not.toContainText('Not applied to these palettes yet');
@@ -345,7 +349,7 @@ test('補回專案設定後又讀入無效檔案，摘要仍指出與原批次�
 async function restore(page: Page) {
   await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
   await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   return page.getByLabel('Project settings JSON');
 }
 const otherProfile = { name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ schemaVersion: 1, modes: { dark: { maxChroma: { accent: 0.3 } } } })) };
@@ -433,7 +437,7 @@ test('舊快照的批次設定未知：說明無法確認並允許生成，重�
 test('資料集的相對路徑不寫入快照；舊快照恢復時遮蔽，手動重存才移除原路徑，歷史不變', async ({ page }) => {
   await page.goto('/');
   const source = 'assets/private/colors.json';
-  await openTool(page, 'Dataset tools');
+  await openTool(page, 'Dataset');
   await page.getByLabel('Import color dataset').setInputFiles({ name: 'set.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ source, license: 'CC0', colors: ['#112233'] })) });
   await page.getByRole('button', { name: 'Use dataset anchors' }).click();
   await generate(page, 1);
@@ -450,7 +454,7 @@ test('資料集的相對路徑不寫入快照；舊快照恢復時遮蔽，手�
   expect(JSON.stringify(stored)).not.toContain('private');
   const { settings } = stored.snapshots[0].data as { settings: Record<string, unknown> };
   expect(settings).toMatchObject({ anchors: ['#112233'], attribution: { source: 'Missing', license: 'CC0' } });
-  await openTool(page, 'History tools');
+  await openTool(page, 'History');
   const history = async () => {
     const pending = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download history JSON' }).click();
@@ -471,7 +475,7 @@ test('資料集的相對路徑不寫入快照；舊快照恢復時遮蔽，手�
   await openTool(page, 'Projects');
   await save();
   expect(JSON.stringify(await dump(page))).not.toContain('private');
-  await openTool(page, 'History tools');
+  await openTool(page, 'History');
   expect(await history()).toBe(before);
 });
 
@@ -582,6 +586,7 @@ test('快照保留來源風格與文件風格要求，不保存圖片、文件�
   // 文件的相似風格目標不保存，還原後須重新提供同一份文件或明確放棄。
   const design = { name: 'private-brand.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ncolors:\n  background: "#101418"\n  surface: "#1b2229"\n  text: "#f4f7fa"\n  accent: "#5fb9ff"\n---\n\nConfidential paragraph.\n') };
   const importDesign = async () => {
+    await openTool(page, 'Import');
     await page.locator('#design-import-input').setInputFiles(design);
     const review = page.locator('dialog[open]');
     await review.getByRole('group', { name: 'Set unknown modes' }).getByRole('button', { name: 'Dark' }).click();
@@ -600,6 +605,8 @@ test('快照保留來源風格與文件風格要求，不保存圖片、文件�
   await prompt(page).getByRole('button', { name: 'Review snapshot' }).click();
   await restoreDialog(page).getByRole('button', { name: 'Restore this snapshot' }).click();
   await expect(limits(page)).toContainText('Import the DESIGN.md used by this snapshot again');
+  await limits(page).getByRole('button', { name: 'Choose DESIGN.md' }).click();
+  await expect(page.getByLabel('Import DESIGN.md')).toBeFocused();
   await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
   await importDesign();
   await expect(page.getByRole('button', { name: 'Generate', exact: true })).toBeEnabled();
@@ -658,7 +665,7 @@ test('切換工具、語言與收合設定不影響精修、健檢與限制摘�
   await page.getByText('Advanced generation', { exact: true }).click();
   await page.getByLabel('Accent HEX').fill('#a7b8fa');
   await page.getByLabel('Exclude rejected history').check();
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(projectProfile);
   await expect(page.getByText('Project settings loaded: dark.')).toBeVisible();
   await generate(page, 2);
@@ -683,8 +690,8 @@ test('切換工具、語言與收合設定不影響精修、健檢與限制摘�
   await refinement.getByRole('checkbox').first().check();
   const states = () => refinement.getByRole('checkbox').evaluateAll((items) => items.map((item) => (item as HTMLInputElement).checked));
   const picked = await states();
-  for (const tool of ['Projects', 'History tools', 'Image tools', 'Dataset tools', 'CSS audit']) {
-    const entry = page.locator('summary', { hasText: tool });
+  for (const tool of ['Projects', 'History', 'Image colors', 'Dataset', 'CSS audit']) {
+    const entry = page.getByRole('toolbar').getByRole('button', { name: tool, exact: true });
     await entry.focus();
     await page.keyboard.press('Enter');
     await expect(entry).toBeFocused();
@@ -695,8 +702,8 @@ test('切換工具、語言與收合設定不影響精修、健檢與限制摘�
   await page.keyboard.press('Escape');
   await page.getByLabel('Language').selectOption('zh-TW');
   await expect(page.getByRole('region', { name: '生效中的限制' })).toContainText('accent #ffb83c');
-  for (const tool of ['專案', '歷史紀錄工具']) {
-    const entry = page.locator('.tool-groups summary', { hasText: new RegExp(`^${tool}`) }).first();
+  for (const tool of ['專案', '歷史']) {
+    const entry = page.getByRole('toolbar').getByRole('button', { name: tool, exact: true });
     await entry.focus();
     await page.keyboard.press('Enter');
     await expect(entry).toBeFocused();

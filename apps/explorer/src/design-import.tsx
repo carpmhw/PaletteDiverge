@@ -7,6 +7,8 @@ import { modeSchema, styleFeatures, tokenRoles } from '@palettediverge/palette-s
 import type { Locks, Mode, StyleProfile, ThemePair, ThemeRequest, TokenRole } from '@palettediverge/palette-schema';
 import type { Attribution } from './color-dataset.tsx';
 import { useExplorerLocale } from './locale.ts';
+import { useFileRead } from './file-read.ts';
+import { canFocusTool } from './tools.tsx';
 import { formatStyleValue, styleFeatureLabels } from './style-picker.tsx';
 
 export type DesignStrategy = 'keep' | 'adjust' | 'similar' | 'extend';
@@ -46,44 +48,51 @@ const modes = modeSchema.options;
 export function DesignImport({ current, busy, onApply }: { current: Current; busy: boolean; onApply: (plan: DesignPlan) => void }) {
   const { locale, text } = useExplorerLocale();
   const dialog = useRef<HTMLDialogElement>(null);
+  const readOrigin = useRef<Element | null>(null);
   const [draft, setDraft] = useState<Draft>();
-  const [error, setError] = useState('');
-  const [reading, setReading] = useState(false);
+  const [error, setError] = useState<{ message: string; line?: number }>();
+  const { signal, reading, start, finish } = useFileRead();
+  useEffect(() => {
+    setError(undefined);
+    setDraft(undefined);
+  }, [signal]);
   const [strategy, setStrategy] = useState<DesignStrategy>('keep');
   const [target, setTarget] = useState<Mode>();
   const [switchConfirmed, setSwitchConfirmed] = useState(false);
   const colon = locale === 'zh-TW' ? '：' : ': ';
 
   useEffect(() => {
-    // 草稿渲染完成後才開啟，原生對話框才能把焦點放進已存在的內容；關閉時由瀏覽器交還給選檔欄位。
-    if (draft && !dialog.current?.open) dialog.current?.showModal();
-  }, [draft]);
+    // 只在新文件就緒時自動開窗；暫離後由使用者決定何時接續。
+    if (draft && !signal.aborted && canFocusTool('import', readOrigin.current)) dialog.current?.showModal();
+  }, [draft?.document]);
 
   // 檔案 I/O 與不受信任內容的解析都在這個選檔邊界處理；超過上限時不讀內容。
   // 讀取中不停用選檔欄位（停用會讓它失去焦點，關閉對話框後焦點就回不來），改為忽略讀取期間的再次選檔。
   async function read(file: File) {
     if (reading) return;
-    setError('');
+    setError(undefined);
     if (file.size > designMarkdownLimit) {
-      setError(text('The document exceeds 256 KiB.'));
+      setError({ message: 'The document exceeds 256 KiB.' });
       return;
     }
-    setReading(true);
-    let document: DesignDocument;
+    start();
+    readOrigin.current = document.activeElement;
+    let parsed: DesignDocument;
     try {
-      document = readDesignMarkdown(new Uint8Array(await file.arrayBuffer()));
+      const bytes = await file.arrayBuffer();
+      if (signal.aborted) return;
+      parsed = readDesignMarkdown(new Uint8Array(bytes));
     } catch (failure) {
-      setError(failure instanceof DesignMarkdownError
-        ? `${text(failure.message)}${failure.line ? ` ${text('Line {line}').replace('{line}', String(failure.line))}` : ''}`
-        : text('The document could not be read.'));
+      if (signal.aborted) return;
+      setError(failure instanceof DesignMarkdownError ? failure : { message: 'The document could not be read.' });
       return;
     } finally {
-      setReading(false);
+      finish();
     }
     setStrategy('keep');
     setTarget(undefined);
     setSwitchConfirmed(false);
-    setDraft({ fileName: file.name.slice(0, 120), document, rows: document.colors.map((color) => ({ ...color, use: true, reference: false })) });
+    setDraft({ fileName: file.name.slice(0, 120), document: parsed, rows: parsed.colors.map((color) => ({ ...color, use: true, reference: false })) });
   }
 
   const choose = (update: () => void) => {
@@ -144,15 +153,23 @@ export function DesignImport({ current, busy, onApply }: { current: Current; bus
 
   return <div className="design-entry">
     <label className="import">{text('Import DESIGN.md')}<input id={designImportInput} type="file" accept=".md,.markdown,text/markdown,text/plain" disabled={busy} aria-busy={reading}
-      aria-invalid={Boolean(error)} aria-describedby={error ? 'design-import-error' : 'design-import-help'} onChange={(event) => {
+      aria-invalid={Boolean(error)} aria-describedby={error ? 'design-import-help design-import-error' : 'design-import-help'} onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) void read(file);
       }} /></label>
-    <p id="design-import-help" className="field-help">{text('Reads colors from a local Markdown file. Review the mapping before anything changes.')}</p>
-    <p id="design-import-error" role="alert" className="error" hidden={!error}>{error}</p>
+    <p id="design-import-help" className="field-help">{text('Review and confirm the mapping to change settings. Select Generate to create a new batch.')}</p>
+    <p id="design-import-error" role="alert" className="error" hidden={!error}>{error && text(error.message)}
+      {error?.line && ` ${text('Line {line}').replace('{line}', String(error.line))}`}</p>
+    {draft && <div className="actions">
+      <span className="metadata" translate="no">{draft.fileName}</span>
+      <button type="button" disabled={busy || reading} onClick={() => dialog.current?.showModal()}>{text('Continue review')}</button>
+    </div>}
     {draft && plan && createPortal(<dialog ref={dialog} className="style-picker design-import" aria-labelledby="design-import-title"
-      aria-describedby="design-import-intro" onClose={() => setDraft(undefined)}>
+      aria-describedby="design-import-intro" onClose={() => {
+        setDraft(undefined);
+        document.getElementById(designImportInput)?.focus();
+      }}>
       <div className="section-heading">
         <h2 id="design-import-title">{text('Review design colors')}</h2>
         <button type="button" onClick={() => dialog.current?.close()}>{text('Close')}</button>

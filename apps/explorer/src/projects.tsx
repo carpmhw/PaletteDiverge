@@ -345,7 +345,7 @@ export function ProjectPanel({ workspace, busy, capture, onDraft, onReview, onOp
           body: [locale === 'zh-TW' ? `將移除 ${versions.length} 個版本，以及它們的名稱、標籤、備註${current.snapshotAt ? '和已保存的快照' : ''}，無法復原。`
             : `This removes ${versions.length} ${versions.length === 1 ? 'version' : 'versions'} with names, tags and notes${current.snapshotAt ? ', and the saved snapshot' : ''}. It cannot be undone.`,
           ...(unreadable > 0 ? [text('Entries of this project that could not be read are removed as well.')] : []),
-          text('Other projects are not affected. History is kept. Clear it separately under History tools.')],
+          text('Other projects are not affected. History is kept. Clear it separately under History.')],
           run: () => void remove(() => clearProject(current.id), 'Project cleared. History was not changed.', 'current-project'),
         })}>{text('Clear project')}</button>
         <span className="field-help">{current.snapshotAt ? `${text('Snapshot saved')} ${explorerDate(locale, current.snapshotAt)}` : text('No snapshot yet.')}</span>

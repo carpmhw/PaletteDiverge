@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useFileRead } from './file-read.ts';
 import { hexSchema } from '@palettediverge/palette-schema';
 import { useExplorerLocale } from './locale.ts';
 
@@ -19,8 +20,12 @@ export function ColorDataset({ available, onUse }: {
 }) {
   const { text } = useExplorerLocale();
   const [dataset, setDataset] = useState<Dataset>();
-  const [busy, setBusy] = useState(false);
+  const { signal, reading: busy, start, finish } = useFileRead();
   const [error, setError] = useState('');
+  useEffect(() => {
+    setDataset(undefined);
+    setError('');
+  }, [signal]);
 
   // 檔案僅在選檔時讀取；失敗後不讓上一份預覽繼續可套用。
   async function importDataset(file: File) {
@@ -30,15 +35,18 @@ export function ColorDataset({ available, onUse }: {
       setError('Color dataset exceeds 64 KiB.');
       return;
     }
-    setBusy(true);
+    start();
     let parsed: unknown;
     try {
-      parsed = JSON.parse(await file.text());
+      const source = await file.text();
+      if (signal.aborted) return;
+      parsed = JSON.parse(source);
     } catch (failure) {
+      if (signal.aborted) return;
       setError(failure instanceof SyntaxError ? 'Color dataset is not valid JSON.' : 'Could not read the color dataset.');
       return;
     } finally {
-      setBusy(false);
+      finish();
     }
     if (!parsed || typeof parsed !== 'object' || !('colors' in parsed)
       || !Array.isArray(parsed.colors) || parsed.colors.length < 1 || parsed.colors.length > 32) {

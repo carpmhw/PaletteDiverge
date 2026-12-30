@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -52,7 +53,7 @@ test('後台版型顯示角色來源與推導失敗，其他版型不顯示', as
   await expect(line).toHaveText('後台角色：即時推導 · 1 組有檢查未通過：admin.navBackground');
 
   await page.getByLabel('介面語言').selectOption('en');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await generate(page, '1');
   await expect(line).toHaveText('Admin roles: project profile');
@@ -72,10 +73,11 @@ test('比較時以候選計組，混合來源列出專案組數', async ({ page 
   await page.getByRole('region', { name: 'Inspect' }).getByRole('button', { name: 'Download JSON' }).click();
   const light = await (await download).path();
 
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await page.getByLabel('Theme mode').selectOption('dark');
   await generate(page, '1');
+  await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles(light);
   await page.getByLabel('Preview template').selectOption('admin');
   await page.getByLabel('Compare candidate 1').check();
@@ -89,7 +91,7 @@ test('比較時以候選計組，混合來源列出專案組數', async ({ page 
 test('主題配對的後台角色狀態一個配對算一組', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Theme mode').selectOption('both');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await generate(page, '2');
   await page.getByLabel('Preview template').selectOption('admin');
@@ -118,7 +120,7 @@ test('CSS 映射審閱顯示後台角色來源', async ({ page }) => {
   await expect(page.getByText('後台角色來源：即時推導')).toBeVisible();
 
   await page.getByLabel('介面語言').selectOption('en');
-  await page.getByText('Project settings', { exact: true }).click();
+  await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
   await generate(page, '1');
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { canFocusTool, ExplorerTools, type ToolAccess } from './tools.tsx';
+import { FileReadScope } from './file-read.ts';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { buildPalette, canonicalHash, canonicalJson, closestAnchor, matchStyle, contrastRatio, distance, engineVersion, findCounterpartEvidence, importPalette as parsePaletteFile, importThemePair, inspectProjectPalette, rejectedFingerprints, summarizeCandidates, updateThemePair, visionModes } from '@palettediverge/color-engine';
 import type { VisionMode } from '@palettediverge/color-engine';
@@ -47,7 +49,7 @@ function candidateKey(theme: Candidate) {
   return 'pairId' in theme ? `${theme.pairId}:${theme.dark.tokenHash}:${theme.light.tokenHash}` : `${theme.id}:${theme.tokenHash}`;
 }
 
-// 將工作區視為固定中性色樣本桌，候選色只出現在色帶與隔離的預覽文件。
+// 工具切換由子元件管理，生成表單、候選與任務只因實際操作更新。
 export function App() {
   const [settings, setSettings] = useState(defaultSettings);
   const [locks, setLocks] = useState<Locks>({});
@@ -89,6 +91,7 @@ export function App() {
     previous: { mode: ThemeRequest['mode']; pairing: ThemePair['strategy']; settings: typeof defaultSettings };
   }>();
   // 重設後要交回焦點的入口 id；空字串表示不需移動焦點。
+  const tools = useRef<ToolAccess>(null);
   const focusStyleEntry = useRef('');
   // 快照需要、但內容沒有保存的外部限制。補上同一份檔案或由使用者明確放棄之前，不以缺少限制的條件生成。
   const [requirements, setRequirements] = useState<ExternalLimits>({});
@@ -105,7 +108,7 @@ export function App() {
   // 推薦另一模式與局部精修共用同一個位置，因此不會同時開啟。source 是進入時的快照；
   // origin 記下原批次的選取、比較勾選、檢視、捲動與入口，返回時原樣復原。
   const [task, setTask] = useState<({ kind: 'counterpart'; source: CounterpartSource } | { kind: 'refinement'; source: RefinementSource }) & {
-    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: number; entry: string };
+    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: { left: number; top: number }; entry: string };
   }>();
   // 只保留最近一次精修的復原點；換批或重設時清除。
   const [refined, setRefined] = useState<{ index: number; inspected: number; compared: number[]; baseline?: number }>();
@@ -119,13 +122,15 @@ export function App() {
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const specimens = useRef<HTMLDivElement>(null);
   const previewsArea = useRef<HTMLDivElement>(null);
-  const listOffset = useRef(0);
+  const listOffset = useRef({ left: 0, top: 0 });
   const focusPreview = useRef(false);
   const revealResults = useRef(false);
   const focusExport = useRef(false);
   const focusGenerate = useRef(false);
   const workspace = useRef<HTMLElement>(null);
-  const importEpoch = useRef(0);
+  const [importEpoch, setImportEpoch] = useState(() => new AbortController());
+  const [paletteFeedback, setPaletteFeedback] = useState('');
+  const paletteError = paletteFeedback !== '' && paletteFeedback !== 'Palette imported.';
   // 帶入結果的次數；批次未變但換了比較內容時，也要捲動並聚焦工作區。
   const [revealed, setRevealed] = useState(0);
   // 讀取本機版本是非同步的，完成時以最新清單判斷是否已有相同色票。
@@ -152,7 +157,7 @@ export function App() {
     // 新一批結果渲染後才捲動，讓工作區頂端對齊視窗；不收合表單，反覆調整 seed 時仍可直接回去修改。
     if (!revealResults.current) return;
     revealResults.current = false;
-    workspace.current?.scrollIntoView({ block: 'start' });
+    (narrow && previewHeading.current ? previewHeading.current : workspace.current)?.scrollIntoView({ block: 'start' });
     (previewHeading.current ?? document.getElementById('compare-title'))?.focus({ preventScroll: true });
   }, [runNumber, revealed]);
 
@@ -164,10 +169,10 @@ export function App() {
     }
   }, [view]);
 
-  useEffect(() => {
-    // CSS 隱藏清單後，回到同一批色票再還原原先的位置。
-    if (view === 'palettes' && specimens.current) specimens.current.scrollTop = listOffset.current;
-  }, [view]);
+  // 桌面橫列和手機網格各自保留位置，任務結束後在繪製前復位。
+  useLayoutEffect(() => {
+    if (!task && (!narrow || view === 'palettes')) specimens.current?.scrollTo(listOffset.current);
+  }, [view, narrow, task, runNumber, revealed]);
 
   // 色票選取只改變操作對象，不改動使用者已勾選的比較集合。
   function openPreview(index: number) {
@@ -177,19 +182,33 @@ export function App() {
   }
 
   // 讀檔可能晚於生成回覆，要和目前清單一起更新索引，不能使用讀檔前的清單。
-  function appendCandidate(candidate: Candidate) {
-    focusPreview.current = true;
+  function appendCandidate(candidate: Candidate, focus = true) {
+    focusPreview.current = focus;
     setCandidates((current) => ({ palettes: [...current.palettes, candidate], inspected: current.palettes.length }));
     setView('preview');
   }
 
+  const listFocus = useRef(false);
   useEffect(() => {
-    // 與 CSS 斷點一致：窄畫面的比較改為一次一組，旋轉或縮放視窗時即時切換。
+    // 由同一個斷點狀態決定顯隱，讓瀏覽器隱藏原入口前能先記下焦點。
     const query = matchMedia('(max-width: 48rem)');
-    const update = () => setNarrow(query.matches);
+    const update = () => {
+      const focused = document.activeElement;
+      listFocus.current = Boolean(query.matches
+        ? focused?.closest('.candidate-workspace:not([data-view="palettes"]) .candidate-list')
+        : focused?.matches('.show-palettes'));
+      setNarrow(query.matches);
+    };
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+
+  // 跨尺寸時只替換即將消失的焦點，不改使用者正在看的候選或檢視。
+  useLayoutEffect(() => {
+    if (!listFocus.current) return;
+    listFocus.current = false;
+    document.querySelector<HTMLElement>(narrow ? '.show-palettes' : '.specimens button[aria-pressed="true"]')?.focus();
+  }, [narrow]);
 
   useEffect(() => {
     // 離開頁面時終止計算，已取消的回覆無法覆蓋新的結果。
@@ -216,7 +235,7 @@ export function App() {
     event.preventDefault();
     if (task || limitsMissing) return;
     setBusy(true);
-    setMessage('Generating palettes…');
+    setMessage('');
     setError('');
     setErrorDetails('');
     worker.current?.terminate();
@@ -242,8 +261,7 @@ export function App() {
       setRemovedBaseline(undefined);
       setRecommended([]);
       setRefined(undefined);
-      listOffset.current = 0;
-      if (specimens.current) specimens.current.scrollTop = 0;
+      listOffset.current = { left: 0, top: 0 };
       setView('preview');
       revealResults.current = candidates.length > 0;
       setRunNumber((number) => number + 1);
@@ -296,6 +314,13 @@ export function App() {
     setMessage('Cancelled. Previous palettes are still available.');
   }
 
+  // 同步作廢尚未回覆的讀取，避免新工作接收舊候選或錯誤。
+  function invalidateImports() {
+    importEpoch.abort();
+    setImportEpoch(new AbortController());
+    setPaletteFeedback('');
+  }
+
   // 還原探索設定和呈現狀態；新結果須由使用者再次生成。
   function reset() {
     if (worker.current) cancel();
@@ -313,14 +338,14 @@ export function App() {
     setLocks({});
     setLockError('');
     setAppliedStyle(undefined);
-    importEpoch.current += 1;
+    invalidateImports();
     setCandidates({ palettes: [], inspected: 0 });
     setCompared([]);
     setRemovedBaseline(undefined);
     setRecommended([]);
     setRefined(undefined);
     setTask(undefined);
-    listOffset.current = 0;
+    listOffset.current = { left: 0, top: 0 };
     setView('preview');
     setGeneration(undefined);
     previewState.current = defaultPreviewState;
@@ -371,7 +396,8 @@ export function App() {
   useEffect(() => {
     // 重設風格後按鈕會消失，焦點交回風格入口，鍵盤使用者不會掉到頁首。
     if (!appliedStyle && focusStyleEntry.current) {
-      document.getElementById(focusStyleEntry.current)?.focus();
+      if (focusStyleEntry.current === designImportInput) tools.current?.focusInput('import', designImportInput);
+      else document.getElementById(focusStyleEntry.current)?.focus();
       focusStyleEntry.current = '';
     }
   }, [appliedStyle]);
@@ -400,7 +426,7 @@ export function App() {
     const { mode, pairing, locks, anchors, attribution, excludeRejected, ...generationSettings } = snapshot.settings;
     const { style, external, batch } = snapshot;
     const keepsProject = Boolean(integration && external.project && canonicalHash(integration) === external.project.hash);
-    importEpoch.current += 1;
+    invalidateImports();
     setMode(mode);
     setPairing(pairing);
     setSettings(generationSettings);
@@ -420,7 +446,7 @@ export function App() {
     setRecommended([]);
     setRefined(undefined);
     setGeneration(batch && { ...batch, warnings: [] });
-    listOffset.current = 0;
+    listOffset.current = { left: 0, top: 0 };
     setView('preview');
     setError('');
     setErrorDetails('');
@@ -450,24 +476,38 @@ export function App() {
     setRevealed((number) => number + 1);
   }
 
-  // 匯入只讀本機檔，以實際 token 重算驗證，原檔與匯入方案的來源版本仍可辨識。
+  // 只提示其他檔案的入口，不代替使用者把資料套用到其他工具。
   async function importPalette(file?: File) {
     if (!file) return;
-    const epoch = importEpoch.current;
+    const origin = document.activeElement;
+    setPaletteFeedback('');
+    let palette: Candidate;
     try {
       const source = await file.text();
-      if (epoch !== importEpoch.current) return;
+      if (importEpoch.signal.aborted) return;
       const value: unknown = JSON.parse(source);
-      const palette = value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : parsePaletteFile(value);
-      appendCandidate(palette);
-      setError('');
-      setErrorDetails('');
-      setMessage('Palette imported.');
+      if (value && typeof value === 'object' && !('tokens' in value || 'pairId' in value)) {
+        if ('entries' in value) return setPaletteFeedback('Import history JSON in History.');
+        if ('modes' in value) return setPaletteFeedback('Load project settings in Projects.');
+        if ('colors' in value) return setPaletteFeedback('Import color datasets in Dataset.');
+        if (Object.keys(value).length && locksSchema.safeParse(value).success) return setPaletteFeedback('Load lock files in Advanced generation.');
+      }
+      palette = value && typeof value === 'object' && 'pairId' in value ? importThemePair(value) : parsePaletteFile(value);
     } catch (failure) {
-      if (epoch !== importEpoch.current) return;
-      setError('Could not read that palette file.');
-      setErrorDetails(failure instanceof Error ? failure.message : '');
+      if (importEpoch.signal.aborted) return;
+      setPaletteFeedback(failure instanceof SyntaxError ? 'Invalid JSON. Check the file and try again.' : 'Choose a valid palette or theme pair JSON file.');
+      return;
     }
+    const focus = canFocusTool('import', origin);
+    appendCandidate(palette, focus && !matchMedia('(max-width: 48rem)').matches);
+    if (focus) tools.current?.finishMobile('preview');
+    setPaletteFeedback('Palette imported.');
+  }
+
+  // 兩種來源都只改生成條件；手機收起工具後直接核對摘要。
+  function applyAnchors(colors: string[], attribution?: Attribution) {
+    setInspiration({ colors, attribution });
+    tools.current?.finishMobile('limits');
   }
 
   // 鎖色檔代表一整組設定，成功時取代全部鎖色；任何失敗都保留原鎖色，避免半套用。
@@ -479,8 +519,11 @@ export function App() {
     }
     let value: unknown;
     try {
-      value = JSON.parse(await file.text());
+      const source = await file.text();
+      if (importEpoch.signal.aborted) return;
+      value = JSON.parse(source);
     } catch {
+      if (importEpoch.signal.aborted) return;
       setLockError('Lock file is not valid JSON.');
       return;
     }
@@ -537,9 +580,11 @@ export function App() {
     ? Object.entries(generation.originals[activePalette.mode] ?? {}) as [TokenRole, string][] : undefined;
   const selectedPalettes = compared.map((index) => palettes[index]);
   const shownSegment = Math.min(segment, Math.max(compared.length - 1, 0));
-  const visibleNumbers = view !== 'compare' ? (activeCandidate ? [inspected] : [])
-    : narrow ? compared.slice(shownSegment, shownSegment + 1) : compared;
-  const visiblePalettes = visibleNumbers.map((index) => palettes[index]);
+  // 勾選變動只影響比較檢視，單組預覽沿用目前候選。
+  const comparison = view === 'compare' ? compared : undefined;
+  const visibleNumbers = useMemo(() => !comparison ? (activeCandidate ? [inspected] : [])
+    : narrow ? comparison.slice(shownSegment, shownSegment + 1) : comparison, [activeCandidate, inspected, comparison, narrow, shownSegment]);
+  const visiblePalettes = useMemo(() => visibleNumbers.map(index => palettes[index]), [visibleNumbers, palettes]);
   const previewIncludesPair = visiblePalettes.some((candidate) => 'pairId' in candidate);
   const summaries = useMemo(() => summarizeCandidates(palettes.slice(0, generation?.count ?? 0)
     .flatMap((palette) => 'pairId' in palette ? [palette.dark, palette.light] : [palette]), locale), [palettes, generation?.count, locale]);
@@ -555,10 +600,11 @@ export function App() {
     return current;
   }, [history]);
   const activeProject = project?.find(({ id, mode }) => id === activePalette?.id && mode === activePalette.mode);
-  const previewOptions = { template, vision, enhanced, project };
+  const previewOptions = useMemo(() => ({ template, vision, enhanced, project }), [template, vision, enhanced, project]);
   // 名稱的位置依檢視決定：比較時放進 iframe 各欄，單組預覽只寫在上方，避免重複。
-  const previewDocument = visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
-    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(view === 'compare' && { summaries }) }) : '';
+  const previewDocument = useMemo(() => visiblePalettes.length > 0 ? renderPreview(visiblePalettes, true, undefined,
+    { ...previewOptions, numbers: visibleNumbers.map((index) => index + 1), ...(comparison && { summaries }) }) : '',
+  [visiblePalettes, visibleNumbers, previewOptions, comparison, summaries]);
   // 只有後台版型用得到後台角色；來源與失敗統計沿用共用套件，這裡只組字。
   const admin = template === 'admin' && visiblePalettes.length > 0 ? adminThemeSummary(visiblePalettes, project) : undefined;
   // 檢查頁期間不顯示狀態，回到預覽時才寫入播報區。
@@ -622,7 +668,7 @@ export function App() {
   // 兩種工作區共用的進入流程：先記下原批次的狀態與入口按鈕。
   function openTask(next: { kind: 'counterpart'; source: CounterpartSource } | { kind: 'refinement'; source: RefinementSource }, entry: string) {
     setMessage('');
-    setTask({ ...next, origin: { inspected, compared, view, scroll: listOffset.current, entry } });
+    setTask({ ...next, origin: { inspected, compared, view, scroll: { ...listOffset.current }, entry } });
   }
 
   // 返回不改動清單內容，只還原進入前的選取、比較勾選、檢視與捲動，焦點交回原入口。
@@ -687,7 +733,6 @@ export function App() {
   useEffect(() => {
     // 工作區切回清單後才有入口按鈕可聚焦；捲動位置一併還原。
     if (task || !focusTaskEntry.current) return;
-    if (specimens.current) specimens.current.scrollTop = listOffset.current;
     document.getElementById(focusTaskEntry.current)?.focus();
     focusTaskEntry.current = '';
   }, [task]);
@@ -806,43 +851,42 @@ export function App() {
         <div className="workbench">
           <section className="explore" aria-labelledby="explore-title">
             <h2 id="explore-title" tabIndex={-1}>{text('Explore')}</h2>
-            <form onSubmit={generate}>
+            <form onSubmit={generate} aria-labelledby="explore-title" autoComplete="off">
               <div className="generation-fields">
                <label>{text('Theme mode')}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as ThemeRequest['mode'])}>
                  <option value="dark">{text('Dark')}</option><option value="light">{text('Light')}</option><option value="both">{text('Both')}</option>
               </select></label>
                {mode === 'both' && <div><label>{text('Pairing')}<select aria-describedby="pairing-help" value={pairing} onChange={(event) => setPairing(event.currentTarget.value as ThemePair['strategy'])}>
                  <option value="paired">{text('Brand paired')}</option><option value="independent">{text('Independent')}</option>
-               </select></label><p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p></div>}
+                </select></label></div>}
                <div>
                  <label htmlFor="seed">{text('Seed')}</label>
                  <div className="seed-row">
-                   <input id="seed" aria-describedby="seed-help" value={settings.seed} required onChange={(event) => setSettings({ ...settings, seed: event.currentTarget.value })} />
+                   <input id="seed" name="seed" spellCheck={false} aria-describedby="seed-help" value={settings.seed} required onChange={(event) => setSettings({ ...settings, seed: event.currentTarget.value })} />
                    <button type="button" onClick={() => setSettings({ ...settings, seed: crypto.getRandomValues(new Uint32Array(1))[0].toString(16) })}>{text('Randomize')}</button>
                  </div>
-                 <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
-               </div>
-               <div>
-                 <div className="numeric">
-                   <label>{text('Candidates')}<input aria-describedby="budget-help" type="number" min="1" max="4096" value={settings.candidates || ''} required onChange={(event) => setSettings({ ...settings, candidates: event.currentTarget.valueAsNumber })} /></label>
-                   <label>{text('Results')}<input aria-describedby="budget-help" type="number" min="1" max="32" value={settings.count || ''} required onChange={(event) => setSettings({ ...settings, count: event.currentTarget.valueAsNumber })} /></label>
-                 </div>
-                 <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
-               </div>
-               <div><label>{text('Harmony')}<select aria-describedby="harmony-help" value={settings.harmony} onChange={(event) => setSettings({ ...settings, harmony: event.currentTarget.value })}>
-                 {harmonySchema.options.map((harmony) => <option key={harmony} value={harmony}>{text(harmony)}</option>)}
-               </select></label><p id="harmony-help" className="field-help">{text('Changes the hue relationship between accent colors.')}</p></div>
+                </div>
+                <div>
+                  <label>{text('Results')}<input name="count" aria-describedby="budget-help results-range" type="number" min="1" max="32" value={Number.isNaN(settings.count) ? '' : settings.count} required onChange={(event) => setSettings({ ...settings, count: event.currentTarget.valueAsNumber })} /></label>
+                  <p className="input-rule" id="results-range">{text('Enter an integer from 1–32.')}</p>
+                </div>
                 <div className="actions generation-actions">
                   <button type="submit" id="generate-button" className="primary-button" disabled={busy || Boolean(task) || limitsMissing} aria-describedby={limitsMissing ? 'limit-requirements' : undefined}>{text('Generate')}</button>
-                  {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <button type="button" onClick={reset}>{text('Reset')}</button>
+                  {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
+                  <span role="status">{busy && text('Generating palettes…')}</span>
                 </div>
                 <div className="style-entry">
+                  <details className="disclosure generation-help">
+                    <summary>{text('Generation help')}</summary>
+                    <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
+                    <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
+                    {mode === 'both' && <p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p>}
+                  </details>
                   <StylePicker busy={busy} onApply={applyStyle} reference={activeCandidate && { label: activeCaption, sides: activePair ? { dark: activePair.dark, light: activePair.light } : { [activePalette!.mode]: activePalette } }} current={{
                     mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
                     project: integration,
                   }} />
-                  <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
                   {appliedStyle && <div className="actions">
                     <p className="metadata" role="status">{'fileName' in appliedStyle.plan
                       ? <>{text('Design:')} <span translate="no">{appliedStyle.plan.fileName}</span>{' · '}{text(designStrategyLabels[appliedStyle.plan.strategy])}</>
@@ -854,22 +898,37 @@ export function App() {
                   </div>}
                 </div>
               </div>
+              <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
+                defaults={defaultSettings} attribution={anchors.length && !currentRequest.anchors ? undefined : attribution}
+                onRemoveAnchors={() => setInspiration({ colors: [] })}
+                requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
+                onChoose={key => key === 'project' ? tools.current?.focusInput('projects', 'project-settings') : tools.current?.focusInput('import', designImportInput)}
+                onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
-                 <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
+                  <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected || settings.candidates !== defaultSettings.candidates || settings.harmony !== defaultSettings.harmony) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
+                  <div className="numeric">
+                    <div>
+                      <label>{text('Candidates')}<input name="candidates" aria-describedby="budget-help candidates-range" type="number" min="1" max="4096" value={Number.isNaN(settings.candidates) ? '' : settings.candidates} required onChange={(event) => setSettings({ ...settings, candidates: event.currentTarget.valueAsNumber })} /></label>
+                      <p className="input-rule" id="candidates-range">{text('Enter an integer from 1–4096.')}</p>
+                    </div>
+                    <div><label>{text('Harmony')}<select name="harmony" aria-describedby="harmony-help" value={settings.harmony} onChange={(event) => setSettings({ ...settings, harmony: event.currentTarget.value })}>
+                      {harmonySchema.options.map((harmony) => <option key={harmony} value={harmony}>{text(harmony)}</option>)}
+                    </select></label><p id="harmony-help" className="field-help">{text('Changes the hue relationship between accent colors.')}</p></div>
+                  </div>
                  <fieldset>
                    <legend>{text('Lock a color')}</legend>
                    <p>{text('Locked colors stay fixed. Leave them blank to let the generator choose.')}</p>
                    <label>{text('Background HEX')}<input value={locks.background ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#181818"
-                     aria-describedby={lockModeHint ? 'lock-mode-hint' : undefined} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
+                      aria-describedby={lockModeHint ? 'hex-rule lock-mode-hint' : 'hex-rule'} onChange={(event) => { setLocks({ ...locks, background: event.currentTarget.value }); setLockError(''); }} /></label>
                    <p id="lock-mode-hint" role="status" className="lock-mode-hint" hidden={!lockModeHint}>{text(lockModeHint)}</p>
-                   <label>{text('Accent HEX')}<input value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
+                    <label>{text('Accent HEX')}<input aria-describedby="hex-rule" value={locks.accent ?? ''} pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?" placeholder="#a7b8fa" onChange={(event) => { setLocks({ ...locks, accent: event.currentTarget.value }); setLockError(''); }} /></label>
+                    <p className="input-rule" id="hex-rule">{text('Use #RRGGBB or #RRGGBBAA.')}</p>
                    <label className="import">{text('Import lock JSON')}<input type="file" accept=".json,application/json" aria-invalid={Boolean(lockError)}
                      aria-describedby={lockError ? 'lock-file-error' : undefined} onChange={(event) => {
                        const file = event.currentTarget.files?.[0];
                        event.currentTarget.value = '';
                        if (file) void importLocks(file);
                      }} /></label>
-                   <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
                    {otherLocks.length > 0 && <ul aria-label={text('Other locked roles')} className="anchor-swatches">
                      {otherLocks.map(([role, hex]) => <li key={role}>
                        <span aria-hidden="true" style={{ backgroundColor: hex }} />{role} {hex}
@@ -881,73 +940,56 @@ export function App() {
                    </ul>}
                  </fieldset>
                  <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> {text('Exclude rejected history')}</label>
-                 <p className="field-help">{text('Uses the decisions in History. Project favorites have no effect.')}</p>
-               </details>
-              {anchors.length > 0 && (mode !== 'both' || pairing === 'paired') && <div className="actions">
-                 <span>{anchors.length} {text('inspiration anchors')}</span>
-                 <button type="button" onClick={() => setInspiration({ colors: [] })}>{text('Remove anchors')}</button>
-              </div>}
-               {attribution && <p className="metadata">{text('Applied dataset:')} {text('Source:')} {attribution.source} · {text('License:')} {attribution.license}</p>}
+                  <p className="field-help">{text('Uses the decisions in History. Project favorites have no effect.')}</p>
+                </details>
+              <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
             </form>
-            <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
-              requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
-              onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
-            {/* 其餘工具按需展開；內容保持掛載，收合或切換語言時輸入與草稿都還在。 */}
-            <div className="tool-groups">
-              <section aria-labelledby="tools-projects">
-                <h3 id="tools-projects">{text('Projects and history')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Projects')}</summary>
-                  <ProjectPanel workspace={projects} busy={busy || Boolean(task)} onDraft={setVersionDraft} onReview={setSnapshotReview} onCompare={compareVersions}
-                    capture={() => captureSnapshot({ settings, mode, pairing, locks, anchors, attribution, excludeRejected, style: appliedStyle?.plan, integration, requirements,
-                      palettes, inspected, compared, baseline, generation })}
-                    onOpen={(theme, name) => {
-                      versionNames.current.set(theme, name);
-                      appendCandidate(theme);
-                    }} />
-                </details>
-                <details className="disclosure">
-                  <summary>{text('History tools')}</summary>
-                  <HistoryPanel history={history} busy={busy || Boolean(task)} onHistory={setHistory} onOpen={(theme) => appendCandidate(restoreTheme(theme))}
-                    onSave={(theme, label) => setVersionDraft({ kind: 'new', theme: restoreTheme(theme), label })} />
-                </details>
-              </section>
-              <section aria-labelledby="tools-colors">
-                <h3 id="tools-colors">{text('Color sources')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Image tools')}{anchors.length > 0 && !attribution && ` · ${text('Active')}`}</summary>
-                  <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
-                    onUse={(colors) => setInspiration({ colors })} />
-                </details>
-                <details className="disclosure">
-                  <summary>{text('Dataset tools')}{attribution && ` · ${text('Active')}`}</summary>
-                  <ColorDataset available={mode !== 'both' || pairing === 'paired'}
-                    onUse={(colors, attribution) => setInspiration({ colors, attribution })} />
-                </details>
-              </section>
-              <section aria-labelledby="tools-integration">
-                <h3 id="tools-integration">{text('Integration and audit')}</h3>
-                <details className="disclosure">
-                  <summary>{text('Project settings')}{integration && ` · ${text('Active')}`}</summary>
-                  <p className="field-help">{text('A local profile adds project contrast or color rules to generation and validation.')}</p>
-                  <LocalJson id="project-settings" label={text('Project settings JSON')} disabled={busy} parse={parseIntegrationProfile} onChange={loadIntegration} />
-                  <p className="metadata" role="status">{integration ? (locale === 'zh-TW'
-                    ? `已載入專案設定：${modes.filter((side) => integration.modes[side]).map((side) => text(side === 'dark' ? 'Dark' : 'Light')).join('、')}。`
-                    : `Project settings loaded: ${Object.keys(integration.modes).join(', ')}.`) : text('No project settings loaded.')}</p>
-                  {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>{text('Remove project settings')}</button>}
-                </details>
-                <details className="disclosure">
-                  <summary>{text('CSS audit')}</summary>
-                  <ProjectAudit />
-                </details>
-                <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)} onChange={(event) => {
-                  void importPalette(event.currentTarget.files?.[0]);
-                  event.currentTarget.value = '';
-                }} /></label>
-              </section>
-            </div>
           </section>
-          <section className="compare-section" aria-labelledby="compare-title" ref={workspace}>
+          <FileReadScope.Provider value={importEpoch.signal}>
+          <ExplorerTools ref={tools} narrow={narrow} candidate={activeCandidate} panels={{
+            image:
+              <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
+                onUse={applyAnchors} />,
+            dataset:
+              <ColorDataset available={mode !== 'both' || pairing === 'paired'}
+                onUse={applyAnchors} />,
+            import:
+            <>
+              <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)}
+                aria-invalid={paletteError} aria-describedby={paletteError ? 'palette-import-help palette-import-error' : 'palette-import-help'} onChange={(event) => {
+                void importPalette(event.currentTarget.files?.[0]);
+                event.currentTarget.value = '';
+              }} /></label>
+              <p id="palette-import-help" className="field-help">{text('Append one palette or theme pair as a new candidate and preview it.')}
+                {narrow && ` ${text('Importing closes this panel. Cancelling keeps it open.')}`}</p>
+              <p id="palette-import-error" role="alert" className="error" hidden={!paletteError}>{paletteError && text(paletteFeedback)}</p>
+              <p role="status" hidden={paletteError || !paletteFeedback}>{!paletteError && text(paletteFeedback)}</p>
+              <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />
+            </>,
+            projects:
+            <>
+              <ProjectPanel workspace={projects} busy={busy || Boolean(task)} onDraft={setVersionDraft} onReview={setSnapshotReview} onCompare={compareVersions}
+                capture={() => captureSnapshot({ settings, mode, pairing, locks, anchors, attribution, excludeRejected, style: appliedStyle?.plan, integration, requirements,
+                  palettes, inspected, compared, baseline, generation })}
+                onOpen={(theme, name) => {
+                  versionNames.current.set(theme, name);
+                  appendCandidate(theme);
+                }} />
+              <h3>{text('Project settings')}</h3>
+              <p className="field-help">{text('A local profile adds project contrast or color rules to generation and validation.')}</p>
+              <LocalJson id="project-settings" label={text('Project settings JSON')} disabled={busy} parse={parseIntegrationProfile} onChange={loadIntegration} />
+              <p className="metadata" role="status">{integration ? (locale === 'zh-TW'
+                ? `已載入專案設定：${modes.filter((side) => integration.modes[side]).map((side) => text(side === 'dark' ? 'Dark' : 'Light')).join('、')}。`
+                : `Project settings loaded: ${Object.keys(integration.modes).join(', ')}.`) : text('No project settings loaded.')}</p>
+              {integration && <button type="button" disabled={busy} onClick={() => setIntegration(undefined)}>{text('Remove project settings')}</button>}
+            </>,
+            history:
+              <HistoryPanel history={history} busy={busy || Boolean(task)} onHistory={setHistory} onOpen={(theme) => appendCandidate(restoreTheme(theme))}
+                onSave={(theme, label) => setVersionDraft({ kind: 'new', theme: restoreTheme(theme), label })} />,
+            audit:
+              <ProjectAudit />,
+          }}>
+          <section className="compare-section" data-narrow={narrow} aria-labelledby="compare-title" ref={workspace}>
             <div className="section-heading">
               <h2 id="compare-title" tabIndex={-1}>{text('Workspace')}</h2>
               {palettes.length > 0 && !task && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
@@ -957,7 +999,7 @@ export function App() {
                 <button type="button" aria-pressed={view === 'inspect'} onClick={() => setView('inspect')}>{text('Inspect')}</button>
               </div>}
             </div>
-            <p className="message" role="status">{status}</p>
+            <p className="message" role="status">{!busy && status}</p>
             {error && <p className="error" role="alert">{text(error)} {locale === 'en' && errorDetails}</p>}
             {locale === 'zh-TW' && (errorDetails || (!message && !error && Boolean(generation?.warnings.length))) &&
               <details className="disclosure"><summary>{text('Technical details')}</summary>
@@ -979,7 +1021,11 @@ export function App() {
                   <p className="metadata" role="status">{removedBaseline !== undefined && palettes[removedBaseline] && (compared.length > 1 && baseline !== undefined
                     ? (locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}，改以${captionOf(baseline)} 為比較基準。` : `${captionOf(removedBaseline)} was removed. ${captionOf(baseline)} is now the baseline.`)
                     : locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}。請至少勾選兩組才能比較差異。` : `${captionOf(removedBaseline)} was removed. Check at least two palettes to compare differences.`)}</p>
-                  <div className="specimens" ref={specimens} onScroll={(event) => { listOffset.current = event.currentTarget.scrollTop; }}>
+                  <div className="specimens" ref={specimens} onScroll={({ currentTarget: row }) => {
+                    if (!row.clientWidth) return;
+                    if (narrow) listOffset.current.top = row.scrollTop;
+                    else listOffset.current.left = row.scrollLeft;
+                  }}>
                   {palettes.map((candidate, index) => {
                     const pair = 'pairId' in candidate;
                     const samples = pair ? [candidate.dark, candidate.light] : [candidate];
@@ -1149,6 +1195,8 @@ export function App() {
               </div>
             )}
           </section>
+          </ExplorerTools>
+          </FileReadScope.Provider>
         </div>
       </main>
       {versionDraft && <VersionDialog draft={versionDraft} workspace={projects} onClose={() => setVersionDraft(undefined)}

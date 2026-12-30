@@ -1,3 +1,4 @@
+import { openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -9,11 +10,11 @@ test('IndexedDB 歷史可匯出給 CLI、匯回、查詢、刪除和確認清空
   await page.getByLabel('Theme mode').selectOption('both');
   await page.getByLabel('Results').fill('1');
   await page.getByRole('button', { name: 'Generate' }).click();
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await page.getByRole('button', { name: 'Reject candidate' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
   await page.reload();
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
   await page.getByLabel('Search seed').fill('unmatched');
   await expect(page.getByText('No matching history entries.')).toBeVisible();
@@ -54,7 +55,7 @@ test('排除拒絕歷史會讀取其他分頁剛寫入的紀錄', async ({ conte
   await writer.goto('/');
   await writer.getByLabel('Results').fill('1');
   await writer.getByRole('button', { name: 'Generate' }).click();
-  await writer.getByText('History tools', { exact: true }).click();
+  await openTool(writer, 'History');
   await writer.getByRole('button', { name: 'Reject candidate' }).click();
   await expect(writer.getByText(/dark · 20261205 · rejected/)).toBeVisible();
   await page.getByText('Advanced generation', { exact: true }).click();
@@ -74,7 +75,7 @@ test('在預覽旁直接記錄與匯出目前色票', async ({ page }) => {
   const decisions = page.getByRole('group', { name: 'Actions for Palette 2' });
   await decisions.getByRole('button', { name: 'Reject candidate' }).click();
   await expect(decisions.getByRole('status')).toHaveText('Palette 2 recorded as rejected.');
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   await expect(page.getByText(/dark · 20261205 · rejected/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveCount(1);
   await decisions.getByRole('button', { name: 'Export', exact: true }).click();
@@ -120,7 +121,7 @@ test('每組色票只有一個目前決策，可就地改變與撤銷', async ({
   await accept.click();
   await expect(accept).toHaveAttribute('aria-pressed', 'true');
   await expect(reject).toHaveAttribute('aria-pressed', 'false');
-  await page.getByText('History tools', { exact: true }).click();
+  await openTool(page, 'History');
   const entries = page.getByRole('listitem').filter({ hasText: /dark · 20261205/ });
   await expect(entries).toHaveCount(1);
   await expect(entries).toContainText('accepted');
