@@ -12,7 +12,10 @@ export function canFocusTool(tool: Tool, origin: Element | null) {
 }
 const tools = Object.keys(names) as Tool[];
 const nativeGroup = 'focusGroup' in HTMLElement.prototype;
-export type ToolAccess = { focusInput: (tool: Tool, id: string) => void };
+export type ToolAccess = {
+  focusInput: (tool: Tool, id: string) => void;
+  finishMobile: (target: 'preview' | 'limits') => void;
+};
 
 // 切換工具只重繪此層，父層傳入的工作區及預覽保持同一份 React 節點。
 export function ExplorerTools({ panels, candidate, narrow, children, ref }: {
@@ -25,15 +28,104 @@ export function ExplorerTools({ panels, candidate, narrow, children, ref }: {
   const offsets = useRef<Partial<Record<Tool, number>>>({});
   const [stop, setStop] = useState<Tool>('image');
   const [input, setInput] = useState('');
+  const destination = useRef<'preview' | 'limits' | null>(null);
+
+  // 旋轉會改變背景文件高度；保存第一層開窗前的位置，跨過桌面斷點也要等最後一層關閉。
+  useLayoutEffect(() => {
+    let position: number | undefined;
+    // 原生對話框管理焦點與 Esc；只在窄畫面開啟時記錄，避免影響桌面操作。
+    function remember(event: ToggleEvent) {
+      if (event.target instanceof HTMLDialogElement && event.newState === 'open' &&
+        position === undefined && matchMedia('(max-width: 48rem)').matches) position = window.scrollY;
+    }
+    // 關閉事件發生在瀏覽器交還焦點後，避免復位又被原生移焦捲走。
+    function restore(event: Event) {
+      if (!(event.target instanceof HTMLDialogElement) || position === undefined || document.querySelector('dialog:modal')) return;
+      window.scrollTo(0, position);
+      position = undefined;
+    }
+    document.addEventListener('beforetoggle', remember, true);
+    document.addEventListener('close', restore, true);
+    return () => {
+      document.removeEventListener('beforetoggle', remember, true);
+      document.removeEventListener('close', restore, true);
+    };
+  }, []);
+
+  // 部分行動瀏覽器只縮小視覺視窗。面板跟隨鍵盤上緣，避免干預使用者的雙指縮放。
+  useLayoutEffect(() => {
+    if (!narrow) return;
+    const viewport = window.visualViewport;
+    const style = document.documentElement.style;
+    let frame = 0;
+    // 等焦點和視窗尺寸穩定，僅修正被遮住的輸入框。
+    function adjust() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const top = viewport?.offsetTop ?? 0;
+        const height = viewport?.height ?? innerHeight;
+        if (viewport && viewport.scale !== 1) {
+          style.removeProperty('--visible-height');
+          style.removeProperty('--keyboard-inset');
+          return;
+        }
+        const inset = Math.max(0, innerHeight - top - height);
+        style.setProperty('--visible-height', `${height}px`);
+        style.setProperty('--keyboard-inset', `${inset}px`);
+        const field = document.activeElement;
+        if (!field?.matches('input, textarea, select')) return;
+        if (field.closest('dialog, .tool-sidebar')) {
+          field.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        const panel = sidebar.current!.getBoundingClientRect();
+        const bottom = panel.height ? panel.top : top + height;
+        const rect = field.getBoundingClientRect();
+        if (rect.bottom > bottom) window.scrollBy(0, rect.bottom - bottom + 8);
+        else if (rect.top < top) window.scrollBy(0, rect.top - top - 8);
+      });
+    }
+    adjust();
+    window.addEventListener('resize', adjust);
+    viewport?.addEventListener('resize', adjust);
+    viewport?.addEventListener('scroll', adjust);
+    document.addEventListener('focusin', adjust);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', adjust);
+      viewport?.removeEventListener('resize', adjust);
+      viewport?.removeEventListener('scroll', adjust);
+      document.removeEventListener('focusin', adjust);
+      style.removeProperty('--visible-height');
+      style.removeProperty('--keyboard-inset');
+    };
+  }, [narrow]);
 
   // 等面板實際顯示再交還焦點，避免補檔時聚焦到隱藏的控制項。
   useImperativeHandle(ref, () => ({
+    // 完成操作與手動關閉的去向不同；讀檔途中可能旋轉，以完成時的尺寸為準。
+    finishMobile(target) {
+      if (!narrow) return;
+      destination.current = target;
+      setActiveTool(null);
+    },
+    // 先顯示對應工具，讓補檔入口能接收焦點。
     focusInput(tool, id) {
       setActiveTool(tool);
       setStop(tool);
       setInput(id);
     },
-  }), []);
+  }), [narrow]);
+
+  // 等面板收起、工作區更新後再捲動，避開底部面板的捲動留白。
+  useLayoutEffect(() => {
+    if (activeTool || !destination.current) return;
+    const preview = destination.current === 'preview';
+    destination.current = null;
+    const target = document.querySelector<HTMLElement>(preview ? '.preview-header h3' : '.active-limits summary');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: preview ? 'start' : 'center' });
+  }, [activeTool]);
 
   useLayoutEffect(() => {
     const toolbar = bar.current!;

@@ -315,14 +315,28 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .role-color { display: flex; align-items: center; gap: .3rem; font-size: .8rem; margin-block: .3rem; }
 .role-color span { flex: 0 0 1rem; block-size: 1rem; border: 1px solid var(--line); }
 .role-color code { margin-inline-start: auto; }
+@media (max-width: 48rem), (max-height: 30rem) and (orientation: landscape) {
+  dialog.style-picker {
+    max-block-size: calc(var(--visible-height, 100dvh) - 1.5rem);
+    inset-block-end: var(--keyboard-inset, 0px);
+    padding-block-end: max(1rem, env(safe-area-inset-bottom));
+  }
+  dialog button { min-block-size: 44px; min-inline-size: 44px; touch-action: manipulation; }
+}
 @media (max-width: 48rem) {
   .explorer-layout { display: block; }
+  :is(.tool-bar, .tool-sidebar, .generation-actions) button,
+  .tool-panel input[type="file"]::file-selector-button {
+    min-block-size: 44px; min-inline-size: 44px; touch-action: manipulation;
+  }
   .tool-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tool-bar button { font-size: .8rem; padding-inline: .1rem; }
   .tool-sidebar[data-open="false"] { display: none; }
   .tool-sidebar {
-    position: fixed; inset: auto 0 0; z-index: 2; block-size: min(44dvh, 100dvh - var(--tools-offset));
-    padding-block-end: env(safe-area-inset-bottom); border-block-start: 2px solid var(--strong-line);
+    position: fixed; inset: auto 0 var(--keyboard-inset, 0px); z-index: 2;
+    block-size: min(44dvh, max(8rem, var(--visible-height, 100dvh) - var(--tools-offset)));
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-block-start: 2px solid var(--strong-line);
   }
   .workbench:has(.tool-sidebar[data-open="true"]) { padding-block-end: 45dvh; }
   html:has(.tool-sidebar[data-open="true"]) { scroll-padding-block-end: 45dvh; }

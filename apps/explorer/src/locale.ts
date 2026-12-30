@@ -108,6 +108,7 @@ const zh = {
   'Dataset': '資料集',
   'Import': '匯入',
   'Close tool': '關閉工具',
+  'Importing closes this panel. Cancelling keeps it open.': '匯入成功後會收起面板，取消選檔則留在這裡。',
   'Selected colors': '目前色票',
   'Generate or import to see color roles.': '生成或匯入色票後可查看角色與色碼。',
   'Local color exploration. Contrast figures apply to tested color pairs, not the entire site.': '配色探索在本機進行。對比數值只適用於已測試的色對。',

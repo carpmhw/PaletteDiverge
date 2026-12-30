@@ -498,8 +498,16 @@ export function App() {
       setPaletteFeedback(failure instanceof SyntaxError ? 'Invalid JSON. Check the file and try again.' : 'Choose a valid palette or theme pair JSON file.');
       return;
     }
-    appendCandidate(palette, canFocusTool('import', origin));
+    const focus = canFocusTool('import', origin);
+    appendCandidate(palette, focus && !matchMedia('(max-width: 48rem)').matches);
+    if (focus) tools.current?.finishMobile('preview');
     setPaletteFeedback('Palette imported.');
+  }
+
+  // 兩種來源都只改生成條件；手機收起工具後直接核對摘要。
+  function applyAnchors(colors: string[], attribution?: Attribution) {
+    setInspiration({ colors, attribution });
+    tools.current?.finishMobile('limits');
   }
 
   // 鎖色檔代表一整組設定，成功時取代全部鎖色；任何失敗都保留原鎖色，避免半套用。
@@ -941,10 +949,10 @@ export function App() {
           <ExplorerTools ref={tools} narrow={narrow} candidate={activeCandidate} panels={{
             image:
               <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
-                onUse={(colors) => setInspiration({ colors })} />,
+                onUse={applyAnchors} />,
             dataset:
               <ColorDataset available={mode !== 'both' || pairing === 'paired'}
-                onUse={(colors, attribution) => setInspiration({ colors, attribution })} />,
+                onUse={applyAnchors} />,
             import:
             <>
               <label className="import">{text('Import palette JSON')}<input type="file" accept=".json,application/json" disabled={busy || Boolean(task)}
@@ -952,7 +960,8 @@ export function App() {
                 void importPalette(event.currentTarget.files?.[0]);
                 event.currentTarget.value = '';
               }} /></label>
-              <p id="palette-import-help" className="field-help">{text('Append one palette or theme pair as a new candidate and preview it.')}</p>
+              <p id="palette-import-help" className="field-help">{text('Append one palette or theme pair as a new candidate and preview it.')}
+                {narrow && ` ${text('Importing closes this panel. Cancelling keeps it open.')}`}</p>
               <p id="palette-import-error" role="alert" className="error" hidden={!paletteError}>{paletteError && text(paletteFeedback)}</p>
               <p role="status" hidden={paletteError || !paletteFeedback}>{!paletteError && text(paletteFeedback)}</p>
               <DesignImport busy={busy} onApply={applyDesign} current={{ mode, pairing, locks: Object.fromEntries(activeLocks), anchors }} />

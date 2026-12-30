@@ -5,6 +5,155 @@ import { fileURLToPath } from 'node:url';
 
 const blocks = fileURLToPath(new URL('../fixtures/image/blocks.png', import.meta.url));
 
+test('C2 四組比較跨斷點與語言保留原檔、草稿和基準', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await page.goto('/');
+  await page.locator('#seed').fill('mobile-four');
+  await page.getByLabel('Results', { exact: true }).fill('8');
+  await page.locator('#generate-button').click();
+  const template = page.locator('.preview-controls select').first();
+  await template.selectOption('admin');
+  await page.locator('.show-palettes').click();
+  const checked = [0, 2, 4, 6];
+  for (const index of checked) await page.locator('.specimen input').nth(index).check();
+  await page.getByText('Compare selected (4)').click();
+  const baseline = page.getByRole('combobox', { name: /^(Baseline|比較基準)$/ });
+  await baseline.selectOption({ label: 'Palette 5' });
+  const value = await baseline.inputValue();
+  await openTool(page, 'Image colors');
+  await page.getByLabel('Color groups').fill('2');
+  const image = page.locator('#panel-image input[type=file]');
+  await image.setInputFiles(blocks);
+  const thumb = page.locator('#panel-image img');
+  await expect(thumb).toBeVisible();
+  const url = await thumb.getAttribute('src');
+  const inputs = page.locator('.tool-sidebar input[type=file]');
+  const original = await inputs.elementHandles();
+  const samples = page.frameLocator('iframe').locator('.sample');
+  const segments = page.locator('.segments button');
+  const styles: string[] = [];
+  for (const width of [768, 769, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 769) await page.getByLabel('Language').selectOption('zh-TW');
+    else if (styles.length) await page.getByLabel('介面語言').selectOption('en');
+    await expect(baseline).toHaveValue(value);
+    await expect(template).toHaveValue('admin');
+    await expect(page.locator('#seed')).toHaveValue('mobile-four');
+    await expect(page.locator('.specimen')).toHaveCount(8);
+    await expect(page.locator('.specimen input:checked')).toHaveCount(4);
+    for (const index of checked) await expect(page.locator('.specimen input').nth(index)).toBeChecked();
+    await expect(inputs).toHaveCount(original.length);
+    for (const input of original) expect(await input.evaluate(el => el.isConnected)).toBe(true);
+    expect(await image.evaluate(el => (el as HTMLInputElement).files?.[0].name)).toBe('blocks.png');
+    await expect(thumb).toHaveAttribute('src', url!);
+    await expect(page.locator('#panel-image input[type=number]')).toHaveValue('2');
+    await expect(page.locator('#panel-image li')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    if (width === 769) {
+      await expect(samples).toHaveCount(4);
+      const rows = await samples.evaluateAll(items => items.map(el => el.getBoundingClientRect().top));
+      expect(rows[0]).toBe(rows[1]);
+      expect(rows[2]).toBe(rows[3]);
+      expect(rows[2]).toBeGreaterThan(rows[0]);
+      expect(await samples.evaluateAll(items => items.map(el => el.getAttribute('style')))).toEqual(styles);
+      await samples.last().scrollIntoViewIfNeeded();
+      await expect(samples.last()).toBeInViewport();
+    } else {
+      await expect(segments).toHaveCount(4);
+      await expect(samples).toHaveCount(1);
+      for (let i = 0; i < 4; i++) {
+        await segments.nth(i).press('Enter');
+        await expect(segments.nth(i)).toHaveAttribute('aria-pressed', 'true');
+        if (i) await expect(samples).not.toHaveAttribute('style', styles[i - 1]);
+        if (styles[i]) await expect(samples).toHaveAttribute('style', styles[i]);
+        else styles.push((await samples.getAttribute('style'))!);
+      }
+      expect(new Set(styles).size).toBe(4);
+    }
+  }
+});
+
+for (const width of [320, 390]) {
+  test(`C1 ${width} 手機鍵盤取消選檔、匯入預覽及套用後回摘要`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 720 : 844 });
+    await instrumentWorkers(page);
+    await page.goto('/');
+    await page.locator('#generate-button').press('Enter');
+    await expect(page.locator('iframe')).toBeVisible();
+    const sidebar = page.locator('.tool-sidebar');
+    const json = page.getByLabel('Import palette JSON');
+    await page.locator('#tool-import').press('Enter');
+    await json.focus();
+    await json.setInputFiles([]);
+    await expect(json).toBeFocused();
+    await expect(sidebar).toBeVisible();
+    await json.setInputFiles('examples/explorer/palette.json');
+    await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 13 fixed preview');
+    await expect(sidebar).toBeHidden();
+    await expect(page.locator('.preview-header h3')).toBeFocused();
+    await expect(page.locator('iframe')).toBeInViewport();
+    await page.locator('#tool-image').press('Space');
+    await page.getByLabel('Inspiration image').setInputFiles(blocks);
+    const use = page.getByRole('button', { name: 'Use anchors' });
+    await expect(use).toBeEnabled();
+    await use.press('Enter');
+    await expect(sidebar).toBeHidden();
+    const summary = page.locator('.active-limits summary');
+    await expect(summary).toBeFocused();
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(summary).toContainText(/Reference colors: 2.*Pending generation/);
+    await page.getByLabel('Language').selectOption('zh-TW');
+    await page.locator('#tool-dataset').press('Enter');
+    await page.getByLabel('匯入色彩資料集').setInputFiles('examples/explorer/color-dataset.json');
+    const apply = page.getByRole('button', { name: '套用資料集參考色' });
+    await expect(apply).toBeEnabled();
+    await apply.press('Space');
+    await expect(summary).toBeFocused();
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(summary).toContainText(/參考色：\d+.*待生成/);
+    await expect(sidebar).toBeHidden();
+    expect(await exchanges(page)).toHaveLength(1);
+  });
+}
+
+for (const [width, height] of [[320, 720], [390, 844]]) {
+  test(`C1 ${width} 觸控尺寸、面板捲動與縮小視窗`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await openTool(page, 'Image colors');
+    const close = page.getByRole('button', { name: 'Close tool' });
+    await expect(page.locator('.tool-sidebar h2:visible').first()).toHaveText('Image colors');
+    const targets = page.locator('.tool-bar button, .tool-sidebar button:visible, #generate-button');
+    const sizes = await targets.evaluateAll(items => items.map(el => {
+      const { width, height } = el.getBoundingClientRect();
+      return Math.min(width, height);
+    }));
+    expect(sizes.length).toBeGreaterThanOrEqual(10);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+    const top = (await close.boundingBox())!.y;
+    const panel = page.locator('#panel-image');
+    await panel.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    expect((await close.boundingBox())!.y).toBe(top);
+    await close.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Color groups')).toBeFocused();
+    await page.getByText('Advanced generation').click();
+    for (const field of [page.locator('#seed'), page.getByLabel('Results', { exact: true }), page.getByLabel('Accent HEX')]) {
+      await field.focus();
+      await page.setViewportSize({ width, height: 360 });
+      await expect.poll(() => field.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= document.querySelector('.tool-sidebar')!.getBoundingClientRect().top;
+      })).toBe(true);
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width, height });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+}
+
 test('跨斷點讓候選和清單按鈕交還焦點', async ({ page }) => {
   await page.goto('/');
   await page.locator('#generate-button').click();

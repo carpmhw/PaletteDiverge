@@ -12,6 +12,57 @@ import type { ThemePair } from '../../packages/palette-schema/src/index.ts';
 const fixtures = fileURLToPath(new URL('../fixtures/design-markdown/', import.meta.url));
 const frontMatter = `${fixtures}front-matter.md`;
 
+for (const [width, height] of [[320, 720], [390, 844]]) {
+  test(`C1 ${width} 文件審閱旋轉後逐層關閉並恢復背景位置`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.locator('#generate-button').click();
+    await expect(page.locator('iframe')).toBeVisible();
+    await openTool(page, 'Import');
+    const input = page.getByLabel('Import DESIGN.md');
+    await input.focus();
+    await expect(input).toBeInViewport();
+    const y = await page.evaluate(() => scrollY);
+    expect(y).toBeGreaterThan(0);
+    const dialog = await openDraft(page, frontMatter);
+    for (const size of [{ width, height }, { width: height, height: width }, { width, height }]) {
+      await page.setViewportSize(size);
+      await expect(dialog).toBeVisible();
+      await page.locator('#seed').focus();
+      expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+      const position = await page.evaluate(() => scrollY);
+      await page.mouse.move(3, 3);
+      await page.mouse.wheel(0, 300);
+      await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+      });
+      expect(await page.evaluate(() => scrollY)).toBe(position);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      for (const name of ['Close', 'Apply design settings']) {
+        const button = dialog.getByRole('button', { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const box = (await button.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await page.keyboard.press('Escape');
+    await expect(input).toBeFocused();
+    await expect(input).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#tool-import')).toBeFocused();
+    await expect(page.locator('.tool-sidebar')).toBeHidden();
+    await page.mouse.move(10, 200);
+    await page.mouse.wheel(0, -250);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(y);
+    await openTool(page, 'History');
+    await openTool(page, 'Projects');
+  });
+}
+
 test('文件暫離後以繁中接續，取消回入口並捨棄映射', async ({ page }) => {
   await page.goto('/');
   await openTool(page, 'Import');
