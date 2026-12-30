@@ -631,6 +631,8 @@ test('窄螢幕比較一次一組，不顯示捲動提示', async ({ page }) => 
   for (const index of [1, 2, 3, 4]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
   await page.getByRole('button', { name: 'Compare selected (4)', exact: true }).click();
   await expect(page.frameLocator('iframe').locator('.sample')).toHaveCount(1);
+  // 窄畫面的比較控制項可能把預覽推到視窗外，Chromium 會暫停該 iframe 的動畫回呼。
+  await page.locator('iframe').scrollIntoViewIfNeeded();
   await settle(page);
   await expect(page.getByText(belowHint)).toHaveCount(0);
 });
