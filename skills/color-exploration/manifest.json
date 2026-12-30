@@ -1,10 +1,10 @@
 {
-  "skillVersion": "4.15.0",
-  "engineVersion": "4.15.0",
+  "skillVersion": "4.16.0",
+  "engineVersion": "4.16.0",
   "schemaVersion": 1,
   "nodeRange": "^24.0.0",
   "entrypoint": "scripts/color-explore.mjs",
-  "bundleSha256": "b46c211e8e49fd29b55259e84fffcf00296facb44ac30eba010173ffa761909d",
+  "bundleSha256": "1c8105d3a2b46a09def9eeffe8a05d9de75e53b408fcb1d61d7e22b63762a7c9",
   "resources": [
     {
       "path": "LICENSE",
@@ -24,7 +24,7 @@
     },
     {
       "path": "assets/preview-template.html",
-      "sha256": "71847f2f5939c814677cf7e81437bd7517c74cd8f845c20269ee85f495f94aef"
+      "sha256": "6edbcfa4906f221d3f6ae50783cf9ab63aca451cce72062d468b7104274467eb"
     },
     {
       "path": "assets/shadcn-mapping.json",
@@ -72,7 +72,7 @@
     },
     {
       "path": "scripts/color-explore.mjs",
-      "sha256": "b46c211e8e49fd29b55259e84fffcf00296facb44ac30eba010173ffa761909d"
+      "sha256": "1c8105d3a2b46a09def9eeffe8a05d9de75e53b408fcb1d61d7e22b63762a7c9"
     }
   ]
 }
