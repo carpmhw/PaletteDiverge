@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTool } from './explorer-tools.ts';
+import { openMore, openTool } from './explorer-tools.ts';
 import { exchanges, instrumentWorkers } from './worker-probe.ts';
 import { fileURLToPath } from 'node:url';
 
@@ -280,6 +280,7 @@ test('B2 圖片草稿、語言、比較基準及明確套用', async ({ page }) 
   await baseline.selectOption({ label: 'Palette 4' });
   await cards.nth(2).click();
   await page.getByLabel('Preview template').selectOption('admin');
+  await openTool(page, 'Image colors');
   await page.getByLabel('Color groups').fill('2');
   await page.getByLabel('Inspiration image').setInputFiles(blocks);
   const thumb = page.locator('#panel-image img');
@@ -315,6 +316,7 @@ test('B2 圖片草稿、語言、比較基準及明確套用', async ({ page }) 
   const runs = await exchanges(page);
   expect(runs).toHaveLength(2);
   expect(runs[1].request).toMatchObject({ anchors: order });
+  await openTool(page, 'Image colors');
   await page.getByText('Use anchors', { exact: true }).click();
   await expect(page.locator('.active-limits summary')).not.toContainText('Pending generation');
   await page.reload();
@@ -399,8 +401,8 @@ test('工具列鍵盤、固定欄寬與目前角色', async ({ page }) => {
     await page.getByLabel('Theme mode').selectOption(mode);
     await page.locator('#generate-button').click();
     await expect(page.locator('#generate-button')).toBeEnabled();
-    await expect(aside).toContainText(/background.*#[a-f0-9]{6}/);
-    if (mode === 'both') await expect(aside).toContainText('Light');
+    await expect(aside.getByRole('button', { name: mode === 'both' ? 'Preview theme pair 12' : 'Preview palette 12' })).toBeAttached();
+    expect((await aside.boundingBox())!.width).toBe(width);
   }
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(page.getByText('No palettes to compare')).toBeVisible();
@@ -429,17 +431,19 @@ for (const mode of ['dark', 'both']) for (const count of [12, 32]) {
     await expect(cards.last()).toBeFocused();
     await expect(cards.last()).toBeInViewport();
     expect(await page.evaluate(() => scrollY)).toBe(y);
-    const left = await list.evaluate(el => el.scrollLeft);
-    expect(left).toBeGreaterThan(0);
+    expect(await list.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await cards.last().press('Enter');
     await expect(cards.last()).toHaveAttribute('aria-pressed', 'true');
     await list.locator('input').last().check();
+    const top = await list.evaluate(el => el.scrollTop);
+    expect(top).toBeGreaterThan(0);
     const refine = page.getByRole('button', { name: 'Refine colors' });
+    await openMore(page);
     await refine.click();
     await page.getByRole('button', { name: 'Back to batch' }).click();
     await expect(refine).toBeFocused();
     await expect(cards.last()).toHaveAttribute('aria-pressed', 'true');
     await expect(list.locator('input').last()).toBeChecked();
-    expect(await list.evaluate(el => el.scrollLeft)).toBe(left);
+    expect(await list.evaluate(el => el.scrollTop)).toBe(top);
   });
 }

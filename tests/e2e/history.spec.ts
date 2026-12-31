@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,9 @@ test('IndexedDB 歷史可匯出給 CLI、匯回、查詢、刪除和確認清空
   await page.getByLabel('Theme mode').selectOption('both');
   await page.getByLabel('Results').fill('1');
   await page.getByRole('button', { name: 'Generate' }).click();
-  await openTool(page, 'History');
+  // 生成成功會把左欄讓給清單，先決策再開歷史。
   await page.getByRole('button', { name: 'Reject candidate' }).click();
+  await openTool(page, 'History');
   await expect(page.getByRole('listitem').filter({ hasText: /Theme pair .* rejected/ })).toBeVisible();
   await page.reload();
   await openTool(page, 'History');
@@ -39,11 +40,14 @@ test('IndexedDB 歷史可匯出給 CLI、匯回、查詢、刪除和確認清空
   await page.getByLabel('Results').fill('1');
   await page.getByRole('button', { name: 'Generate' }).click();
   await page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true }).check();
+  await openTool(page, 'History');
   await page.getByRole('listitem').filter({ hasText: /Theme pair .* saved/ }).getByRole('button', { name: 'Open' }).click();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Theme pair 2 fixed preview');
   await expect(page.getByRole('heading', { name: 'Preview', exact: true })).toBeFocused();
   await expect(page.getByText(/^Previewing Theme pair 2/)).toBeInViewport();
+  await closeTool(page);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toBeChecked();
+  await openTool(page, 'History');
   await page.getByRole('button', { name: 'Clear history' }).click();
   await page.getByRole('button', { name: 'Clear all entries' }).click();
   await expect(page.getByText('No matching history entries.')).toBeVisible();
@@ -55,8 +59,8 @@ test('排除拒絕歷史會讀取其他分頁剛寫入的紀錄', async ({ conte
   await writer.goto('/');
   await writer.getByLabel('Results').fill('1');
   await writer.getByRole('button', { name: 'Generate' }).click();
-  await openTool(writer, 'History');
   await writer.getByRole('button', { name: 'Reject candidate' }).click();
+  await openTool(writer, 'History');
   await expect(writer.getByText(/dark · 20261205 · rejected/)).toBeVisible();
   await page.getByText('Advanced generation', { exact: true }).click();
   await page.getByLabel('Exclude rejected history').check();
@@ -81,6 +85,7 @@ test('在預覽旁直接記錄與匯出目前色票', async ({ page }) => {
   await decisions.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(page.getByLabel('Export format')).toBeFocused();
   await expect(page.getByRole('group', { name: 'Actions for Palette 2' })).toBeVisible();
+  await closeTool(page);
   await page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true }).check();
   await page.getByRole('button', { name: 'Compare selected (1)', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveCount(0);

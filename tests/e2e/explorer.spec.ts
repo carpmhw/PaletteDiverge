@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { exchanges, instrumentWorkers } from './worker-probe.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -63,6 +63,7 @@ test('Explorer 產生、並排、編輯及匯出固定 seed 方案', async ({ co
     name: 'source.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(browserPalette)),
   });
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 13 fixed preview');
+  await closeTool(page);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1', exact: true })).toBeChecked();
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
   await expect(page.getByText('Required contrast passed', { exact: true })).toBeVisible();

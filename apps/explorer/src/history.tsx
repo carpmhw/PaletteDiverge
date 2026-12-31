@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { canonicalJson } from '@palettediverge/color-engine';
 import { historySchema, historyStatusSchema } from '@palettediverge/palette-schema';
 import type { History, HistoryStatus, Palette, ThemePair } from '@palettediverge/palette-schema';
@@ -137,13 +138,14 @@ export function HistoryPanel({
       <button type="button" disabled={history.entries.length === 0} onClick={() => confirmation.current?.showModal()}>{text('Clear history')}</button>
     </div>
     <p className="field-help">{text('The download contains history only. Project versions, notes, favorites and snapshots stay in this browser.')}</p>
-    <dialog ref={confirmation} aria-labelledby="clear-history-title" onClose={(event) => {
+    {/* 生成完成會隱藏工具面板；對話框若留在面板內會跟著隱形，卻仍鎖住整頁。 */}
+    {createPortal(<dialog ref={confirmation} aria-labelledby="clear-history-title" onClose={(event) => {
       if (event.currentTarget.returnValue === 'clear') void change(() => emptyHistory);
       event.currentTarget.returnValue = '';
     }}>
       <h2 id="clear-history-title">{text('Clear all history?')}</h2>
       <p>{text('Download a copy first if you want to keep these entries.')} {text('Project versions and snapshots are not removed.')}</p>
       <form method="dialog"><button value="cancel" autoFocus>{text('Cancel')}</button>{' '}<button value="clear">{text('Clear all entries')}</button></form>
-    </dialog>
+    </dialog>, document.body)}
   </section>;
 }

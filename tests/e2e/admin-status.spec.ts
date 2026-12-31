@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -79,6 +79,7 @@ test('比較時以候選計組，混合來源列出專案組數', async ({ page 
   await generate(page, '1');
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles(light);
+  await closeTool(page);
   await page.getByLabel('Preview template').selectOption('admin');
   await page.getByLabel('Compare candidate 1').check();
   await page.getByLabel('Compare candidate 2').check();

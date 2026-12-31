@@ -90,6 +90,7 @@ test('提取五色只改草稿，套用才顯示色塊，獨立配對不列生�
   await expect(summary).not.toContainText('Pending generation');
   await page.locator('#generate-button').click();
   await expect(page.locator('iframe')).toBeVisible();
+  await openTool(page, 'Image colors');
   await page.getByLabel('Color groups').fill('2');
   await page.getByText('Extract colors', { exact: true }).click();
   await expect(page.getByText('Extracted 2 colors')).toBeVisible();

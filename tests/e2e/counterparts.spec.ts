@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openMore, openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -93,6 +93,7 @@ test('第七組推薦對應淺色：與 CLI 逐欄一致，三種策略、seed �
   const fromCli = JSON.parse(run.stdout) as CounterpartOutcome;
 
   await openSeventh(page);
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByRole('heading', { name: 'Recommend a light theme' })).toBeFocused();
   const kept = page.getByRole('group', { name: 'Kept side' });
@@ -173,9 +174,11 @@ test('專案設定與歷史排除只作用於新側；來源不合格、取消�
   await openSeventh(page);
   await openTool(page, 'Projects');
   await page.getByLabel('Project settings JSON').setInputFiles(profile);
+  await closeTool(page);
   await page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true }).check();
   await page.getByRole('checkbox', { name: 'Compare candidate 5', exact: true }).check();
   await page.getByRole('button', { name: 'Preview palette 7', exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(workspace(page)).toContainText('Project settings applied: light. Uncovered modes are not applicable.');
   await expect(page.getByRole('button', { name: 'Generate' })).toBeDisabled();
@@ -197,6 +200,7 @@ test('專案設定與歷史排除只作用於新側；來源不合格、取消�
   await expect(page.getByRole('button', { name: 'Reject candidate' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Reject candidate' }).click();
   await page.getByRole('button', { name: 'Preview palette 7', exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await page.getByRole('checkbox', { name: /^Exclude rejected history/ }).last().check();
   await page.getByRole('button', { name: 'Recommend', exact: true }).click();
@@ -225,6 +229,7 @@ test('專案設定與歷史排除只作用於新側；來源不合格、取消�
   await inspector.getByLabel('Semantic role').selectOption('text');
   await inspector.getByLabel('Token HEX').fill(dark7.tokens.background.hex);
   await inspector.getByRole('button', { name: 'Apply HEX' }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByRole('alert')).toContainText('The kept palette fails required checks with its current colors.');
   await expect(page.getByRole('alert')).toContainText('text / background');
@@ -245,6 +250,7 @@ test('推薦後改變生效的專案設定：撤下舊結果與檢查結論，�
   await instrumentWorkers(page);
   await openSeventh(page);
   await openTool(page, 'Projects');
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Compare recommendation 1' }).check();
@@ -318,6 +324,7 @@ test('推薦途中改設定：舊回覆晚到、新請求取消或失敗都不�
   await openTool(page, 'Projects');
   await loadSettings(page, 'lenient.json', JSON.stringify(lenient));
   await hold(page, 'counterpart');
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expectQueued(page, 'counterpart', 1);
   await openTool(page, 'Dataset');
@@ -354,6 +361,7 @@ test('推薦途中改設定：舊回覆晚到、新請求取消或失敗都不�
 
   await page.getByRole('button', { name: 'Back to batch' }).click();
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 7 fixed preview');
+  await closeTool(page);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 2', exact: true })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Preview palette 13', exact: true })).toHaveCount(0);
   await openTool(page, 'History');
@@ -364,6 +372,7 @@ test('一般生成與推薦互斥：生成中停用所有推薦入口，完成�
   await instrumentWorkers(page);
   await openSeventh(page);
   const entry = page.getByRole('button', { name: 'Recommend matching light theme' });
+  await openMore(page);
   const explores = async () => (await exchanges(page)).filter(({ kind }) => kind === 'explore').length;
   await page.getByRole('spinbutton', { name: 'Results' }).first().fill('2');
 
@@ -444,6 +453,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
   const dark3 = json(explore({ schemaVersion: 1, mode: 'dark', seed: '20261205' }).palettes[2]);
   for (const [status, source, number] of [['accepted', dark7, 13], ['saved', dark3, 14]] as const) {
     await page.getByRole('listitem').filter({ hasText: new RegExp(`dark · 20261205 · ${status}`) }).getByRole('button', { name: 'Open' }).click();
+    await openMore(page);
     await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
     await expect(page.getByRole('group', { name: 'Kept side' })).toContainText(`Palette ${number} · Dark → Light`);
     await expect(page.getByRole('group', { name: 'Kept side' })).toContainText(source.id);
@@ -462,6 +472,7 @@ test('從歷史、匯入檔、編輯值與配對兩方向啟動，建立的新�
   await inspector.getByLabel('Token HEX').fill('#ff8800');
   await inspector.getByRole('button', { name: 'Apply HEX' }).click();
   const edited = buildPalette({ ...dark7, strategy: 'manual' }, { ...dark7.tokens, chart1: tokenFromHex('#ff8800') });
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByRole('group', { name: 'Kept side' })).toContainText(edited.id);
   const editedOutcome = recommendCounterparts({ schemaVersion: 1, source: json(edited) });
@@ -524,6 +535,7 @@ test('近中性主色標示改比彩度；窄畫面以鍵盤切換、語言切�
   await page.goto('/');
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'neutral.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(neutral)) });
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   const outcome = recommendCounterparts({ schemaVersion: 1, source: neutral });
   await expectRanking(page, outcome);
@@ -571,6 +583,7 @@ const searchAccent = (page: Page) => page.getByRole('button', { name: 'Search ne
 // 進入第七組的淺色推薦並以嚴格策略取得零結果。
 async function openStrictShortfall(page: Page) {
   await openSeventh(page);
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
   await strictRadio(page).check();
@@ -581,6 +594,7 @@ async function openStrictShortfall(page: Page) {
 test('嚴格保色：推薦前先提示固定衝突，零結果列出失敗色對；明確要求才搜尋替代色，建立後標明非嚴格', async ({ page }) => {
   await instrumentWorkers(page);
   await openSeventh(page);
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
   await expect(preflight(page)).toHaveCount(0);
@@ -649,6 +663,7 @@ test('可行主色只提示待取樣，不預告結果；品牌一致重試走�
   await page.getByRole('button', { name: 'Back to batch' }).click();
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await strictRadio(page).check();
   await expect(preflight(page)).toContainText('No fixed conflict found. Surfaces are checked by sampling, so results are not guaranteed.');
@@ -744,6 +759,7 @@ test('窄畫面以鍵盤完成嚴格推薦、搜尋與建立；繁中呈現診�
   await instrumentWorkers(page);
   await openSeventh(page);
   await page.setViewportSize({ width: 390, height: 844 });
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
@@ -932,6 +948,7 @@ test('嚴格結果只有部分候選時，取消品牌重試保留候選與比�
   await page.goto('/');
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'feasible.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(feasible)) });
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByText('6 of 6 light recommendations found.')).toBeVisible();
   await strictRadio(page).check();

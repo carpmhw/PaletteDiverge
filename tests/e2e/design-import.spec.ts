@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { holdRead, releaseRead } from './file-read.ts';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -197,6 +197,7 @@ test('草稿標出未知模式與衝突並列出略過原因，取消保留原�
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByLabel('Background HEX')).toHaveValue('');
+  await closeTool(page);
   await expect(previewButtons(page)).toHaveCount(before);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1' })).toBeChecked();
   await expect(page.getByText(/^Design:/)).toHaveCount(0);
@@ -213,6 +214,7 @@ test('草稿標出未知模式與衝突並列出略過原因，取消保留原�
   await page.locator('.active-limits summary').click();
   await expect(page.getByText('Applied dataset: Source: Night Ledger brand guide · License: CC-BY-4.0')).toBeVisible();
   // 套用後不自動生成：舊候選與比較勾選都還在。
+  await closeTool(page);
   await expect(previewButtons(page)).toHaveCount(before);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1' })).toBeChecked();
 

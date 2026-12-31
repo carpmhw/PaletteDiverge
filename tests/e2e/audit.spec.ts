@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { holdRead, releaseRead } from './file-read.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -141,8 +141,10 @@ test('讀取失敗只顯示原因，保留既有草稿、色票與比較勾選',
     await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible();
     await expect(dialog).toBeHidden();
   }
+  await closeTool(page);
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 1' })).toBeChecked();
   await expect(page.getByRole('button', { name: /^Preview palette \d+$/ })).toHaveCount(2);
+  await openTool(page, 'CSS audit');
   await page.getByRole('button', { name: 'Continue review' }).click();
   await expect(dialog.getByLabel('Mode for line 3 --background in :root')).toHaveValue('both');
   await dialog.getByRole('button', { name: 'Close' }).click();
