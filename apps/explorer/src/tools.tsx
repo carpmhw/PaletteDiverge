@@ -61,7 +61,9 @@ export function ExplorerTools({ panels, title, list, fallback, narrow, onShowLis
     function restore(event: Event) {
       if (!(event.target instanceof HTMLDialogElement) || document.querySelector('dialog:modal')) return;
       // 開窗期間生成完成會收起工具，原入口隨面板隱藏而接不回焦點，改交給新批次的預覽；其他情況由各面板自行處理。
-      if (opener?.closest('.tool-panel[hidden]')) document.querySelector<HTMLElement>('.preview-header h3')?.focus();
+      // 事件晚於焦點交還，期間使用者可能已收起面板並移到工具按鈕；只有焦點停在 body 或已隱藏的元素時才接手。
+      const focused = document.activeElement;
+      if (opener?.closest('.tool-panel[hidden]') && (focused === document.body || !focused?.checkVisibility())) document.querySelector<HTMLElement>('.preview-header h3')?.focus();
       opener = null;
       if (position === undefined) return;
       window.scrollTo(0, position);

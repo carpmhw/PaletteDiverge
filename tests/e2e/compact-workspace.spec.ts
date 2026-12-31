@@ -376,3 +376,21 @@ test('窄畫面從清單後方匯出、桌面改選後縮窄或捲動後關閉�
   const [bar, button] = await Promise.all([page.locator('.tool-bar').boundingBox(), toggle.boundingBox()]);
   expect(button!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
 });
+
+test('關閉對話框後立刻收起工具，焦點留在工具按鈕', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await generate(page);
+  await openTool(page, 'CSS audit');
+  await page.locator('#audit-css-input').focus();
+  await page.locator('#audit-css-input').setInputFiles({ name: 'site.css', mimeType: 'text/css', buffer: Buffer.from(':root{--bg:#101418;--text:#f4f7fa}') });
+  await expect(page.getByRole('dialog')).toBeVisible();
+  // close 事件晚於焦點交還；在同一個工作內接著按 Esc，固定重現「面板先收起、事件後到」的順序。
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    dialog.addEventListener('close', () => setTimeout(resolve), { once: true });
+    dialog.close();
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }));
+  await expect(page.locator('.tool-sidebar')).toBeHidden();
+  await expect(page.locator('#tool-audit')).toBeFocused();
+});
