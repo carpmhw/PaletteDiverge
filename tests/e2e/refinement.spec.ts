@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openMore, openTool } from './explorer-tools.ts';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
@@ -26,6 +26,7 @@ async function openRefinement(page: Page, number = 3) {
   await page.getByRole('button', { name: 'Generate' }).click();
   for (const index of [2, 5]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
   await page.getByRole('button', { name: `Preview palette ${number}`, exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   await expect(page.getByRole('heading', { name: 'Refine colors' })).toBeFocused();
 }
@@ -36,6 +37,7 @@ test('局部重生：草稿與引擎一致，確認後新增候選，撤銷只�
   await page.getByRole('button', { name: 'Back to batch' }).click();
   await page.getByRole('button', { name: 'Accept candidate' }).click();
   await expect(page.getByText('Palette 3 recorded as accepted.')).toBeVisible();
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   // 進入時不自動計算，也不改動清單；一般生成與匯入停用。
   expect((await exchanges(page)).filter(({ kind }) => kind === 'refinement')).toEqual([]);
@@ -75,6 +77,7 @@ test('局部重生：草稿與引擎一致，確認後新增候選，撤銷只�
   await expect(page.getByText('No matching history entries.')).toHaveCount(0);
 
   // 再次精修會得到同樣的編號 13；不得沿用已撤銷候選的決策訊息。
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   await preview(page).click();
   await add(page, 1).click();
@@ -88,6 +91,7 @@ test('撤銷只移除該次新增：之後加入的配對與推薦依據仍對�
   await preview(page).click();
   await add(page).click();
   await page.getByRole('button', { name: 'Preview palette 1', exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Recommend matching light theme' }).click();
   await expect(page.getByRole('button', { name: /^Undo refinement/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Create theme pair from recommendation 1' }).click();
@@ -97,6 +101,7 @@ test('撤銷只移除該次新增：之後加入的配對與推薦依據仍對�
   await expect(page.getByText(/^Recommendation 1 · Similarity/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Preview palette 3', exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   await preview(page).click();
   await add(page).click();
@@ -113,9 +118,11 @@ test('互斥、取消、失敗與晚到回覆：過期草稿不可確認，返�
   await page.getByRole('button', { name: 'Preview palette 3', exact: true }).click();
   await hold(page, 'explore');
   await page.getByRole('button', { name: 'Generate' }).click();
+  await openMore(page);
   await expect(page.getByRole('button', { name: 'Refine colors' })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await release(page, 'explore');
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
 
   // 取消後回覆才到：沒有草稿。
@@ -208,6 +215,7 @@ test('雙主題只修正指定側的文字，另一側原樣保留；未涉及�
   pair.dark = paint(pair.dark, 'text', '#555555');
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'pair.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pair)) });
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   // 自訂的種子在切換主題時保留。
   await workspace(page).getByRole('textbox', { name: 'Seed' }).fill('typed');
@@ -313,6 +321,8 @@ test('單一主題與雙主題比較：缺少的一側標為不可比較，不�
   const [pair] = (json(exploreThemes({ schemaVersion: 1, mode: 'both', seed: 'other', count: 1 })) as { pairs: ThemePair[] }).pairs;
   await openTool(page, 'Import');
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'pair.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pair)) });
+  await expect(page.locator('iframe')).toHaveAttribute('title', 'Theme pair 13 fixed preview');
+  await closeTool(page);
   for (const index of [1, 13]) await page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true }).check();
   await page.getByRole('button', { name: 'Compare selected (2)', exact: true }).click();
   const entry = page.getByRole('article', { name: 'Theme pair 13 compared with palette 1' });
@@ -324,6 +334,7 @@ test('390px 全程以鍵盤完成精修，不產生橫向捲動', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Generate' }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Refine colors' })).toBeFocused();

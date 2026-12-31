@@ -64,14 +64,13 @@ async function expectPreview(page: Page, number: number, sampleHeading: string, 
   await expectPainted(page);
 }
 
-// 依回報步驟：桌面生成並關閉工具，縮窄後把工作區捲入視窗。
+// 依回報步驟：桌面生成後左欄換成清單，縮窄後把工作區捲入視窗。
 async function narrowAfterGenerating(page: Page) {
   await resize(page, 1440, 850);
   await page.goto('/');
   await page.getByLabel('Language').selectOption('zh-TW');
   await page.locator('#generate-button').click();
   await expect(page.locator('.specimen')).toHaveCount(12);
-  await page.getByRole('button', { name: '關閉工具' }).click();
   await expectPreview(page, 1, 'Sprint overview');
   await resize(page, 718, 713);
   await expect(page.locator('.show-palettes')).toBeVisible();
@@ -92,26 +91,24 @@ test('桌面縮窄後首次改選第 4 組即顯示內容', async ({ page }, tes
   }
 });
 
-test('窄畫面開啟清單時，隱藏的預覽不占高度也不接收焦點', async ({ page }) => {
+test('窄畫面開關清單不移動、不縮小也不重載預覽', async ({ page }) => {
   await narrowAfterGenerating(page);
+  const frame = page.locator('.previews iframe');
+  await frame.evaluate((el) => { el.addEventListener('load', () => { el.dataset.reloaded = 'true'; }); });
+  const place = await frame.boundingBox();
   await page.locator('.show-palettes').click();
   await expect(page.locator('.candidate-list')).toBeVisible();
-  await expect(page.locator('.preview-header h3')).toBeHidden();
-  await expect(page.locator('.previews iframe')).toBeHidden();
-  const [workspace, list] = await page.locator('.candidate-workspace, .candidate-list')
-    .evaluateAll(items => items.map(el => el.getBoundingClientRect().height));
-  expect(workspace).toBe(list);
-  // scrollHeight 會取整數，容許不足 1px 的誤差。
-  expect(await page.evaluate(() => {
-    const { scrollWidth, clientWidth, scrollHeight } = document.documentElement;
-    const below = scrollHeight - scrollY - document.querySelector('footer')!.getBoundingClientRect().bottom;
-    return { sideways: scrollWidth > clientWidth, below: below >= 1 };
-  })).toEqual({ sideways: false, below: false });
-  await page.getByRole('checkbox', { name: '比較候選 12', exact: true }).focus();
-  await page.keyboard.press('Tab');
-  await expect(page.locator('footer a')).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('checkbox', { name: '比較候選 12', exact: true })).toBeFocused();
+  expect(await frame.boundingBox()).toEqual(place);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  // 清單浮在下方，鍵盤走到最後一張仍看得到焦點。
+  const last = page.getByRole('checkbox', { name: '比較候選 12', exact: true });
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: '關閉色票清單' }).click();
+  await expect(page.locator('.candidate-list')).toBeHidden();
+  expect(await frame.boundingBox()).toEqual(place);
+  await expect(frame).not.toHaveAttribute('data-reloaded');
+  await expectPreview(page, 1, 'Sprint overview');
 });
 
 test('鍵盤連選 4、6、1 並跨斷點，預覽、設定與焦點都正確', async ({ page }) => {
@@ -208,7 +205,7 @@ for (const [name, narrow] of [['桌面', false], ['窄畫面', true]] as const) 
     // 決策列之後應直接接檢查內容，中間只容許一般區塊間距。
     const [bar, content] = await page.locator('.decision-bar, .workspace-panel .inspector').evaluateAll(items => items.map(el => el.getBoundingClientRect()));
     expect(content.top - bar.bottom).toBeLessThan(60);
-    await page.locator('.decision-bar button').last().focus();
+    await page.locator('.more-actions summary').focus();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.workspace-panel .inspector')))).toBe(true);
   });

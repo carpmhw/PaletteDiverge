@@ -1,3 +1,4 @@
+import { openMore } from './explorer-tools.ts';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
@@ -64,6 +65,7 @@ test('灰階與加強文字檢視：列出相近狀態色與未達 7:1 的文字
   await expect(preview.getByText(/Similar status colors: .+\(0\.0\d\d\).*Add text or an icon/)).toBeVisible();
   // 進入局部調整與推薦工作區後，預覽沿用相同檢視。
   for (const name of ['Refine colors', /^Recommend matching/]) {
+    await openMore(page);
     await page.getByRole('button', { name }).click();
     await expect(preview.getByText(/^Enhanced text contrast:/).first()).toBeVisible();
     await page.getByRole('button', { name: 'Back to batch' }).click();

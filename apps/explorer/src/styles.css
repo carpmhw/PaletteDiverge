@@ -25,33 +25,36 @@ button, input, select { font: inherit; color: inherit; }
 ::selection { color: var(--white); background: var(--ink); }
 
 .shell { inline-size: min(100% - clamp(1.5rem, 7vw, 7rem), 96rem); margin-inline: auto; }
-.site-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1.25rem; border-block-end: 1px solid var(--line); }
+.site-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding-block: .5rem; border-block-end: 1px solid var(--line); }
 .site-header strong { display: inline-flex; align-items: center; gap: .5rem; letter-spacing: -.025em; }
 .site-header span, footer { color: var(--muted); font-size: .875rem; }
-.header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .35rem .75rem; }
+.header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .35rem .75rem; min-inline-size: 0; }
 .header-tools select { inline-size: auto; margin: 0; }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .field-help { color: var(--muted); font-size: .8rem; margin-block: .25rem; }
-.title-block { margin-block: 1.2rem; }
-.title-block h1 { font-size: clamp(1.75rem, 4vw, 2.7rem); }
-.title-block p { max-inline-size: 52ch; margin-block-start: .65rem; color: var(--muted); }
+.title-block { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem 1rem; margin-block: .5rem; }
+.title-block h1 { font-size: 1.4rem; letter-spacing: -.025em; line-height: 1.25; }
+.title-block p { color: var(--muted); font-size: .875rem; }
 .workbench { border-block-start: 1px solid var(--strong-line); }
-.explore { padding-block: .75rem; min-inline-size: 0; }
-.explore form { display: grid; gap: var(--s); margin-block: .4rem .65rem; }
+.explore { padding-block: .5rem; min-inline-size: 0; }
+.explore form { display: grid; gap: .5rem; }
 .generation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--s); align-items: start; }
+.generation-fields h2 { grid-column: 1 / -1; margin: 0; }
 .generation-fields label { display: block; }
 .generation-fields .seed-row { margin-block-start: .25rem; }
 /* 讓沒有標籤的操作按鈕與同列輸入欄位對齊。 */
 .generation-actions { font-size: .88rem; padding-block-start: calc(1lh + .25rem); }
 .generation-actions [role="status"]:empty { display: none; }
-.generation-help[open] { flex-basis: 100%; }
+/* 輔助入口收合時同列；展開或需要補檔時獨占一列，不擠壓其他入口。 */
+.generation-extras { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.generation-extras > .active-limits { flex: 1 1 14rem; }
+.generation-extras > :is(details[open], .active-limits:has(> details[open], > :not(details))) { flex-basis: 100%; }
 .explore .input-rule { display: none; color: var(--negative); font-size: .84rem; }
 .explore label:has(input:user-invalid) + .input-rule,
 .generation-advanced fieldset:has(input:user-invalid) #hex-rule { display: block; }
 .explore input:user-invalid { border-color: var(--negative); }
 .disclosure { min-inline-size: 0; padding: .35rem 0; }
 .disclosure > summary { cursor: pointer; color: var(--ink); font-size: .88rem; font-weight: 650; }
-.explore h2 { margin-block-end: .65rem; }
 .explore fieldset p { color: var(--muted); font-size: .84rem; margin-block-end: .45rem; }
 .explore fieldset { margin: .2rem 0; padding: .7rem; border: 1px solid var(--line); min-inline-size: 0; }
 .explore fieldset .lock-mode-hint { margin-block: .4rem .2rem; padding: .45rem .6rem; border-inline-start: .25rem solid var(--negative); background: var(--white); color: var(--ink); font-weight: 650; font-size: .86rem; }
@@ -62,6 +65,8 @@ button, input, select { font: inherit; color: inherit; }
 .seed-row button { padding-inline: .45rem; }
 .actions, .section-heading, .export { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .8rem; }
 .section-heading { justify-content: space-between; }
+.compare-section > .section-heading { align-items: center; }
+.compare-section > .section-heading .message { flex: 1 1 10rem; min-inline-size: 0; margin: 0; }
 .section-heading p, .metadata, .message { color: var(--muted); font-size: .9rem; }
 .message { margin-block: .5rem; overflow-wrap: anywhere; }
 .message:empty { margin: 0; }
@@ -89,19 +94,26 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .anchor-swatches li { display: flex; align-items: center; gap: .35rem; }
 .anchor-swatches span { inline-size: 1rem; block-size: 1rem; border: 1px solid currentColor; }
 
-.compare-section { padding: .8rem 0 1.25rem; border-block-start: 1px solid var(--line); min-inline-size: 0; }
-.candidate-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin-block-start: .65rem; }
-.candidate-list, .workspace-panel { min-inline-size: 0; }
+.compare-section { padding: 0 0 1.25rem; min-inline-size: 0; }
+.candidate-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; margin-block-start: .5rem; }
+.workspace-panel { min-inline-size: 0; }
 .workspace-controls button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
 .workspace-controls button[aria-pressed="true"]:hover { background: var(--ink); }
-.workspace-controls .show-palettes { display: none; }
+/* 開關與面板由同一個斷點狀態決定顯隱，而非媒體查詢；隱藏前才來得及記下焦點並移交。 */
+[data-narrow="false"] .show-palettes, .tool-sidebar[data-narrow="true"][data-open="false"] { display: none; }
+.workspace-controls .show-palettes[aria-expanded="true"], .workspace-controls .show-palettes[aria-expanded="true"]:hover { background: var(--ink); color: var(--white); }
 .segments { margin-block: .55rem; }
 .segments button[aria-pressed="true"], .segments button[aria-pressed="true"]:hover { background: var(--ink); color: var(--white); }
-.decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding-block-end: .7rem; margin-block-end: .8rem; border-block-end: 1px solid var(--line); }
+.decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding-block-end: .5rem; margin-block-end: .5rem; border-block-end: 1px solid var(--line); }
 .decision-bar strong { font-variant-numeric: tabular-nums; }
 .decision-bar button[aria-pressed="true"], .decision-bar button[aria-pressed="true"]:hover { background: var(--ink); color: var(--white); border-color: var(--ink); }
 .decision-bar p { flex-basis: 100%; color: var(--muted); font-size: .875rem; }
 .decision-bar p:empty { display: none; }
+.more-actions { padding: 0; }
+.more-actions[open] { flex-basis: 100%; }
+.more-actions > summary { inline-size: fit-content; padding: .4rem .55rem; border: 1px solid var(--strong-line); border-radius: .3rem; background: var(--white); font-size: .875rem; }
+.more-actions > summary:hover { background: #e4e4e1; }
+.more-actions > .actions { margin-block-start: .5rem; }
 .workspace-panel h3 { margin-block-end: .5rem; }
 .workspace-panel h3:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .preview-controls { align-items: end; }
@@ -109,12 +121,19 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .workspace-panel .previews { margin-block-start: .55rem; }
 .empty { display: grid; align-content: center; min-block-size: 18rem; padding: 2rem; margin-block-start: .8rem; background: #e9e9e6; border-radius: .45rem; }
 .empty p { margin-block-start: .4rem; max-inline-size: 34ch; color: var(--muted); }
-.specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr)); align-content: start; gap: .45rem; margin-block: .55rem; max-block-size: clamp(15rem, 50vh, 32rem); overflow: auto; padding: .2rem; }
-.specimen { min-inline-size: 0; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; background: var(--white); }
+/* 清單自行捲動，換組數、開關工具或逐張移動焦點都不會推動預覽。
+   說明隨卡片捲走，矮視窗或放大文字時才留得出空間；若移除提示仍擠壓卡片區，由外層面板接續捲動。 */
+.list-panel:not([hidden]) { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: .4rem .5rem; scrollbar-gutter: auto; }
+.candidate-list { display: grid; grid-template: auto minmax(3.5rem, 1fr) / minmax(0, 1fr); min-inline-size: 0; }
+.candidate-list .metadata { grid-column: 1 / -1; margin: 0; padding-inline: .2rem; font-size: .8rem; }
+.specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); align-content: start; gap: .4rem; overflow: auto; padding: .2rem; margin-block-start: .3rem; }
+.specimen { min-inline-size: 0; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; background: var(--white); overflow-wrap: anywhere; }
+.specimens .specimen { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.specimens .specimen > button { grid-column: 1 / -1; }
 .specimen button { display: block; padding: 0; background: transparent; inline-size: 100%; border: 1px solid transparent; text-align: start; }
 .specimen button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .ribbon { display: grid; grid-template-columns: 3fr 2fr 1fr 1fr 1fr; padding: .2rem; }
-.ribbon span { min-block-size: 1.9rem; background: var(--swatch); }
+.ribbon span { min-block-size: 1.5rem; background: var(--swatch); }
 .specimen-caption { display: block; padding-inline: .35rem; font-variant-numeric: tabular-nums; }
 .specimen-result { display: block; padding-inline: .35rem; color: var(--muted); font-size: .76rem; }
 .specimen-decision { color: var(--ink); font-weight: 650; }
@@ -137,6 +156,12 @@ iframe { inline-size: 100%; block-size: 32rem; border: 1px solid var(--line); bo
 .token-value { display: flex; gap: .5rem; align-items: center; margin-block: .6rem; overflow-wrap: anywhere; }
 .token-value span { display: inline-block; inline-size: 2rem; block-size: 1.5rem; flex: none; background: var(--swatch); border: 1px solid var(--strong-line); }
 .sliders label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 3rem; align-items: center; min-block-size: 2.5rem; gap: .45rem; }
+/* 窄畫面又放大文字時，三欄放不下；滑桿改排第二列。 */
+.sliders { container-type: inline-size; }
+@container (width < 12rem) {
+  .sliders label { grid-template-columns: minmax(0, 1fr) 3rem; }
+  .sliders input { grid-area: 2 / 1 / auto / -1; }
+}
 .sliders output { text-align: end; font-variant-numeric: tabular-nums; }
 .export { align-items: end; padding-block: .75rem; }
 .table-scroll { overflow: auto; max-block-size: 23rem; }
@@ -155,37 +180,46 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
 }
 
 @media (width > 48rem) {
-  .specimens { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 9rem; scroll-padding-inline: .35rem; }
-  .specimen { overflow-wrap: anywhere; }
-  .candidate-workspace[data-view="preview"] .preview-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: .25rem 1rem;
-  }
-  .candidate-workspace[data-view="preview"] .preview-header :is(h3, .metadata) { margin-block: 0; }
-  /* 中等寬度的控制項左側放不下名稱行，硬擠會折成多行把預覽往下推；因此讓它排在控制列下方、佔滿整列。 */
-  .candidate-workspace[data-view="preview"] .preview-header > div:first-child { display: contents; }
-  .candidate-workspace[data-view="preview"] .preview-header h3 { flex: 1; }
-  .candidate-workspace[data-view="preview"] .preview-header .metadata { order: 1; flex-basis: 100%; line-height: 1.25; }
+  .specimens { grid-template-columns: minmax(0, 1fr); }
+  /* 名稱與色帶同列，左欄一次能看到較多候選；雙主題的兩條色帶上下相疊。 */
+  .specimens .specimen > button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .specimens .specimen-caption { grid-area: 1 / 1 / span 2; }
+  .specimens .ribbon { grid-column: 2; }
+  /* 標籤與欄位同列，主操作只占一列；標題與各欄共用同一控制高度，換列時仍逐列對齊。 */
+  .generation-fields { display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
+  .generation-fields h2 { font-size: 1.1rem; line-height: 2.35rem; }
+  .generation-fields :is(label, div:has(> .seed-row)) { display: flex; align-items: center; gap: .4rem; }
+  .generation-fields label > :is(input, select) { inline-size: auto; margin: 0; }
+  .generation-fields .seed-row { margin: 0; }
+  .generation-fields #seed { inline-size: 9rem; }
+  .generation-fields input[name="count"] { inline-size: 5rem; }
+  .generation-actions { padding: 0; }
+  /* 中等寬度的控制項左側放不下摘要，硬擠會折成多行把預覽往下推；因此讓它排在控制列下方、佔滿整列。 */
+  .preview-header { display: flex; flex-wrap: wrap; align-items: end; gap: .25rem 1rem; }
+  .preview-header > div:first-child { display: contents; }
+  .preview-header h3 { flex: 1; margin: 0; }
+  .preview-header .metadata { order: 1; flex-basis: 100%; margin: 0; font-size: .8rem; line-height: 1.25; }
   /* 最多兩欄並排；三組以上換列，iframe 貼近視窗高度，讓模板內的對話框仍置中在可視範圍。 */
   .previews iframe { min-inline-size: var(--comparison-width, 0); }
   .previews[data-tall] iframe { block-size: max(32rem, calc(100dvh - 5rem)); }
 }
 
-/* 夠寬時名稱行回到控制項左側，省下一列；行距收緊，兩行時仍不高於控制項。 */
+/* 夠寬時標題和摘要接續成一段文字排在控制項左側，省下一列；摘要較長時仍不高於控制項。 */
 @media (width >= 80rem) {
-  .candidate-workspace[data-view="preview"] .preview-header > div:first-child { display: block; flex: 1 1 11rem; min-inline-size: 0; }
+  .preview-header > div:first-child { display: block; flex: 1 1 11rem; min-inline-size: 0; line-height: 1.3; }
+  .preview-header :is(h3, .metadata) { display: inline; margin-inline-end: .5rem; }
+}
+/* 再寬一些，控制項的標籤與欄位也能同列。 */
+@media (width >= 90rem) {
+  .preview-controls label { display: flex; align-items: center; gap: .4rem; }
+  .preview-controls label > select { inline-size: auto; margin: 0; }
+  .preview-header { align-items: baseline; }
 }
 
-[data-narrow="true"] .workspace-controls .show-palettes { display: inline-block; }
-[data-narrow="true"] .candidate-workspace:not([data-view="palettes"]) .candidate-list { display: none; }
 /* 預覽若用 display: none 隱藏，恢復顯示又同時換文件時，Chromium 會讓新預覽停在 0 × 0。
-   因此窄畫面清單與檢查檢視都保留預覽的寬度和內部布局，只移出正常流並裁成零高度；
+   因此檢查檢視保留預覽的寬度和內部布局，只移出正常流並裁成零高度；
    visibility 讓控制項與 iframe 退出 Tab 順序和輔助技術。 */
-[data-narrow="true"] .candidate-workspace[data-view="palettes"],
 .candidate-workspace[data-view="inspect"] .workspace-panel { position: relative; }
-[data-narrow="true"] .candidate-workspace[data-view="palettes"] .workspace-panel,
 .candidate-workspace[data-view="inspect"] .preview-area {
   position: absolute; inset: 0 0 auto; block-size: 0; overflow: clip; visibility: hidden;
 }
@@ -198,9 +232,7 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
   .token-editor button { justify-self: start; }
 }
 
-/* 風格參考：入口橫跨整列，對話框在窄螢幕改為單欄，清單與詳情各自捲動。 */
-.style-entry { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .8rem; }
-.style-entry .actions { flex: 1 1 18rem; }
+/* 風格參考：對話框在窄螢幕改為單欄，清單與詳情各自捲動。 */
 .design-entry { flex: 1 1 100%; display: grid; gap: .25rem; }
 .design-entry > * { margin: 0; }
 .design-colors select { min-inline-size: 7.5rem; max-inline-size: 11rem; }
@@ -289,7 +321,7 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .baseline-differences h5 { font-size: .84rem; margin-block-start: .35rem; }
 
 /* 限制摘要與工具分組：收合的工具並排，展開的工具獨占整列，DOM 與視覺順序一致。 */
-.active-limits { min-inline-size: 0; padding: .55rem .7rem; border-inline-start: .25rem solid var(--strong-line); background: var(--white); font-size: .88rem; overflow-wrap: anywhere; }
+.active-limits { min-inline-size: 0; padding: .35rem .7rem; border-inline-start: .25rem solid var(--strong-line); background: var(--white); font-size: .88rem; overflow-wrap: anywhere; }
 .active-limits summary { cursor: pointer; min-block-size: 1.5em; }
 .active-limits details[open] summary { margin-block-end: .4rem; }
 .limit-colors { display: inline-flex; vertical-align: middle; inline-size: 6rem; block-size: .85rem; border: 1px solid var(--line); }
@@ -320,6 +352,7 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 .tool-panel .audit-fields { grid-template-columns: minmax(0, 1fr); }
 .image-draft { margin-block: .5rem; aspect-ratio: 3 / 2; background: var(--paper); }
 .image-draft img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.role-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem 1.5rem; }
 .role-color { display: flex; align-items: center; gap: .3rem; font-size: .8rem; margin-block: .3rem; }
 .role-color span { flex: 0 0 1rem; block-size: 1rem; border: 1px solid var(--line); }
 .role-color code { margin-inline-start: auto; }
@@ -333,13 +366,14 @@ dialog.style-picker::backdrop { background: rgb(32 32 34 / .45); }
 }
 @media (max-width: 48rem) {
   .explorer-layout { display: block; }
+  .workspace-controls .show-palettes { min-block-size: 44px; min-inline-size: 44px; touch-action: manipulation; }
+  .compare-section > .section-heading .message { order: 1; flex-basis: 100%; }
   :is(.tool-bar, .tool-sidebar, .generation-actions) button,
   .tool-panel input[type="file"]::file-selector-button {
     min-block-size: 44px; min-inline-size: 44px; touch-action: manipulation;
   }
   .tool-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tool-bar button { font-size: .8rem; padding-inline: .1rem; }
-  .tool-sidebar[data-open="false"] { display: none; }
   .tool-sidebar {
     position: fixed; inset: auto 0 var(--keyboard-inset, 0px); z-index: 2;
     block-size: min(44dvh, max(8rem, var(--visible-height, 100dvh) - var(--tools-offset)));

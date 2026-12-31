@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openMore, openTool } from './explorer-tools.ts';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,7 @@ async function fillVersion(page: Page, { project, newProject, name, tags, note, 
   await dialog.getByRole('button', { name: 'Save version' }).click();
 }
 async function addVersion(page: Page, details: Details) {
+  await openMore(page);
   await page.getByRole('button', { name: 'Add to project', exact: true }).first().click();
   await fillVersion(page, details);
   await expect(saveDialog(page)).toBeHidden();
@@ -217,6 +218,7 @@ test('空間不足時保留輸入並說明清理方式，不留下半份資料',
   await addVersion(page, { newProject: 'Brand', name: 'First' });
   const before = await dump(page);
   await failWrites(page, 'QuotaExceededError');
+  await openMore(page);
   await page.getByRole('button', { name: 'Add to project', exact: true }).first().click();
   await fillVersion(page, { newProject: 'Overflow', name: 'Too large', note: 'Keep this text' });
   const dialog = saveDialog(page);
@@ -236,6 +238,7 @@ test('瀏覽器拒絕本機儲存時說明原因，探索仍可使用', async ({
   await generate(page, 1);
   await openTool(page, 'Projects');
   await expect(projectStatus(page)).toHaveText('Local project data could not be opened in this browser.');
+  await openMore(page);
   await page.getByRole('button', { name: 'Add to project', exact: true }).first().click();
   await fillVersion(page, { newProject: 'Brand', name: 'First' });
   await expect(saveDialog(page).getByRole('alert')).toHaveText('Local project data could not be saved. Nothing was changed.');
@@ -297,6 +300,7 @@ test('重開後只提示恢復；確認才還原，缺少的專案設定須重�
   await expect(page.getByLabel('Results', { exact: true })).toHaveValue('3');
   await expect(page.getByLabel('Accent HEX')).toHaveValue('#a7b8fa');
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
+  await closeTool(page);
   for (const [index, checked] of [[1, true], [2, false], [3, true]] as const) {
     await expect(page.getByRole('checkbox', { name: `Compare candidate ${index}`, exact: true })).toBeChecked({ checked });
   }
@@ -312,6 +316,7 @@ test('重開後只提示恢復；確認才還原，缺少的專案設定須重�
   await expect(generateButton).toBeDisabled();
   await page.getByLabel('Seed', { exact: true }).press('Enter');
   expect(await page.evaluate(() => window.workerProbe.log.length)).toBe(0);
+  await openMore(page);
   await expect(page.getByRole('button', { name: 'Refine colors' })).toBeDisabled();
 
   await page.setViewportSize({ width: 1280, height: 440 });
@@ -683,6 +688,7 @@ test('切換工具、語言與收合設定不影響精修、健檢與限制摘�
   await expect(summary).toContainText('accent #ffb83c');
 
   await page.getByLabel('Seed', { exact: true }).fill('20261205');
+  await openMore(page);
   await page.getByRole('button', { name: 'Refine colors' }).click();
   const seed = page.getByLabel(/seed/i).last();
   const refinement = page.locator('.counterpart-workspace');
@@ -729,6 +735,9 @@ test('生成進行中不可恢復或開啟版本，完成後仍以原批次為�
   const blocked: Locator[] = [page.getByRole('button', { name: 'Open First' }), page.getByRole('button', { name: 'Review snapshot' }), page.getByRole('button', { name: 'Save snapshot' })];
   for (const button of blocked) await expect(button).toBeDisabled();
   await release(page, 'explore');
+  // 新批次讓左欄換回清單，重新開啟專案面板查看。
+  await expect(page.locator('.candidate-list')).toBeVisible();
+  await openTool(page, 'Projects');
   for (const button of blocked) await expect(button).toBeEnabled();
   await expect(page.locator('.specimen')).toHaveCount(1);
 });

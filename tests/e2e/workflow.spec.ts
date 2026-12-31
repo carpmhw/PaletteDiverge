@@ -1,4 +1,4 @@
-import { openTool } from './explorer-tools.ts';
+import { closeTool, openTool } from './explorer-tools.ts';
 import { holdRead, releaseRead } from './file-read.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -277,7 +277,7 @@ test('點色票即預覽，勾選獨立控制比較', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true })).toBeChecked();
   const list = (await page.locator('.candidate-list').boundingBox())!;
   const panel = (await page.locator('.workspace-panel').boundingBox())!;
-  expect(list.y + list.height).toBeLessThanOrEqual(panel.y + 1);
+  expect(list.x + list.width).toBeLessThanOrEqual(panel.x);
   await page.getByRole('checkbox', { name: 'Compare candidate 3', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Compare selected (0)', exact: true }).click();
   await expect(page.getByText('Check palettes in the list to add them to the comparison.')).toBeVisible();
@@ -474,6 +474,7 @@ test('操作單張預覽不會重設先前的雙主題偏好', async ({ page }) 
   await page.getByLabel('Import palette JSON').setInputFiles({ name: 'single.json', mimeType: 'application/json', buffer: palette });
   await expect(page.locator('iframe')).toHaveAttribute('title', 'Palette 2 fixed preview');
   await preview.getByLabel('Filter tasks').fill('Interface');
+  await closeTool(page);
   await page.getByRole('button', { name: 'Preview theme pair 1' }).click();
   await expect(preview.getByLabel('Preview mode')).toHaveValue('dark');
   await expect(preview.locator('[data-preview-mode="dark"]').getByLabel('Filter tasks')).toHaveValue('Interface');
@@ -536,6 +537,7 @@ test('桌面比較四組時最多兩欄，不需橫向捲動', async ({ page }) 
   await openTool(page, 'History');
   await expect(baseline.locator('option:checked')).toHaveText('Palette 3');
   await expect(page.getByRole('heading', { name: 'Differences from baseline' })).toBeVisible();
+  await closeTool(page);
   await page.getByLabel('Compare candidate 2', { exact: true }).uncheck();
   await fifth.check();
   await expect(fifth).toBeChecked();

@@ -1,4 +1,5 @@
-import { canFocusTool, ExplorerTools, type ToolAccess } from './tools.tsx';
+import { ColorValues, RoleColors } from './color-values.tsx';
+import { canFocusTool, ExplorerTools, ListToggle, type ToolAccess } from './tools.tsx';
 import { FileReadScope } from './file-read.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
@@ -40,7 +41,7 @@ const defaultSettings = { seed: '20261205', candidates: 512, count: 12, harmony:
 const specimenRoles = ['background', 'surface', 'text', 'accent', 'accentSecondary'] as const;
 const modes = ['dark', 'light'] as const;
 type Candidate = Palette | ThemePair;
-type WorkspaceView = 'palettes' | 'preview' | 'compare' | 'inspect';
+type WorkspaceView = 'preview' | 'compare' | 'inspect';
 type PreviewState = { filter: string; mode: string };
 const defaultPreviewState: PreviewState = { filter: '', mode: 'both' };
 
@@ -108,8 +109,10 @@ export function App() {
   // 推薦另一模式與局部精修共用同一個位置，因此不會同時開啟。source 是進入時的快照；
   // origin 記下原批次的選取、比較勾選、檢視、捲動與入口，返回時原樣復原。
   const [task, setTask] = useState<({ kind: 'counterpart'; source: CounterpartSource } | { kind: 'refinement'; source: RefinementSource }) & {
-    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: { left: number; top: number }; entry: string };
+    origin: { inspected: number; compared: number[]; view: WorkspaceView; scroll: { wide: number; narrow: number }; entry: string };
   }>();
+  // 由父層保存，從推薦或局部調整返回時，入口按鈕才仍然可見、可接回焦點。
+  const [moreOpen, setMoreOpen] = useState(false);
   // 只保留最近一次精修的復原點；換批或重設時清除。
   const [refined, setRefined] = useState<{ index: number; inspected: number; compared: number[]; baseline?: number }>();
   // 由推薦或主色調整建立的配對與其依據；index 指向清單位置，換批或重設時清空。編輯後 pairId 改變，依據即不再引用。
@@ -122,7 +125,7 @@ export function App() {
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const specimens = useRef<HTMLDivElement>(null);
   const previewsArea = useRef<HTMLDivElement>(null);
-  const listOffset = useRef({ left: 0, top: 0 });
+  const listOffset = useRef({ wide: 0, narrow: 0 });
   const focusPreview = useRef(false);
   const revealResults = useRef(false);
   const focusExport = useRef(false);
@@ -146,7 +149,7 @@ export function App() {
   }, [locale]);
 
   useEffect(() => {
-    // 窄畫面隱藏色票清單時，把焦點交給新區域；返回時還原清單位置。
+    // 新增候選或復原後，把焦點交給預覽。
     if (view === 'preview' && focusPreview.current) {
       focusPreview.current = false;
       previewHeading.current?.focus();
@@ -169,23 +172,33 @@ export function App() {
     }
   }, [view]);
 
-  // 桌面橫列和手機網格各自保留位置，任務結束後在繪製前復位。
-  useLayoutEffect(() => {
-    if (!task && (!narrow || view === 'palettes')) specimens.current?.scrollTo(listOffset.current);
-  }, [view, narrow, task, runNumber, revealed]);
+  // 桌面左欄和手機面板的清單寬度不同，各自保留垂直位置；清單隱藏時捲動無效，由左欄在顯示當下再呼叫。
+  function restoreList() {
+    specimens.current?.scrollTo({ top: listOffset.current[narrow ? 'narrow' : 'wide'] });
+  }
+
+  // 任務結束或換批後在繪製前復位。
+  useLayoutEffect(restoreList, [task, runNumber, revealed]);
 
   // 色票選取只改變操作對象，不改動使用者已勾選的比較集合。
   function openPreview(index: number) {
-    focusPreview.current = view !== 'preview' && matchMedia('(max-width: 48rem)').matches;
     setCandidates((current) => ({ ...current, inspected: index }));
-    setView('preview');
+    switchView('preview');
+    tools.current?.finishMobile('preview');
+  }
+
+  // 換檢視的唯一入口。窄畫面的清單浮在工作區上，換檢視時一併收起才看得到內容；
+  // 桌面也清除開啟狀態，縮窄後才不會又蓋住剛選的預覽。
+  function switchView(next: WorkspaceView) {
+    setView(next);
+    tools.current?.closeList();
   }
 
   // 讀檔可能晚於生成回覆，要和目前清單一起更新索引，不能使用讀檔前的清單。
   function appendCandidate(candidate: Candidate, focus = true) {
     focusPreview.current = focus;
     setCandidates((current) => ({ palettes: [...current.palettes, candidate], inspected: current.palettes.length }));
-    setView('preview');
+    switchView('preview');
   }
 
   const listFocus = useRef(false);
@@ -195,8 +208,8 @@ export function App() {
     const update = () => {
       const focused = document.activeElement;
       listFocus.current = Boolean(query.matches
-        ? focused?.closest('.candidate-workspace:not([data-view="palettes"]) .candidate-list')
-        : focused?.matches('.show-palettes'));
+        ? focused?.closest('.tool-sidebar[data-open="false"] .candidate-list')
+        : focused?.matches('.show-palettes, .tool-sidebar:has(#panel-list:not([hidden])) .close-panel'));
       setNarrow(query.matches);
     };
     query.addEventListener('change', update);
@@ -207,7 +220,9 @@ export function App() {
   useLayoutEffect(() => {
     if (!listFocus.current) return;
     listFocus.current = false;
-    document.querySelector<HTMLElement>(narrow ? '.show-palettes' : '.specimens button[aria-pressed="true"]')?.focus();
+    // 桌面若仍開著工具，清單不可見，焦點改交給該工具的入口。
+    document.querySelector<HTMLElement>(narrow ? '.show-palettes'
+      : '.tool-bar [aria-expanded="true"], #panel-list:not([hidden]) .specimens button[aria-pressed="true"]')?.focus();
   }, [narrow]);
 
   useEffect(() => {
@@ -261,9 +276,10 @@ export function App() {
       setRemovedBaseline(undefined);
       setRecommended([]);
       setRefined(undefined);
-      listOffset.current = { left: 0, top: 0 };
-      setView('preview');
+      listOffset.current = { wide: 0, narrow: 0 };
+      switchView('preview');
       revealResults.current = candidates.length > 0;
+      if (candidates.length > 0) tools.current?.showBatch();
       setRunNumber((number) => number + 1);
       const warnings = dual
         ? modes.flatMap((mode) => result.diagnostics[mode].warnings.map((warning) => `${mode}: ${warning}`))
@@ -345,8 +361,9 @@ export function App() {
     setRecommended([]);
     setRefined(undefined);
     setTask(undefined);
-    listOffset.current = { left: 0, top: 0 };
-    setView('preview');
+    setMoreOpen(false);
+    listOffset.current = { wide: 0, narrow: 0 };
+    switchView('preview');
     setGeneration(undefined);
     previewState.current = defaultPreviewState;
     setMessage('');
@@ -446,8 +463,8 @@ export function App() {
     setRecommended([]);
     setRefined(undefined);
     setGeneration(batch && { ...batch, warnings: [] });
-    listOffset.current = { left: 0, top: 0 };
-    setView('preview');
+    listOffset.current = { wide: 0, narrow: 0 };
+    switchView('preview');
     setError('');
     setErrorDetails('');
     setMessage('Snapshot restored. Contrast was checked again and nothing was generated.');
@@ -470,7 +487,7 @@ export function App() {
     setCompared(indexes.toSorted((a, b) => a - b));
     setBaseline(indexes[0]);
     setRemovedBaseline(undefined);
-    setView('compare');
+    switchView('compare');
     setMessage('Saved versions added to the comparison. The saved copies are not changed.');
     revealResults.current = true;
     setRevealed((number) => number + 1);
@@ -677,7 +694,7 @@ export function App() {
     const { origin } = task;
     setCandidates((current) => ({ ...current, inspected: origin.inspected }));
     setCompared(origin.compared);
-    setView(origin.view);
+    switchView(origin.view);
     listOffset.current = origin.scroll;
     focusTaskEntry.current = origin.entry;
     setTask(undefined);
@@ -718,7 +735,7 @@ export function App() {
     setRemovedBaseline(undefined);
     setRefined(undefined);
     focusPreview.current = true;
-    setView('preview');
+    switchView('preview');
     setMessage('Refinement undone. Saved history is unchanged.');
   }
 
@@ -744,7 +761,7 @@ export function App() {
       return;
     }
     focusExport.current = true;
-    setView('inspect');
+    switchView('inspect');
   }
 
   // 單張預覽只匯出目前色票；比較匯出全部勾選，窄畫面只顯示其中一組時也一樣，編號須跟著匯出的集合。
@@ -810,6 +827,55 @@ export function App() {
     return [`${side}${summary.label}`, ...(summary.nearest ? [`${text('Nearest distance')} ${summary.nearest.distance.toFixed(3)}`] : [])];
   });
 
+  // 桌面左欄和窄畫面面板共用同一份節點；推薦與局部調整期間卸下，避免切換到與工作對象無關的候選。
+  const candidateList = palettes.length > 0 && !task && (
+    <div className="candidate-list">
+      <p className="metadata" role="status">{removedBaseline !== undefined && palettes[removedBaseline] && (compared.length > 1 && baseline !== undefined
+        ? (locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}，改以${captionOf(baseline)} 為比較基準。` : `${captionOf(removedBaseline)} was removed. ${captionOf(baseline)} is now the baseline.`)
+        : locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}。請至少勾選兩組才能比較差異。` : `${captionOf(removedBaseline)} was removed. Check at least two palettes to compare differences.`)}</p>
+      <div className="specimens" ref={specimens} onScroll={({ currentTarget: row }) => {
+        // 跨斷點時版面先變、狀態後到；期間因高度縮短而產生的捲動不是使用者操作，不可記錄。
+        if (!row.clientWidth || narrow !== matchMedia('(max-width: 48rem)').matches) return;
+        listOffset.current[narrow ? 'narrow' : 'wide'] = row.scrollTop;
+      }}>
+        <p className="metadata">{text('Pick a palette to preview it. Check up to four to compare.')}</p>
+      {palettes.map((candidate, index) => {
+        const pair = 'pairId' in candidate;
+        const samples = pair ? [candidate.dark, candidate.light] : [candidate];
+        const caption = `${text(pair ? 'Theme pair' : 'Palette')} ${index + 1}`;
+        const cardDecision = decisions.get(candidateKey(candidate));
+        const cardStyle = samples.map((palette) => styleMatchFor(palette, index)).filter(Boolean);
+        return (
+          <div className="specimen" key={index} data-decision={cardDecision}>
+            <button type="button" aria-label={locale === 'zh-TW' ? `預覽${caption}${cardDecision ? `，${text(cardDecision)}` : ''}`
+              : `Preview ${caption.toLowerCase()}${cardDecision ? `, ${cardDecision}` : ''}`} aria-pressed={index === inspected} onClick={() => openPreview(index)}>
+              {samples.map((palette) => (
+                <span className="ribbon" key={palette.mode} aria-hidden="true">
+                  {specimenRoles.map((role) => (
+                    <span key={role} style={{ '--swatch': palette.tokens[role].hex } as CSSProperties} />
+                  ))}
+                </span>
+              ))}
+              <span className="specimen-caption">{caption}</span>
+            </button>
+            <span className="specimen-result">{text(samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review')}
+              {cardDecision && <> · <strong className="specimen-decision">{text(cardDecision === 'accepted' ? 'Accepted' : cardDecision === 'rejected' ? 'Rejected' : 'Saved')}</strong></>}
+              {versionNames.current.has(candidate) && ` · ${versionNames.current.get(candidate)}`}
+              {cardStyle.map((match, side) => <span key={side}> · {match!.deviation === null ? text('Style not comparable')
+                : `${text('Style deviation')} ${match!.deviation.toFixed(3)}`}</span>)}</span>
+            <label className="compare-choice"><input
+              type="checkbox" aria-label={locale === 'zh-TW' ? `比較候選 ${index + 1}` : `Compare candidate ${index + 1}`}
+              checked={compared.includes(index)}
+              disabled={!compared.includes(index) && compared.length === 4}
+              onChange={(event) => toggleCompared(index, event.currentTarget.checked)}
+            /> {text('Compare')}</label>
+          </div>
+        );
+      })}
+      </div>
+    </div>
+  );
+
   return (
     <ExplorerLanguage.Provider value={locale}><div className="shell">
       <header className="site-header">
@@ -850,9 +916,9 @@ export function App() {
         }} />}
         <div className="workbench">
           <section className="explore" aria-labelledby="explore-title">
-            <h2 id="explore-title" tabIndex={-1}>{text('Explore')}</h2>
             <form onSubmit={generate} aria-labelledby="explore-title" autoComplete="off">
               <div className="generation-fields">
+               <h2 id="explore-title" tabIndex={-1}>{text('Explore')}</h2>
                <label>{text('Theme mode')}<select value={mode} onChange={(event) => setMode(event.currentTarget.value as ThemeRequest['mode'])}>
                  <option value="dark">{text('Dark')}</option><option value="light">{text('Light')}</option><option value="both">{text('Both')}</option>
               </select></label>
@@ -876,34 +942,8 @@ export function App() {
                   {busy && <button type="button" onClick={cancel}>{text('Cancel')}</button>}
                   <span role="status">{busy && text('Generating palettes…')}</span>
                 </div>
-                <div className="style-entry">
-                  <details className="disclosure generation-help">
-                    <summary>{text('Generation help')}</summary>
-                    <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
-                    <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
-                    {mode === 'both' && <p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p>}
-                  </details>
-                  <StylePicker busy={busy} onApply={applyStyle} reference={activeCandidate && { label: activeCaption, sides: activePair ? { dark: activePair.dark, light: activePair.light } : { [activePalette!.mode]: activePalette } }} current={{
-                    mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
-                    project: integration,
-                  }} />
-                  {appliedStyle && <div className="actions">
-                    <p className="metadata" role="status">{'fileName' in appliedStyle.plan
-                      ? <>{text('Design:')} <span translate="no">{appliedStyle.plan.fileName}</span>{' · '}{text(designStrategyLabels[appliedStyle.plan.strategy])}</>
-                      : <>{text('Style:')} <span lang="zh-TW">{appliedStyle.plan.style.name}</span>
-                        {' · '}{text(appliedStyle.plan.approach === 'keep' ? 'Keep source colors' : appliedStyle.plan.approach === 'similar' ? 'Similar style' : 'Extend freely')}</>}
-                      {appliedStyle.plan.styleProfile && !styleProfile && <> · {text('Style targets are off in this theme mode')}</>}
-                      {styleCustomized && <> · <strong>{text('Customized')}</strong></>}</p>
-                    <button type="button" onClick={resetStyle}>{text('fileName' in appliedStyle.plan ? 'Clear design settings' : 'Reset style')}</button>
-                  </div>}
-                </div>
               </div>
-              <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
-                defaults={defaultSettings} attribution={anchors.length && !currentRequest.anchors ? undefined : attribution}
-                onRemoveAnchors={() => setInspiration({ colors: [] })}
-                requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
-                onChoose={key => key === 'project' ? tools.current?.focusInput('projects', 'project-settings') : tools.current?.focusInput('import', designImportInput)}
-                onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
+              <div className="generation-extras">
                <details className="generation-advanced disclosure" onInvalid={(event) => { event.currentTarget.open = true; }}>
                   <summary>{text('Advanced generation')}{(activeLocks.length > 0 || excludeRejected || settings.candidates !== defaultSettings.candidates || settings.harmony !== defaultSettings.harmony) && ` · ${text('Active')}`}{lockModeHint && <strong className="summary-alert"> · {text('Theme mode mismatch')}</strong>}</summary>
                   <div className="numeric">
@@ -942,11 +982,41 @@ export function App() {
                  <label><input type="checkbox" checked={excludeRejected} onChange={(event) => setExcludeRejected(event.currentTarget.checked)} /> {text('Exclude rejected history')}</label>
                   <p className="field-help">{text('Uses the decisions in History. Project favorites have no effect.')}</p>
                 </details>
+                  <details className="disclosure generation-help">
+                    <summary>{text('Generation help')}</summary>
+                    <p id="seed-help" className="field-help">{text('Reuse a seed with the same settings to reproduce a run.')}</p>
+                    <p id="budget-help" className="field-help">{text('Candidates are attempts; results are the maximum number of palettes shown.')}</p>
+                    {mode === 'both' && <p id="pairing-help" className="field-help">{text('Paired themes share a brand direction. Independent themes are generated separately.')}</p>}
+                  </details>
+                  <StylePicker busy={busy} onApply={applyStyle} reference={activeCandidate && { label: activeCaption, sides: activePair ? { dark: activePair.dark, light: activePair.light } : { [activePalette!.mode]: activePalette } }} current={{
+                    mode, pairing, settings, locks: Object.fromEntries(activeLocks), anchors,
+                    project: integration,
+                  }} />
+                  {appliedStyle && <div className="actions">
+                    <p className="metadata" role="status">{'fileName' in appliedStyle.plan
+                      ? <>{text('Design:')} <span translate="no">{appliedStyle.plan.fileName}</span>{' · '}{text(designStrategyLabels[appliedStyle.plan.strategy])}</>
+                      : <>{text('Style:')} <span lang="zh-TW">{appliedStyle.plan.style.name}</span>
+                        {' · '}{text(appliedStyle.plan.approach === 'keep' ? 'Keep source colors' : appliedStyle.plan.approach === 'similar' ? 'Similar style' : 'Extend freely')}</>}
+                      {appliedStyle.plan.styleProfile && !styleProfile && <> · {text('Style targets are off in this theme mode')}</>}
+                      {styleCustomized && <> · <strong>{text('Customized')}</strong></>}</p>
+                    <button type="button" onClick={resetStyle}>{text('fileName' in appliedStyle.plan ? 'Clear design settings' : 'Reset style')}</button>
+                  </div>}
+              <ActiveLimits locks={activeLocks} integration={integration} excludeRejected={excludeRejected} request={currentRequest} generation={generation}
+                defaults={defaultSettings} attribution={anchors.length && !currentRequest.anchors ? undefined : attribution}
+                onRemoveAnchors={() => setInspiration({ colors: [] })}
+                requirements={requirements} documentLoaded={Boolean(appliedStyle && 'fileName' in appliedStyle.plan && styleProfile)}
+                onChoose={key => key === 'project' ? tools.current?.focusInput('projects', 'project-settings') : tools.current?.focusInput('import', designImportInput)}
+                onClearProject={() => dropRequirement('project')} onClearDesign={() => dropRequirement('design')} />
+              </div>
               <p role="alert" id="lock-file-error" className="error" hidden={!lockError}>{text(lockError)}</p>
             </form>
           </section>
           <FileReadScope.Provider value={importEpoch.signal}>
-          <ExplorerTools ref={tools} narrow={narrow} candidate={activeCandidate} panels={{
+          <ExplorerTools ref={tools} narrow={narrow} onShowList={restoreList}
+            title={task ? text('Selected colors') : `${text('Palette candidates')}${palettes.length > 0 ? (locale === 'zh-TW' ? `（${palettes.length}）` : ` (${palettes.length})`) : ''}`}
+            list={candidateList || undefined}
+            fallback={activeCandidate ? <RoleColors theme={activeCandidate} /> : <p>{text('Generate or import to list palettes here.')}</p>}
+            panels={{
             image:
               <Inspiration seed={settings.seed} available={mode !== 'both' || pairing === 'paired'}
                 onUse={applyAnchors} />,
@@ -992,14 +1062,14 @@ export function App() {
           <section className="compare-section" data-narrow={narrow} aria-labelledby="compare-title" ref={workspace}>
             <div className="section-heading">
               <h2 id="compare-title" tabIndex={-1}>{text('Workspace')}</h2>
+              <p className="message" role="status">{!busy && status}</p>
               {palettes.length > 0 && !task && <div className="workspace-controls actions" role="group" aria-label={text('Workspace view')}>
-                <button className="show-palettes" type="button" aria-pressed={view === 'palettes'} onClick={() => setView('palettes')}>{text('Palettes')}</button>
-                <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}>{text('Preview')}</button>
-                <button type="button" aria-pressed={view === 'compare'} onClick={() => setView('compare')}>{text('Compare selected')} ({compared.length})</button>
-                <button type="button" aria-pressed={view === 'inspect'} onClick={() => setView('inspect')}>{text('Inspect')}</button>
+                <ListToggle />
+                <button type="button" aria-pressed={view === 'preview'} onClick={() => switchView('preview')}>{text('Preview')}</button>
+                <button type="button" aria-pressed={view === 'compare'} onClick={() => switchView('compare')}>{text('Compare selected')} ({compared.length})</button>
+                <button type="button" aria-pressed={view === 'inspect'} onClick={() => switchView('inspect')}>{text('Inspect')}</button>
               </div>}
             </div>
-            <p className="message" role="status">{!busy && status}</p>
             {error && <p className="error" role="alert">{text(error)} {locale === 'en' && errorDetails}</p>}
             {locale === 'zh-TW' && (errorDetails || (!message && !error && Boolean(generation?.warnings.length))) &&
               <details className="disclosure"><summary>{text('Technical details')}</summary>
@@ -1016,51 +1086,6 @@ export function App() {
               <div className="empty"><h3>{text('No palettes to compare')}</h3><p>{text('Generate a set or import a palette JSON file.')}</p></div>
             ) : (
               <div className="candidate-workspace" data-view={view}>
-                <div className="candidate-list">
-                  <p className="metadata">{text('Pick a palette to preview it. Check up to four to compare.')}</p>
-                  <p className="metadata" role="status">{removedBaseline !== undefined && palettes[removedBaseline] && (compared.length > 1 && baseline !== undefined
-                    ? (locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}，改以${captionOf(baseline)} 為比較基準。` : `${captionOf(removedBaseline)} was removed. ${captionOf(baseline)} is now the baseline.`)
-                    : locale === 'zh-TW' ? `已移除${captionOf(removedBaseline)}。請至少勾選兩組才能比較差異。` : `${captionOf(removedBaseline)} was removed. Check at least two palettes to compare differences.`)}</p>
-                  <div className="specimens" ref={specimens} onScroll={({ currentTarget: row }) => {
-                    if (!row.clientWidth) return;
-                    if (narrow) listOffset.current.top = row.scrollTop;
-                    else listOffset.current.left = row.scrollLeft;
-                  }}>
-                  {palettes.map((candidate, index) => {
-                    const pair = 'pairId' in candidate;
-                    const samples = pair ? [candidate.dark, candidate.light] : [candidate];
-                     const caption = `${text(pair ? 'Theme pair' : 'Palette')} ${index + 1}`;
-                    const cardDecision = decisions.get(candidateKey(candidate));
-                    const cardStyle = samples.map((palette) => styleMatchFor(palette, index)).filter(Boolean);
-                    return (
-                      <div className="specimen" key={index} data-decision={cardDecision}>
-                        <button type="button" aria-label={locale === 'zh-TW' ? `預覽${caption}${cardDecision ? `，${text(cardDecision)}` : ''}`
-                          : `Preview ${caption.toLowerCase()}${cardDecision ? `, ${cardDecision}` : ''}`} aria-pressed={index === inspected} onClick={() => openPreview(index)}>
-                          {samples.map((palette) => (
-                            <span className="ribbon" key={palette.mode} aria-hidden="true">
-                              {specimenRoles.map((role) => (
-                                <span key={role} style={{ '--swatch': palette.tokens[role].hex } as CSSProperties} />
-                              ))}
-                            </span>
-                          ))}
-                          <span className="specimen-caption">{caption}</span>
-                        </button>
-                        <span className="specimen-result">{text(samples.every((palette) => palette.contrast.every((pair) => pair.pass)) ? 'Pass' : 'Needs review')}
-                          {cardDecision && <> · <strong className="specimen-decision">{text(cardDecision === 'accepted' ? 'Accepted' : cardDecision === 'rejected' ? 'Rejected' : 'Saved')}</strong></>}
-                          {versionNames.current.has(candidate) && ` · ${versionNames.current.get(candidate)}`}
-                          {cardStyle.map((match, side) => <span key={side}> · {match!.deviation === null ? text('Style not comparable')
-                            : `${text('Style deviation')} ${match!.deviation.toFixed(3)}`}</span>)}</span>
-                        <label className="compare-choice"><input
-                          type="checkbox" aria-label={locale === 'zh-TW' ? `比較候選 ${index + 1}` : `Compare candidate ${index + 1}`}
-                          checked={compared.includes(index)}
-                          disabled={!compared.includes(index) && compared.length === 4}
-                          onChange={(event) => toggleCompared(index, event.currentTarget.checked)}
-                        /> {text('Compare')}</label>
-                      </div>
-                    );
-                  })}
-                  </div>
-                </div>
                 <div className="workspace-panel">
                   {view !== 'compare' && activeCandidate && <div className="decision-bar" role="group"
                     aria-label={locale === 'zh-TW' ? `${activeCaption} 的操作` : `Actions for ${activeCaption}`}>
@@ -1071,14 +1096,30 @@ export function App() {
                         {text(status === 'accepted' ? 'Accept candidate' : status === 'rejected' ? 'Reject candidate' : 'Save candidate')}
                       </button>)}
                       <button type="button" onClick={openExport}>{text('Export')}</button>
-                      <button type="button" onClick={() => setVersionDraft({ kind: 'new', theme: activeCandidate, label: titleOf(inspected),
-                        style: generation && inspected < generation.count ? generation.style : undefined })}>{text('Add to project')}</button>
-                      <button type="button" id="refine-entry" disabled={busy || Boolean(requirements.project)} aria-describedby={requirements.project && 'limit-requirements'} onClick={openRefinement}>{text('Refine colors')}</button>
-                      {(activePair ? modes : [activePalette!.mode]).map((keep) => <button type="button" key={keep} id={`counterpart-${keep}`} disabled={busy || Boolean(requirements.project)} aria-describedby={requirements.project && 'limit-requirements'} onClick={() => openCounterpart(keep)}>
-                        {text(activePair ? (keep === 'dark' ? 'Keep dark, recommend light' : 'Keep light, recommend dark')
-                          : keep === 'dark' ? 'Recommend matching light theme' : 'Recommend matching dark theme')}
-                      </button>)}
+                      <ColorValues theme={activeCandidate} caption={activeCaption} />
                     </div>
+                    <details className="more-actions disclosure" open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                        event.preventDefault();
+                        event.currentTarget.querySelector('summary')?.focus();
+                        setMoreOpen(false);
+                      }}>
+                      {/* toggle 事件晚於點擊；點擊時就更新狀態，立刻進入推薦或局部調整也不會遺失展開狀態。 */}
+                      <summary onClick={(event) => {
+                        event.preventDefault();
+                        setMoreOpen(!event.currentTarget.parentElement!.hasAttribute('open'));
+                      }}>{text('More actions')}</summary>
+                      <div className="actions">
+                        <button type="button" onClick={() => setVersionDraft({ kind: 'new', theme: activeCandidate, label: titleOf(inspected),
+                          style: generation && inspected < generation.count ? generation.style : undefined })}>{text('Add to project')}</button>
+                        <button type="button" id="refine-entry" disabled={busy || Boolean(requirements.project)} aria-describedby={requirements.project && 'limit-requirements'} onClick={openRefinement}>{text('Refine colors')}</button>
+                        {(activePair ? modes : [activePalette!.mode]).map((keep) => <button type="button" key={keep} id={`counterpart-${keep}`} disabled={busy || Boolean(requirements.project)} aria-describedby={requirements.project && 'limit-requirements'} onClick={() => openCounterpart(keep)}>
+                          {text(activePair ? (keep === 'dark' ? 'Keep dark, recommend light' : 'Keep light, recommend dark')
+                            : keep === 'dark' ? 'Recommend matching light theme' : 'Recommend matching dark theme')}
+                        </button>)}
+                      </div>
+                    </details>
                     <p role="status">{decision?.key === messageKey && (!decision.status ? text('Local history could not be saved.')
                       : decision.undone ? (locale === 'zh-TW' ? `已取消${activeCaption} 的「${text(decision.status)}」。`
                         : `${activeCaption} is no longer ${decision.status}.`)
