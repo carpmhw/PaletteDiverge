@@ -1085,7 +1085,7 @@ export function App() {
                       : locale === 'zh-TW' ? `已將${activeCaption} 記錄為「${text(decision.status)}」。`
                         : `${activeCaption} recorded as ${decision.status}.`)}</p>
                   </div>}
-                  {/* 播報區放在 hidden 容器之外，檢查頁期間仍在無障礙樹內、內容為空；切回預覽才寫入，才會被播報。空白時不套樣式，不佔間距。無法留在 vision-help 之後，故置於預覽面板最上方。 */}
+                  {/* 播報區放在預覽區之外，檢查頁期間仍在無障礙樹內、內容為空；切回預覽才寫入，才會被播報。空白時不套樣式，不佔間距。無法留在 vision-help 之後，故置於預覽面板最上方。 */}
                   <p role="status" className={adminLine ? `field-help admin-status${adminLine.failedThemes ? ' error' : ''}` : undefined}>
                     {adminLine && (adminLine.profiled === adminLine.total ? text('Admin roles: project profile')
                       : adminLine.profiled === 0 ? text('Admin roles: derived on demand')
@@ -1094,7 +1094,8 @@ export function App() {
                     {adminLine && adminLine.failedThemes > 0 && text(' · {count} with failing checks: {ids}')
                       .replace('{count}', () => String(adminLine.failedThemes)).replace('{ids}', () => adminLine.failedIds.join(', '))}
                   </p>
-                  <div hidden={view === 'inspect'}>
+                  {/* 檢查檢視由樣式依 data-view 隱藏；改用 hidden 會讓離開檢查時換上的新預覽空白。 */}
+                  <div className="preview-area">
                     <div className="preview-header">
                       <div>
                         <h3 ref={previewHeading} tabIndex={-1}>{text(view === 'compare' ? 'Comparison' : 'Preview')}</h3>

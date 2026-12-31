@@ -179,8 +179,16 @@ footer a { color: var(--ink); text-underline-offset: .2em; }
 }
 
 [data-narrow="true"] .workspace-controls .show-palettes { display: inline-block; }
-[data-narrow="true"] .candidate-workspace[data-view="palettes"] .workspace-panel,
 [data-narrow="true"] .candidate-workspace:not([data-view="palettes"]) .candidate-list { display: none; }
+/* 預覽若用 display: none 隱藏，恢復顯示又同時換文件時，Chromium 會讓新預覽停在 0 × 0。
+   因此窄畫面清單與檢查檢視都保留預覽的寬度和內部布局，只移出正常流並裁成零高度；
+   visibility 讓控制項與 iframe 退出 Tab 順序和輔助技術。 */
+[data-narrow="true"] .candidate-workspace[data-view="palettes"],
+.candidate-workspace[data-view="inspect"] .workspace-panel { position: relative; }
+[data-narrow="true"] .candidate-workspace[data-view="palettes"] .workspace-panel,
+.candidate-workspace[data-view="inspect"] .preview-area {
+  position: absolute; inset: 0 0 auto; block-size: 0; overflow: clip; visibility: hidden;
+}
 
 @media (max-width: 38rem) {
   .generation-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
